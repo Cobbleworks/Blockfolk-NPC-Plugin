@@ -42,8 +42,18 @@ import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 public final class BlockfolkPlugin extends JavaPlugin {
     private dev.blockfolk.api.TransientNpcService transientNpcService;
 
+    private dev.blockfolk.api.NpcService npcService;
+
     public dev.blockfolk.api.TransientNpcService getTransientNpcService() {
         return transientNpcService;
+    }
+
+    /**
+     * The persistent NPCs administrators placed, for other plugins; null until
+     * Blockfolk is enabled.
+     */
+    public dev.blockfolk.api.NpcService getNpcService() {
+        return npcService;
     }
 
     private NpcDefinitionRepository definitionRepository;
@@ -147,6 +157,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         behaviourService = new NpcBehaviourService(this, definitionRepository, instanceRegistry, dialogService,
                 questionService, getConfig().getInt("proximity-transition-cooldown-seconds", 3));
         behaviourService.setCombatService(combatService);
+        npcService = new dev.blockfolk.api.NpcService(this, instanceRegistry, definitionRepository, behaviourService);
         dev.blockfolk.runtime.NpcPerception perception = new dev.blockfolk.runtime.NpcPerception(instanceRegistry,
                 getConfig().getBoolean("perception.line-of-sight", true), getConfig().getDouble(
                         "perception.awareness-range", dev.blockfolk.runtime.NpcPerception.DEFAULT_AWARENESS_RANGE));

@@ -393,6 +393,8 @@ public final class SceneService {
             return "is busy in scene '" + scene.scene.getDisplayName() + "'";
         if (combatService != null && combatService.isEngaged(instance))
             return "is in combat";
+        if (behaviour.isBooked(instance))
+            return "is busy with " + behaviour.bookedBy(instance).getName();
         return null;
     }
 

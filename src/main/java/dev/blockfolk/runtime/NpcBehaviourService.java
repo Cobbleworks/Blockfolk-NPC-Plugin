@@ -220,6 +220,121 @@ public final class NpcBehaviourService implements Listener {
         return sceneService != null && sceneService.isCast(instance);
     }
 
+    // ---- bookings: another plugin borrows the NPC for a while ----
+
+    /** How long a booked NPC may take to walk home before it is simply let go. */
+    private static final long RETURN_TIMEOUT_TICKS = 20L * 30;
+
+    /**
+     * An NPC another plugin borrowed; {@code home} is where it stood when it was
+     * booked.
+     */
+    private static final class Booking {
+        final org.bukkit.plugin.Plugin owner;
+        final Location home;
+        long returnDeadline = -1;
+
+        Booking(org.bukkit.plugin.Plugin owner, Location home) {
+            this.owner = owner;
+            this.home = home;
+        }
+    }
+
+    private final Map<UUID, Booking> bookings = new HashMap<>();
+
+    /**
+     * Lets another plugin borrow the NPC, like a scene would: its route, idle
+     * routine and time-of-day routines pause, scenes don't cast it, and only the
+     * owner walks it around. Fails when a scene, a fight or another booking has it,
+     * or it is riding.
+     */
+    public boolean book(NpcInstance instance, org.bukkit.plugin.Plugin owner) {
+        if (owner == null || bookings.containsKey(instance.getId()) || isInScene(instance)
+                || combatService != null && combatService.isEngaged(instance) || instances.isRiding(instance))
+            return false;
+        Location home = instances.currentLocation(instance);
+        if (home == null || home.getWorld() == null)
+            return false;
+        interruptMovement(instance);
+        bookings.put(instance.getId(), new Booking(owner, home.clone()));
+        return true;
+    }
+
+    /**
+     * Whether another plugin has borrowed the NPC, including while it walks home.
+     */
+    public boolean isBooked(NpcInstance instance) {
+        return bookings.containsKey(instance.getId());
+    }
+
+    /** The plugin that borrowed the NPC, or null. */
+    public org.bukkit.plugin.Plugin bookedBy(NpcInstance instance) {
+        Booking booking = bookings.get(instance.getId());
+        return booking == null ? null : booking.owner;
+    }
+
+    /** Walks a booked NPC to {@code target} at its own walking speed. */
+    public boolean walkBooked(NpcInstance instance, Location target) {
+        Booking booking = bookings.get(instance.getId());
+        if (booking == null || booking.returnDeadline >= 0 || target == null || target.getWorld() == null)
+            return false;
+        stopFollowing(instance);
+        moveTargets.put(instance.getId(), target.clone());
+        instances.stand(instance);
+        instances.stopNavigating(instance);
+        return true;
+    }
+
+    /**
+     * Hands a booked NPC back: it walks home and then picks up its route and
+     * routines again. {@code instantly} puts it home at once, for shutdowns.
+     */
+    public void releaseBooking(NpcInstance instance, boolean instantly) {
+        Booking booking = bookings.get(instance.getId());
+        if (booking == null)
+            return;
+        moveTargets.remove(instance.getId());
+        instances.stopNavigating(instance);
+        Location at = instances.currentLocation(instance);
+        boolean home = at != null && at.getWorld() == booking.home.getWorld()
+                && at.distanceSquared(booking.home) < 1.5 * 1.5;
+        if (instantly || home) {
+            if (!home)
+                instances.move(instance, booking.home);
+            bookings.remove(instance.getId());
+            return;
+        }
+        moveTargets.put(instance.getId(), booking.home);
+        booking.returnDeadline = currentTick + RETURN_TIMEOUT_TICKS;
+    }
+
+    /**
+     * Releases, at once, every NPC {@code owner} booked; for when it is disabled.
+     */
+    public void releaseBookings(org.bukkit.plugin.Plugin owner) {
+        for (Map.Entry<UUID, Booking> entry : List.copyOf(bookings.entrySet()))
+            if (owner == null || entry.getValue().owner == owner)
+                instances.findById(entry.getKey()).ifPresentOrElse(instance -> releaseBooking(instance, true),
+                        () -> bookings.remove(entry.getKey()));
+    }
+
+    /** Ends the bookings of NPCs that made it home (or took too long). */
+    private void tickBookings() {
+        bookings.entrySet().removeIf(entry -> {
+            Booking booking = entry.getValue();
+            if (booking.returnDeadline < 0)
+                return false;
+            boolean walking = moveTargets.get(entry.getKey()) == booking.home;
+            if (walking && currentTick < booking.returnDeadline)
+                return false;
+            if (walking) {
+                moveTargets.remove(entry.getKey());
+                instances.findById(entry.getKey()).ifPresent(instances::stopNavigating);
+            }
+            return true;
+        });
+    }
+
     /**
      * Runs a scene lane or wrap-up for an instance. The sequence stops as soon as
      * {@code alive} turns false; {@code completion} runs either way.
@@ -256,12 +371,18 @@ public final class NpcBehaviourService implements Listener {
      */
     private java.util.function.BooleanSupplier yieldingToScenes(NpcInstance instance,
             java.util.function.BooleanSupplier alive) {
+        // A booking by another plugin takes the NPC over the same way.
+        Booking bookedIn = bookings.get(instance.getId());
+        java.util.function.BooleanSupplier unbooked = () -> {
+            Booking current = bookings.get(instance.getId());
+            return (current == null || current == bookedIn) && alive.getAsBoolean();
+        };
         if (sceneService == null)
-            return alive;
+            return unbooked;
         Object startedIn = sceneService.sceneToken(instance);
         return () -> {
             Object current = sceneService.sceneToken(instance);
-            return (current == null || current == startedIn) && alive.getAsBoolean();
+            return (current == null || current == startedIn) && unbooked.getAsBoolean();
         };
     }
 
@@ -311,6 +432,8 @@ public final class NpcBehaviourService implements Listener {
             behaviourTask.cancel();
         }
         behaviourTask = null;
+        // borrowed NPCs go home before their positions are saved
+        releaseBookings(null);
         routePaused.clear();
         routeReverseRequests.clear();
         externallyPaused.clear();
@@ -352,7 +475,7 @@ public final class NpcBehaviourService implements Listener {
             if (reaction != null) {
                 actions = reaction.actions();
                 alive = reaction.alive();
-            } else if (sceneService.isCast(instance) && isScheduleEvent(event)) {
+            } else if ((sceneService.isCast(instance) || isBooked(instance)) && isScheduleEvent(event)) {
                 // The scene owns the NPC's day; its time-of-day routine waits.
                 actions = List.of();
             } else if (sceneService.suppressesAi(instance)) {
@@ -386,6 +509,32 @@ public final class NpcBehaviourService implements Listener {
             updateTemporaryInventory(instance, contents, actor, InventoryChange.Cause.PICKED_UP, null);
         else
             updateTemporaryInventory(instance, contents, actor, InventoryChange.Cause.OTHER, null);
+    }
+
+    /**
+     * Updates an instance inventory on behalf of another plugin, running the NPC's
+     * Receive Item and Drop Item behaviours; {@code counterpart} names who or what
+     * the items came from or went to and may be null.
+     */
+    public void exchangeTemporaryInventory(NpcInstance instance, ItemStack[] contents, String counterpart) {
+        updateTemporaryInventory(instance, contents, null, InventoryChange.Cause.OTHER, counterpart);
+    }
+
+    /**
+     * Lets an NPC say {@code line} like a Send Dialog action: nearby players read
+     * it in chat and nearby NPCs may answer.
+     */
+    public void say(NpcInstance instance, NpcDefinition definition, String line) {
+        if (line == null || line.isBlank())
+            return;
+        sendDialog(null, instance, definition, line, null);
+        npcSpoke(instance, definition, line, true);
+    }
+
+    /** Notes something that happened to the NPC in its AI memory, if it has AI. */
+    public void remember(NpcInstance instance, String event) {
+        if (aiControlService != null)
+            aiControlService.noteAction(instance, event);
     }
 
     /**
@@ -677,7 +826,10 @@ public final class NpcBehaviourService implements Listener {
         }
         List<BehaviourAction> actions = instance.behaviourActions(definition, BehaviourEvent.IDLE);
         java.util.function.BooleanSupplier alive = yieldingToScenes(instance, ALWAYS);
-        if (sceneService != null && sceneService.isCast(instance)) {
+        if (isBooked(instance)) {
+            // Another plugin borrowed the NPC; its idle routine waits.
+            actions = List.of();
+        } else if (sceneService != null && sceneService.isCast(instance)) {
             // While a scene owns the NPC only its scene idle reaction runs, and
             // only after the role finished its scene actions.
             SceneService.Reaction reaction = sceneService.reaction(instance, BehaviourEvent.IDLE);
@@ -1409,6 +1561,7 @@ public final class NpcBehaviourService implements Listener {
             }
             tickPendingMoves(instance);
         }
+        tickBookings();
         if (cleanRuntimeState) {
             routePaused.retainAll(active);
             moveTargets.keySet().retainAll(active);
@@ -1558,7 +1711,9 @@ public final class NpcBehaviourService implements Listener {
         // A scene's Move To walks even if the NPC's route was paused (for example
         // by a waypoint's Stop Navigation) when the scene took it over; the pause
         // is kept for the route itself, which resumes after the scene.
-        boolean paused = isInScene(instance) ? isExternalNavigationPaused(instance) : isNavigationPaused(instance);
+        boolean paused = isInScene(instance) || isBooked(instance)
+                ? isExternalNavigationPaused(instance)
+                : isNavigationPaused(instance);
         if (target == null || paused || combatService != null && combatService.isEngaged(instance)) {
             return;
         }

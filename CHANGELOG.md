@@ -4,6 +4,11 @@ Notable changes to Blockfolk are documented in GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **NPC service for other plugins.** `BlockfolkPlugin.getNpcService()` finds spawned NPCs near a location, reads and replaces an NPC's temporary inventory (running its Receive Item and Drop Item behaviours, with the other plugin named as the counterpart), lets an NPC say a line like a Send Dialog action, turn to a location, swing its arm, and remember an event in its AI memory. It uses only Bukkit and JDK types, so plugins can call it by reflection. Casinocraft uses it to let NPCs play the jackpot.
+- **Other plugins can borrow NPCs.** `NpcService.book` lends an NPC to a plugin, which can then walk it somewhere with `walkTo`. While it is booked the NPC's route, idle routine, and time-of-day routines pause and scenes skip it (the scene list says it is busy with that plugin). `release` walks it back to where it was booked, after which it carries on; bookings end by themselves when the plugin is disabled, and booked NPCs are put back before Blockfolk saves on shutdown. Casinocraft uses it to let NPCs walk over to its tables, play a round, and walk back.
+
 ### Changed
 
 - **Variants can have their own AI character.** The variant editor's **Routes** button is replaced by **AI Character** (available while the preset's AI Behaviour is on). It lists the five Character sections; write a variant's own version of any of them, for example local knowledge about the village it stands in. The editor starts from the current text, so adding to it is easy. Shift-right-click a section to use the preset's again. AI on/off, actions, memory, and chat settings stay the preset's. Stored as an optional `ai-character` key in `instances.yml`.

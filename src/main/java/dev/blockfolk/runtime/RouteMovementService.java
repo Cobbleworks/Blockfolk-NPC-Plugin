@@ -76,7 +76,7 @@ public final class RouteMovementService {
         }
         if (combatService.isEngaged(instance) || behaviourService.isFollowing(instance)
                 || behaviourService.isMovingTo(instance) || behaviourService.isRunningWaypointActions(instance)
-                || behaviourService.isInScene(instance)) {
+                || behaviourService.isInScene(instance) || behaviourService.isBooked(instance)) {
             // Another runtime activity temporarily owns navigation. Keep the
             // route target so the NPC resumes toward the same next waypoint.
             return;

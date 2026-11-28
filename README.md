@@ -97,6 +97,37 @@ npc.destroy();
 
 Call this API on the server thread. `TransientNpc` also supports `despawn`, `teleport`, `lookAt`, and `setSkin(name, texture, signature)`. Supported animations are `ARM_SWING`, `ARM_SWING_OFFHAND`, `START_USE_MAINHAND_ITEM`, `START_USE_OFFHAND_ITEM`, and `STOP_USE_ITEM`. Neither Citizens nor Sentinel is required.
 
+### Working with placed NPCs
+
+`BlockfolkPlugin.getNpcService()` lets other plugins work with the persistent NPCs administrators placed, for example a casino whose jackpot nearby NPCs can join. NPCs are addressed by their instance UUID, and every method uses only Bukkit and JDK types, so a plugin can call it by reflection without bundling Blockfolk.
+
+```java
+NpcService npcs = blockfolk.getNpcService();
+for (UUID npc : npcs.nearby(table, 10)) {            // spawned NPCs, nearest first
+    ItemStack[] carried = npcs.getTemporaryInventory(npc);
+    // ... take some items out of the copy ...
+    npcs.setTemporaryInventory(npc, carried, "the casino"); // runs Receive/Drop Item behaviours
+    npcs.lookAt(npc, table);
+    npcs.swingArm(npc);
+    npcs.say(npc, "Count me in!");                     // chat for players within 16 blocks; nearby NPCs may answer
+    npcs.remember(npc, "You bet 5 emeralds at the casino."); // AI memory, if the NPC has AI
+}
+```
+
+`getName`, `getEntity`, `getLocation`, and `isSpawned` describe an NPC. Call the service on the server thread.
+
+A plugin can also **borrow** an NPC for a while, for example to walk it over to a casino table:
+
+```java
+if (npcs.book(npc, myPlugin)) {        // false while a scene, a fight, or another plugin has it
+    npcs.walkTo(npc, seat);            // at the NPC's own walking speed
+    // ... poll npcs.isWalking(npc) and npcs.getLocation(npc) ...
+    npcs.release(npc, false);          // walks back to where it was booked, then carries on
+}
+```
+
+While an NPC is booked its route, idle routine, and time-of-day routines pause and no scene casts it, as if it played a scene; its other behaviours still run. `release(npc, true)` puts it back at once. Bookings end by themselves when the plugin that made them is disabled, and every booked NPC is put back before Blockfolk saves on shutdown.
+
 ### BeautyQuests
 
 [BeautyQuests](https://github.com/SkytAsul/BeautyQuests) is an optional soft dependency. When installed, spawned Blockfolk NPCs appear in BeautyQuests' NPC selector. Quest starters, stages, markers, and navigation pauses refer to the NPC's persistent instance UUID, so assignments survive restarts and combat respawns.
