@@ -15,6 +15,7 @@ import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcRoute;
+import dev.blockfolk.model.RouteLayout;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.RouteRepository;
@@ -27,18 +28,20 @@ public final class RouteMovementService {
     private final NpcInstanceRegistry instanceRegistry;
     private final NpcCombatService combatService;
     private final NpcBehaviourService behaviourService;
+    private final RouteLegStore legStore;
     private final Map<UUID, RouteProgress> progressByInstance = new HashMap<>();
     private BukkitTask task;
 
     public RouteMovementService(JavaPlugin plugin, NpcDefinitionRepository definitionRepository,
             RouteRepository routeRepository, NpcInstanceRegistry instanceRegistry, NpcCombatService combatService,
-            NpcBehaviourService behaviourService) {
+            NpcBehaviourService behaviourService, RouteLegStore legStore) {
         this.plugin = plugin;
         this.definitionRepository = definitionRepository;
         this.routeRepository = routeRepository;
         this.instanceRegistry = instanceRegistry;
         this.combatService = combatService;
         this.behaviourService = behaviourService;
+        this.legStore = legStore;
     }
 
     public void start() {
@@ -112,14 +115,20 @@ public final class RouteMovementService {
 
         RouteProgress progress = progressByInstance.get(instance.getId());
         List<RoutePoint> sourcePoints = route.getPoints();
+        RouteLayout layout = route.layout();
         if (progress == null || !progress.matches(route.getKey(), sourcePoints)) {
-            List<RoutePoint> ordered = route.logicallyOrdered(instance.getLocation());
-            progress = new RouteProgress(route.getKey(), sourcePoints, ordered);
+            progress = new RouteProgress(route.getKey(), sourcePoints, layout, instance.getLocation());
             progressByInstance.put(instance.getId(), progress);
+        }
+        if (layout.loops()) {
+            RoutePoint first = layout.points().getFirst();
+            RoutePoint last = layout.points().getLast();
+            progress.setClosingLegBlocked(legStore.isBlocked(route.getKey(), sourcePoints, last, first)
+                    || legStore.isBlocked(route.getKey(), sourcePoints, first, last));
         }
         if (behaviourService.consumeRouteReverse(instance)) {
             instanceRegistry.stopNavigating(instance);
-            progress.reverse();
+            progress.reverse(instance.getLocation());
         }
 
         if (!progress.ready(instance.getLocation())) {
@@ -143,18 +152,26 @@ public final class RouteMovementService {
 
         NativeNpcNavigationService.NavigationStatus status = instanceRegistry.navigate(instance, target,
                 movement.walkingSpeed());
+        RoutePoint legStart = progress.legStart();
         if (status == NativeNpcNavigationService.NavigationStatus.ARRIVED) {
             instanceRegistry.stopNavigating(instance);
+            if (legStart != null)
+                legStore.record(route.getKey(), sourcePoints, legStart, targetPoint, true);
             progress.arrived();
             behaviourService.triggerWaypointActions(targetPoint.actions(), instance);
         } else if (status == NativeNpcNavigationService.NavigationStatus.STALLED) {
             instanceRegistry.stopNavigating(instance);
+            // A failure right at the leg's start is the leg itself; one further
+            // along may be a passing obstacle, except on a loop's closing leg,
+            // where the NPC gives up on looping either way.
+            if (legStart != null && (progress.onClosingLeg() || legStart.distanceSquared(current) <= 4.0))
+                legStore.record(route.getKey(), sourcePoints, legStart, targetPoint, false);
             progress.stalled(instance.getLocation());
         }
     }
 
     private void stop(NpcInstance instance) {
-        // A GO_BACK without an active route has nothing to reverse.
+        // A Turn Around without an active route has nothing to reverse.
         behaviourService.consumeRouteReverse(instance);
         if (progressByInstance.remove(instance.getId()) != null) {
             instanceRegistry.stopNavigating(instance);

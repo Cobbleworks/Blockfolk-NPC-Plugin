@@ -53,7 +53,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 | Group | Available actions |
 | --- | --- |
 | Dialogue & scripting | Send Dialog, Show Holo Dialog, Ask Question, Console Command, AI Trigger, Wait |
-| Movement | Set Route, Start/Stop Navigation, Set Walk Speed, Move To, Teleport To, Follow, Unfollow |
+| Movement | Set Route, Resume/Pause Route, Turn Around, Set Walk Speed, Move To, Teleport To, Follow, Unfollow |
 | World & inventory | Interact, Mine Blocks, Take Item, Show Inventory, Drop Inventory, Harvest, Open Shop |
 | Combat | Start Combat, Change Fight Options |
 | Animation | Sleeping, Swimming, Fall Flying, Standing, Sneaking, Sitting, Wave, Jump |

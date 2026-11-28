@@ -1,24 +1,19 @@
 package dev.blockfolk.model;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 
-import org.bukkit.Location;
-
 public final class NpcRoute {
-
-    private static final Comparator<RoutePoint> POINT_ORDER = Comparator.comparing(RoutePoint::worldName)
-            .thenComparingInt(RoutePoint::x).thenComparingInt(RoutePoint::y).thenComparingInt(RoutePoint::z);
 
     private final String key;
     private String displayName;
     private String ownerKey;
     private final List<RoutePoint> points = new ArrayList<>();
+    private RouteLayout layout;
 
     public NpcRoute(String key) {
         this.key = normalizeKey(key);
@@ -116,6 +111,9 @@ public final class NpcRoute {
                 changed = true;
             }
         }
+        if (changed) {
+            layout = null;
+        }
         return changed;
     }
 
@@ -130,6 +128,7 @@ public final class NpcRoute {
             RoutePoint point = points.get(index);
             points.set(index, point.withActions(replaceRoute(point.actions(), oldKey, newKey)));
         }
+        layout = null;
     }
 
     private static boolean matchesRoute(String value, String key) {
@@ -168,11 +167,15 @@ public final class NpcRoute {
             return false;
         }
         points.add(point);
+        layout = null;
         return true;
     }
 
     public boolean removePoint(RoutePoint point) {
-        return points.removeIf(existing -> existing.isSameBlock(point));
+        boolean removed = points.removeIf(existing -> existing.isSameBlock(point));
+        if (removed)
+            layout = null;
+        return removed;
     }
 
     public Optional<RoutePoint> findPoint(RoutePoint point) {
@@ -185,33 +188,20 @@ public final class NpcRoute {
             return false;
         }
         points.set(index, replacement);
+        layout = null;
         return true;
     }
 
     /**
-     * Computes an order without relying on placement order: start at the point
-     * nearest the NPC, then repeatedly visit the nearest unvisited point. The
-     * movement task closes the loop from the last result back to the first.
+     * The walking order and shape of this route, derived from the point
+     * positions alone (see {@link RouteLayout}). Cached until points change.
      */
-    public List<RoutePoint> logicallyOrdered(Location origin) {
-        if (points.isEmpty()) {
-            return List.of();
-        }
-        List<RoutePoint> remaining = new ArrayList<>(points);
-        RoutePoint current = remaining.stream().min(Comparator
-                .comparingDouble((RoutePoint point) -> point.distanceSquared(origin)).thenComparing(POINT_ORDER))
-                .orElseThrow();
-        List<RoutePoint> ordered = new ArrayList<>();
-        ordered.add(current);
-        remaining.remove(current);
-        while (!remaining.isEmpty()) {
-            RoutePoint previous = current;
-            current = remaining.stream().min(Comparator
-                    .comparingDouble((RoutePoint point) -> previous.distanceSquared(point)).thenComparing(POINT_ORDER))
-                    .orElseThrow();
-            ordered.add(current);
-            remaining.remove(current);
-        }
-        return ordered;
+    public RouteLayout layout() {
+        if (points.isEmpty())
+            throw new IllegalStateException("A route without points has no layout");
+        RouteLayout cached = layout;
+        if (cached == null)
+            layout = cached = RouteLayout.of(points);
+        return cached;
     }
 }

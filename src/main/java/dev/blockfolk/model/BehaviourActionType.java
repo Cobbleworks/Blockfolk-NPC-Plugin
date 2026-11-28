@@ -7,7 +7,7 @@ public enum BehaviourActionType {
             false), SET_ROUTE("Set Route", true), RUN_CONSOLE_COMMAND("Run Console Command", true), START_COMBAT(
                     "Start Combat",
                     false), CHANGE_FIGHT_OPTIONS("Change Fight Options", true), USE_ABILITY("Use Ability",
-                            true), START_NAVIGATION("Start Navigation", false), STOP_NAVIGATION("Stop Navigation",
+                            true), START_NAVIGATION("Resume Route", false), STOP_NAVIGATION("Pause Route",
                                     false), SET_WALK_SPEED("Set Walk Speed", true), MOVE_TO("Move To",
                                             true), TELEPORT_TO("Teleport To", true), WAIT("Wait", true), AI_TRIGGER(
                                                     "AI Trigger",
@@ -43,7 +43,7 @@ public enum BehaviourActionType {
                                                                                                                                                                                             false), OPEN_SHOP(
                                                                                                                                                                                                     "Open Shop",
                                                                                                                                                                                                     true), GO_BACK(
-                                                                                                                                                                                                            "Go Back",
+                                                                                                                                                                                                            "Turn Around",
                                                                                                                                                                                                             false);
 
     private final String displayName;

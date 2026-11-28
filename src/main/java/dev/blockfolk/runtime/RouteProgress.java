@@ -8,32 +8,48 @@ import java.util.stream.IntStream;
 
 import org.bukkit.Location;
 
+import dev.blockfolk.model.RouteLayout;
 import dev.blockfolk.model.RoutePoint;
 
 /**
- * Tracks a route's next target and chooses a new approach after a failed leg.
+ * Tracks an NPC's position on a route and decides where it walks next.
+ *
+ * <p>
+ * An NPC joins at the nearest point and walks the {@link RouteLayout} order.
+ * At an end of a loop it continues to the other end. At an end of a line, or
+ * of a loop whose closing leg turned out to be unwalkable, it turns around and
+ * walks the points back. Unreachable points are skipped in favour of the
+ * nearest one still reachable.
  */
 final class RouteProgress {
 
     private static final int RETRY_TICKS = 5 * 20;
+    /** Closer than this to the last point reached, the NPC still stands on it. */
+    private static final double AT_POINT_SQUARED = 1.5 * 1.5;
 
     private final String routeKey;
     private final List<RoutePoint> sourcePoints;
-    private final List<RoutePoint> orderedPoints;
+    private final RouteLayout layout;
+    private final List<RoutePoint> points;
     private final Set<Integer> failedTargets = new HashSet<>();
     private int targetIndex;
     private int lastReachedIndex = -1;
-    private int direction = 1;
+    /** The point the current leg starts at, or -1 when joined from elsewhere. */
+    private int legFromIndex = -1;
+    private int direction;
+    private int arrivalDirection;
     private int retryTicks;
     private boolean targetHandled;
+    private boolean closingLegBlocked;
 
-    RouteProgress(String routeKey, List<RoutePoint> sourcePoints, List<RoutePoint> orderedPoints) {
-        if (orderedPoints.isEmpty()) {
-            throw new IllegalArgumentException("A route needs at least one point");
-        }
+    RouteProgress(String routeKey, List<RoutePoint> sourcePoints, RouteLayout layout, Location start) {
         this.routeKey = routeKey;
         this.sourcePoints = List.copyOf(sourcePoints);
-        this.orderedPoints = List.copyOf(orderedPoints);
+        this.layout = layout;
+        this.points = layout.points();
+        this.targetIndex = layout.entryIndex(start);
+        this.direction = layout.entryDirection(targetIndex);
+        this.arrivalDirection = direction;
     }
 
     boolean matches(String candidateRouteKey, List<RoutePoint> candidatePoints) {
@@ -41,7 +57,24 @@ final class RouteProgress {
     }
 
     RoutePoint targetPoint() {
-        return orderedPoints.get(targetIndex);
+        return points.get(targetIndex);
+    }
+
+    /** Where the current leg started, or null when the NPC joined from elsewhere. */
+    RoutePoint legStart() {
+        return legFromIndex < 0 ? null : points.get(legFromIndex);
+    }
+
+    /** Whether the NPC is walking from one end of a loop to the other. */
+    boolean onClosingLeg() {
+        int last = points.size() - 1;
+        return layout.loops() && points.size() >= 3 && legFromIndex >= 0
+                && (legFromIndex == 0 && targetIndex == last || legFromIndex == last && targetIndex == 0);
+    }
+
+    /** A blocked closing leg makes the NPC treat the loop as a line. */
+    void setClosingLegBlocked(boolean blocked) {
+        closingLegBlocked = blocked;
     }
 
     boolean targetHandled() {
@@ -66,25 +99,44 @@ final class RouteProgress {
 
     void arrived() {
         lastReachedIndex = targetIndex;
+        arrivalDirection = direction;
         failedTargets.clear();
-        targetIndex = Math.floorMod(targetIndex + direction, orderedPoints.size());
-        targetHandled = targetIndex == lastReachedIndex;
+        advanceFrom(lastReachedIndex);
     }
 
     /**
-     * Walks the route the other way from the last reached point, as if it ended
-     * there. Before any point was reached, only the direction flips.
+     * Turn Around: walk back the way the NPC came. Standing on the point it
+     * last reached, it heads for the point before; part-way along a leg, it
+     * returns to the point it left. Before any point was reached, only the
+     * direction flips.
      */
-    void reverse() {
-        direction = -direction;
+    void reverse(Location current) {
         failedTargets.clear();
-        if (lastReachedIndex < 0)
+        if (lastReachedIndex < 0) {
+            direction = -direction;
             return;
-        targetIndex = Math.floorMod(lastReachedIndex + direction, orderedPoints.size());
-        targetHandled = targetIndex == lastReachedIndex;
+        }
+        if (points.get(lastReachedIndex).distanceSquared(current) <= AT_POINT_SQUARED) {
+            direction = -arrivalDirection;
+            advanceFrom(lastReachedIndex);
+        } else {
+            direction = -direction;
+            targetIndex = lastReachedIndex;
+            legFromIndex = -1;
+            targetHandled = false;
+        }
     }
 
     void stalled(Location current) {
+        if (onClosingLeg()) {
+            // "No way through to the start, so walk the points back." The
+            // caller records the blocked leg so later laps turn right away.
+            closingLegBlocked = true;
+            int end = legFromIndex;
+            direction = -direction;
+            advanceFrom(end);
+            return;
+        }
         failedTargets.add(targetIndex);
         if (!chooseNearest(current)) {
             // All alternatives failed. Wait before trying them again, so an
@@ -93,18 +145,46 @@ final class RouteProgress {
         }
     }
 
+    private boolean loops() {
+        return layout.loops() && !closingLegBlocked;
+    }
+
+    /** Targets the next point from {@code index}, turning around at a line's end. */
+    private void advanceFrom(int index) {
+        int next = step(index, direction);
+        if (next < 0) {
+            direction = -direction;
+            next = step(index, direction);
+        }
+        if (next < 0)
+            next = index; // A one-point route has nowhere else to go.
+        targetIndex = next;
+        legFromIndex = index;
+        targetHandled = next == index;
+    }
+
+    private int step(int index, int stepDirection) {
+        int count = points.size();
+        int next = index + stepDirection;
+        if (next >= 0 && next < count)
+            return next;
+        return count >= 3 && loops() ? Math.floorMod(next, count) : -1;
+    }
+
     private boolean chooseNearest(Location current) {
         int previous = lastReachedIndex;
-        int candidate = IntStream.range(0, orderedPoints.size())
+        int candidate = IntStream.range(0, points.size())
                 .filter(index -> index != previous && !failedTargets.contains(index)).boxed()
-                .min(Comparator.comparingDouble((Integer index) -> orderedPoints.get(index).distanceSquared(current))
+                .min(Comparator.comparingDouble((Integer index) -> points.get(index).distanceSquared(current))
                         .thenComparingInt(Integer::intValue))
                 .orElse(-1);
         if (candidate < 0) {
             return false;
         }
-        if (previous >= 0) {
-            int count = orderedPoints.size();
+        if (previous < 0) {
+            direction = layout.entryDirection(candidate);
+        } else if (loops()) {
+            int count = points.size();
             int forward = Math.floorMod(candidate - previous, count);
             int backward = Math.floorMod(previous - candidate, count);
             if (forward < backward) {
@@ -112,8 +192,11 @@ final class RouteProgress {
             } else if (backward < forward) {
                 direction = -1;
             }
+        } else {
+            direction = candidate > previous ? 1 : -1;
         }
         targetIndex = candidate;
+        legFromIndex = -1;
         targetHandled = false;
         return true;
     }

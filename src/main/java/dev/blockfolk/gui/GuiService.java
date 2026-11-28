@@ -4389,9 +4389,9 @@ public final class GuiService implements Listener {
             case START_COMBAT -> "Starts combat with the triggering entity";
             case USE_ABILITY -> "Casts a selected ability or charges it for the next hit";
             case CHANGE_FIGHT_OPTIONS -> "Changes aggression and target settings";
-            case START_NAVIGATION -> "Starts or resumes route navigation";
-            case STOP_NAVIGATION -> "Pauses the current route navigation";
-            case GO_BACK -> "Walks the route back the way it came";
+            case START_NAVIGATION -> "Resumes walking the current route";
+            case STOP_NAVIGATION -> "Pauses the route; on an end point, the walk ends there";
+            case GO_BACK -> "Walks back the way it came; on an end point, the route never loops";
             case SET_WALK_SPEED -> "Changes the NPC's movement speed";
             case MOVE_TO -> "Walks to a selected block or saved location";
             case TELEPORT_TO -> "Teleports to a selected block or saved location";
@@ -4424,7 +4424,7 @@ public final class GuiService implements Listener {
      * One line naming the action and its setting, for overviews such as the scene
      * script.
      */
-    String actionSummary(BehaviourAction action) {
+    public String actionSummary(BehaviourAction action) {
         String value = actionValueDisplay(action);
         if (value == null || value.equals("No setting required"))
             return action.type().displayName();

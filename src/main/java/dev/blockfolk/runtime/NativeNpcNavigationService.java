@@ -41,6 +41,8 @@ public final class NativeNpcNavigationService {
     private static final int TARGET_REPATH_TICKS = 10;
     private static final int STUCK_TICKS = 5 * 20;
     private static final double NORMAL_NAVIGATOR_MOVEMENT_SPEED = 0.25;
+    /** Navigator tag value of the route editor's probe, which belongs to no NPC. */
+    private static final String PROBE_ID = "route-probe";
 
     private final Plugin plugin;
     private final NamespacedKey navigatorKey;
@@ -215,6 +217,33 @@ public final class NativeNpcNavigationService {
             pathfinder.stopPathfinding();
             return false;
         }
+    }
+
+    /**
+     * Spawns a navigator for reachability checks (the route editor's leg probe).
+     * It is configured like an NPC's navigator, so its answers match how NPCs
+     * walk, but it is not saved with the world and stays active away from
+     * players.
+     */
+    public Pig spawnProbe(Location location) {
+        return location.getWorld().spawn(location, Pig.class, navigator -> {
+            navigator.getPersistentDataContainer().set(navigatorKey, PersistentDataType.STRING, PROBE_ID);
+            configure(navigator);
+            navigator.setPersistent(false);
+            navigator.addPotionEffect(
+                    new PotionEffect(PotionEffectType.LUCK, PotionEffect.INFINITE_DURATION, 0, true, false, false));
+        });
+    }
+
+    /** Whether this navigator could walk all the way to the target from where it stands. */
+    public boolean canReach(Pig navigator, Location target) {
+        AttributeInstance followRange = navigator.getAttribute(Attribute.FOLLOW_RANGE);
+        if (followRange != null) {
+            double requiredRange = Math.sqrt(navigator.getLocation().distanceSquared(target)) + 16.0;
+            followRange.setBaseValue(Math.max(64.0, Math.min(512.0, requiredRange)));
+        }
+        Pathfinder.PathResult path = navigator.getPathfinder().findPath(target);
+        return path != null && path.canReachFinalPoint();
     }
 
     private Pig findOrSpawn(NpcInstance instance) {

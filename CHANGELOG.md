@@ -11,6 +11,10 @@ Notable changes to Blockfolk are documented in GitHub release notes.
 
 ### Changed
 
+- **Routes loop or walk back and forth depending on their shape.** Point order no longer depends on where an NPC starts: it is the shortest line through all points, the same for every NPC. When the line's two ends lie about as close together as neighbouring points, the route loops. Otherwise NPCs walk to an end and turn around, with no **Turn Around** needed on the end points. **Turn Around** on an end point keeps a closed shape from looping, and **Pause Route** on an end point makes an NPC walk the route once. NPCs joining a back-and-forth route head for the farther end, or for the end that pauses.
+- If an NPC cannot walk the leg that closes a loop, it walks the points back instead of looking for a detour, and remembers the blocked leg for ten minutes.
+- **Route editor preview.** Waypoints with actions get a label with their number in the walking order and their actions. Back-and-forth routes show chevrons in both directions and **Turns back** / **Pauses here** at their ends. A loop's closing leg is pink. A white line shows where an NPC at your position would join and which way it would walk. While the editor shard is held, a hidden navigator checks every leg, and unreachable legs show in red.
+- **Start Navigation**, **Stop Navigation**, and **Go Back** are renamed **Resume Route**, **Pause Route**, and **Turn Around**. Saved actions keep working.
 - **Variants can have their own AI character.** The variant editor's **Routes** button is replaced by **AI Character** (available while the preset's AI Behaviour is on). It lists the five Character sections; write a variant's own version of any of them, for example local knowledge about the village it stands in. The editor starts from the current text, so adding to it is easy. Shift-right-click a section to use the preset's again. AI on/off, actions, memory, and chat settings stay the preset's. Stored as an optional `ai-character` key in `instances.yml`.
 - **Reset to Preset.** A new button in the variant editor drops the variant's own skin, behaviour rows, and AI Character sections after a confirmation. Its label and spawn point stay.
 - **Route swaps are removed.** Variants walk the preset's routes; give a variant its own behaviour row with another **Set Route** to walk elsewhere. Existing `route-swaps` entries in `instances.yml` are ignored and dropped on the next save.
@@ -32,6 +36,8 @@ Notable changes to Blockfolk are documented in GitHub release notes.
 
 ### Fixed
 
+- NPCs no longer skip waypoints on back-and-forth routes. An NPC that joined a straight route in the middle used to jump over points, and with **Go Back** on both ends some points were never visited again.
+- **Turn Around** fired by an event part-way along a leg now returns to the point the NPC just left, instead of walking past it.
 - NPC names, dialog lines, and the AI "Thinking..." indicator stay readable in dark places. They used the mannequin's name tag, which the client lights by the light level at the NPC, so in dim rooms it was nearly black. They are now text displays riding the NPC at full brightness, with the usual name tag background.
 - Holo Dialog lines and the "Thinking..." indicator now show to everyone even when **Show Name** is off, together with the NPC's name, instead of only to players looking at the NPC. With **Show Name** off, the name alone still only appears while a player looks at the NPC within reach.
 - NPCs no longer stop reacting to right-clicks (and to hits, quests, and other entity lookups) after their chunk was unloaded and loaded again. Minecraft gives a reloaded entity a new numeric id, which Blockfolk only picked up when the NPC respawned. A second copy of an NPC that loads from an old save after its replacement spawned is now removed.

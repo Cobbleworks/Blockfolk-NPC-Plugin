@@ -66,6 +66,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
     private NpcInstanceRegistry instanceRegistry;
     private NpcRenderer npcRenderer;
     private NativeNpcNavigationService navigationService;
+    private dev.blockfolk.runtime.RouteLegStore routeLegStore;
     private DialogService dialogService;
     private ChatInputService chatInputService;
     private GuiService guiService;
@@ -115,6 +116,9 @@ public final class BlockfolkPlugin extends JavaPlugin {
                 getConfig().getString("mineskin-api-key", ""));
         routeGuiService = new RouteGuiService(this, routeRepository, locationRepository, definitionRepository,
                 instanceRegistry, chatInputService, this::openMainGui);
+        routeLegStore = new dev.blockfolk.runtime.RouteLegStore();
+        routeGuiService.setRouteLegs(routeLegStore,
+                new dev.blockfolk.runtime.RouteLegProbe(this, navigationService, routeLegStore));
         sceneGuiService = new SceneGuiService(this, sceneRepository, definitionRepository, locationRepository,
                 chatInputService, this::openMainGui);
         guiService = new GuiService(this, definitionRepository, routeRepository, instanceRegistry, chatInputService,
@@ -140,6 +144,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         shopGuiService.setInstanceRegistry(instanceRegistry);
         routeGuiService.setWaypointActionOpener(guiService::openWaypointActions);
         routeGuiService.setNpcMenuOpener(guiService::openEditor);
+        routeGuiService.setActionSummarizer(guiService::actionSummary);
         guiService.setLocationsOpener(routeGuiService::openLocationsFromMain);
         routeGuiService.setLocationPreviewActive(
                 player -> guiService.isSelectingMoveToWaypoint(player) || sceneGuiService.isSelectingArea(player));
@@ -230,7 +235,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         aiControlService.setSceneContext(sceneService::aiContext);
         sceneGuiService.setSceneService(sceneService);
         routeMovementService = new RouteMovementService(this, definitionRepository, routeRepository, instanceRegistry,
-                combatService, behaviourService);
+                combatService, behaviourService, routeLegStore);
         instanceRegistry.setRelocationListener(routeMovementService::resetProgress);
         vehicleService = new dev.blockfolk.runtime.NpcVehicleService(this, definitionRepository, instanceRegistry);
         vehicleService.setBusyCheck(combatService::isEngaged);

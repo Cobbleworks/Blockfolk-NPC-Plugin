@@ -1,6 +1,6 @@
 # Routes
 
-Routes are walking loops owned by individual NPC presets. Open **Routes** in an NPC's menu to manage its routes, or use `/bf routes` to browse routes across NPCs.
+Routes are walking paths owned by individual NPC presets. Depending on the shape you draw, NPCs walk them in a loop or back and forth. Open **Routes** in an NPC's menu to manage its routes, or use `/bf routes` to browse routes across NPCs.
 
 ## Create a route
 
@@ -11,9 +11,31 @@ Routes are walking loops owned by individual NPC presets. Open **Routes** in an 
 
 All points in one route must be in the same world. Points remain highlighted while editing.
 
-## Point order
+## Point order and shape
 
-Point order is derived from position rather than placement order. An NPC starts at the point nearest to it, repeatedly visits the nearest unvisited point, then tries to close the loop from the final point back to the first. If a leg cannot be reached, it tries the nearest alternative waypoint from its current position and can reverse through the route. After all alternatives fail, it waits before retrying.
+Point order comes from the points' positions, not from the order you placed them: it is the shortest line through all of them. It is the same for every NPC, wherever the NPC stands.
+
+Whether the route loops depends on the drawn shape:
+
+- **Closed shapes loop.** When the two ends of the line are about as close together as neighbouring points (at most twice the typical spacing), NPCs walk from the last point back to the first and go round again. A route around a plaza or a block loops.
+- **Open shapes walk back and forth.** A street or a path out to a field has its ends far apart. NPCs walk to one end, then turn around and walk the points back.
+- Two points always walk back and forth. Three points loop only when they form a rough triangle.
+
+To make an open shape loop, add points across the gap. To make a closed shape walk back and forth, put **Turn Around** on one of its end points.
+
+An NPC joins a route at its nearest point. On a back-and-forth route it heads for the farther end, so it walks as much of the route as it can before turning. If exactly one end point has **Pause Route**, it heads for that end instead and stops there. That is how to make an NPC walk a route once.
+
+If an NPC cannot walk the leg that closes a loop, it walks the points back instead, and keeps doing that while the leg stays blocked. If another leg cannot be reached, it walks to the nearest point it can still reach. After all alternatives fail, it waits before retrying. Blocked legs are tried again after ten minutes.
+
+## Editor preview
+
+While you edit a route, the editor shows how NPCs will walk it:
+
+- Points with actions are orange, and points without are purple. A label above each point with actions shows its number in the walking order and its actions.
+- The blue lines between points have green chevrons. Back-and-forth routes have chevrons in both directions, and their end points are labelled **Turns back** or **Pauses here**.
+- On a loop, the pink line is the leg from the last point back to the first.
+- A faint white line runs from you to the point an NPC standing where you are would join at. A white chevron shows which way it would walk from there.
+- **Red** lines are legs a navigator cannot walk, labelled **Unreachable**, **Only walkable one way**, or **Can't close the loop**. While you hold the editor shard, a hidden navigator checks every leg in both directions every few seconds. Legs NPCs failed while walking show up here too. Legs through unloaded chunks are not checked.
 
 ## Waypoint actions
 
@@ -29,8 +51,9 @@ Right-click a route point with the editor shard to attach an action sequence. Th
 Use these behaviour actions:
 
 - **Set Route** selects one of that NPC’s routes. Left-click a route to select it, or right-click to edit its points;
-- **Start Navigation** begins or resumes movement;
-- **Stop Navigation** pauses it;
+- **Resume Route** begins or resumes movement;
+- **Pause Route** pauses it wherever the NPC is. On an end point, the walk ends there until something resumes it;
+- **Turn Around** makes the NPC walk back the way it came. On an end point, it stops a closed shape from looping;
 - **Set Walk Speed** chooses Slouch, Slow, Normal, Fast, or Very Fast.
 
 AI can also start or pause the configured route when those capabilities are enabled.

@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.bukkit.Bukkit;
@@ -46,13 +47,17 @@ import dev.blockfolk.input.ChatInputService;
 import dev.blockfolk.model.ActionLocation;
 import dev.blockfolk.model.NamedLocation;
 import dev.blockfolk.model.NpcDefinition;
+import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.NpcRoute;
+import dev.blockfolk.model.RouteLayout;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.LocationRepository;
 import dev.blockfolk.repository.RouteRepository;
 import dev.blockfolk.runtime.NpcInstanceRegistry;
 import dev.blockfolk.runtime.NpcBehaviourService;
+import dev.blockfolk.runtime.RouteLegProbe;
+import dev.blockfolk.runtime.RouteLegStore;
 import dev.blockfolk.util.LegacyText;
 import dev.blockfolk.util.UiText;
 import net.kyori.adventure.text.Component;
@@ -66,6 +71,13 @@ public final class RouteGuiService implements Listener {
     private static final double LOCATION_LABEL_RANGE_SQUARED = 64.0 * 64.0;
     private static final Color PATH_COLOR = Color.fromRGB(120, 210, 255);
     private static final Color PATH_DIRECTION_COLOR = Color.fromRGB(75, 255, 145);
+    /** The leg from a loop's last point back to its first. */
+    private static final Color LOOP_CLOSING_COLOR = Color.fromRGB(255, 120, 220);
+    private static final Color BLOCKED_COLOR = Color.fromRGB(255, 55, 55);
+    /** From the editing player to the point an NPC standing there would join at. */
+    private static final Color ENTRY_COLOR = Color.fromRGB(240, 240, 240);
+    private static final double ENTRY_PARTICLE_SPACING = 1.2;
+    private static final int LABEL_SUMMARY_LENGTH = 34;
     private final JavaPlugin plugin;
     private final RouteRepository routeRepository;
     private final LocationRepository locationRepository;
@@ -80,6 +92,10 @@ public final class RouteGuiService implements Listener {
     private final Map<UUID, EditSession> editSessions = new HashMap<>();
     private final Map<UUID, LocationEditSession> locationEditSessions = new HashMap<>();
     private final Map<UUID, Map<String, TextDisplay>> locationLabels = new HashMap<>();
+    private final Map<UUID, Map<String, TextDisplay>> routeLabels = new HashMap<>();
+    private RouteLegStore legStore;
+    private RouteLegProbe legProbe;
+    private Function<BehaviourAction, String> actionSummarizer = action -> action.type().displayName();
     private Predicate<Player> locationPreviewActive = ignored -> false;
     private WaypointActionOpener waypointActionOpener;
     private BiConsumer<Player, NpcDefinition> npcMenuOpener;
@@ -117,6 +133,21 @@ public final class RouteGuiService implements Listener {
         this.behaviourService = behaviourService;
     }
 
+    /**
+     * Leg reachability shown in the editor preview, and the probe that checks
+     * legs of routes whose editor shard is held.
+     */
+    public void setRouteLegs(RouteLegStore legStore, RouteLegProbe legProbe) {
+        this.legStore = legStore;
+        this.legProbe = legProbe;
+    }
+
+    /** One-line action descriptions for the waypoint labels in the editor preview. */
+    public void setActionSummarizer(Function<BehaviourAction, String> actionSummarizer) {
+        if (actionSummarizer != null)
+            this.actionSummarizer = actionSummarizer;
+    }
+
     public void setNpcMenuOpener(BiConsumer<Player, NpcDefinition> npcMenuOpener) {
         this.npcMenuOpener = npcMenuOpener;
     }
@@ -146,6 +177,8 @@ public final class RouteGuiService implements Listener {
             markerTask.cancel();
         }
         markerTask = Bukkit.getScheduler().runTaskTimer(plugin, this::showRoutePoints, 0L, 10L);
+        if (legProbe != null)
+            legProbe.start();
     }
 
     public void openRoutes(Player player, int requestedPage) {
@@ -236,8 +269,8 @@ public final class RouteGuiService implements Listener {
                 item(Material.COMPASS, "Route Overview",
                         List.of(LegacyText.GRAY + "Routes: " + LegacyText.WHITE + routeRepository.findAll().size(),
                                 LegacyText.GRAY + "View: " + LegacyText.WHITE + routeBrowserLabel(folder),
-                                LegacyText.DARK_GRAY + "NPCs start at their nearest point, then",
-                                LegacyText.DARK_GRAY + "follow the nearest unvisited points in a loop")));
+                                LegacyText.DARK_GRAY + "NPCs join at their nearest point. Closed",
+                                LegacyText.DARK_GRAY + "shapes loop, open ones walk back and forth")));
         inventory.setItem(GuiItems.BACK_SLOT,
                 GuiItems.back(returnNpcKey != null && folder.equals("npc:" + returnNpcKey)
                         ? "the NPC menu"
@@ -391,6 +424,10 @@ public final class RouteGuiService implements Listener {
                 finishLocationEditing(player);
         }
         locationEditSessions.clear();
+        if (legProbe != null)
+            legProbe.stop();
+        for (UUID playerId : List.copyOf(routeLabels.keySet()))
+            removeRouteLabels(playerId);
         for (UUID playerId : List.copyOf(locationLabels.keySet())) {
             removeLocationLabels(playerId);
         }
@@ -600,6 +637,7 @@ public final class RouteGuiService implements Listener {
         }
         event.getItemDrop().remove();
         editSessions.remove(player.getUniqueId());
+        removeRouteLabels(player.getUniqueId());
         player.sendMessage(UiText.success("Finished editing the route."));
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
@@ -976,6 +1014,9 @@ public final class RouteGuiService implements Listener {
                 LegacyText.GOLD + "Right-click: edit point actions",
                 LegacyText.YELLOW + "Shift-right-click: remove point",
                 LegacyText.LIGHT_PURPLE + "Points and walking order stay highlighted",
+                LegacyText.GRAY + "Closed shapes loop, open ones walk back and forth",
+                LegacyText.GRAY + "The white line shows where an NPC here would join",
+                LegacyText.RED + "Red legs are unreachable (checked while held)",
                 LegacyText.GREEN + "Drop: save and finish")));
         meta.setEnchantmentGlintOverride(true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -1001,6 +1042,7 @@ public final class RouteGuiService implements Listener {
 
     private void finishEditing(Player player, boolean notify) {
         EditSession session = editSessions.remove(player.getUniqueId());
+        removeRouteLabels(player.getUniqueId());
         if (session == null) {
             return;
         }
@@ -1036,12 +1078,22 @@ public final class RouteGuiService implements Listener {
     }
 
     private void showRoutePoints() {
+        Set<NpcRoute> probed = new HashSet<>();
         for (Map.Entry<UUID, EditSession> entry : editSessions.entrySet()) {
             Player player = Bukkit.getPlayer(entry.getKey());
             NpcRoute route = routeRepository.find(entry.getValue().routeKey()).orElse(null);
             if (player != null && player.isOnline() && route != null) {
                 showRoutePoints(player, route);
+                if (validSession(player, player.getInventory().getItemInMainHand()) != null)
+                    probed.add(route);
             }
+        }
+        if (legProbe != null)
+            legProbe.watch(probed);
+        for (UUID playerId : List.copyOf(routeLabels.keySet())) {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player == null || !editSessions.containsKey(playerId))
+                removeRouteLabels(playerId);
         }
         for (UUID playerId : locationEditSessions.keySet()) {
             Player player = Bukkit.getPlayer(playerId);
@@ -1118,46 +1170,223 @@ public final class RouteGuiService implements Listener {
     }
 
     private void showRoutePoints(Player player, NpcRoute route) {
-        List<RoutePoint> orderedPoints = route.logicallyOrdered(player.getLocation());
-        List<Location> locations = new ArrayList<>();
-        for (RoutePoint point : orderedPoints) {
+        if (route.getPoints().isEmpty()) {
+            removeRouteLabels(player.getUniqueId());
+            return;
+        }
+        RouteLayout layout = route.layout();
+        List<RoutePoint> points = layout.points();
+        List<RoutePoint> source = route.getPoints();
+        int count = points.size();
+        Location[] locations = new Location[count];
+        for (int index = 0; index < count; index++) {
+            RoutePoint point = points.get(index);
             Location location = point.toWalkingLocation();
             if (location == null || location.getWorld() != player.getWorld()) {
                 continue;
             }
             location.add(0.0, 0.1, 0.0);
-            locations.add(location);
+            locations[index] = location;
             Color color = point.actions().isEmpty() ? Color.fromRGB(190, 80, 255) : Color.fromRGB(255, 170, 30);
             Particle.DustOptions dust = new Particle.DustOptions(color, 1.5f);
             player.spawnParticle(Particle.DUST, location, 5, 0.22, 0.08, 0.22, 0.0, dust);
         }
-        if (locations.size() < 2) {
+
+        Map<String, LabelSpec> labels = new HashMap<>();
+        boolean closingBlocked = layout.loops()
+                && reach(route, source, points.getLast(), points.getFirst()) != LegReach.OPEN;
+        boolean loops = layout.loops() && !closingBlocked;
+        for (int index = 0; index + 1 < count; index++)
+            showLeg(player, route, source, points, locations, index, index + 1, !loops, PATH_COLOR, labels);
+        if (layout.loops() && count >= 3)
+            showLeg(player, route, source, points, locations, count - 1, 0, false, LOOP_CLOSING_COLOR, labels);
+
+        int entry = layout.entryIndex(player.getLocation());
+        if (locations[entry] != null)
+            showEntry(player, layout, locations, entry, loops);
+
+        for (int index = 0; index < count; index++) {
+            if (locations[index] == null)
+                continue;
+            List<String> lines = waypointLabel(points.get(index), index, layout.isEnd(index) && !loops,
+                    closingBlocked);
+            if (!lines.isEmpty())
+                labels.put("point:" + index, new LabelSpec(locations[index].clone().add(0.0, 2.0, 0.0), lines));
+        }
+        syncRouteLabels(player, labels);
+    }
+
+    private enum LegReach {
+        OPEN, BLOCKED_ONE_WAY, BLOCKED
+    }
+
+    private LegReach reach(NpcRoute route, List<RoutePoint> source, RoutePoint from, RoutePoint to) {
+        if (legStore == null)
+            return LegReach.OPEN;
+        boolean forward = legStore.isBlocked(route.getKey(), source, from, to);
+        boolean backward = legStore.isBlocked(route.getKey(), source, to, from);
+        if (forward && backward)
+            return LegReach.BLOCKED;
+        return forward || backward ? LegReach.BLOCKED_ONE_WAY : LegReach.OPEN;
+    }
+
+    private void showLeg(Player player, NpcRoute route, List<RoutePoint> source, List<RoutePoint> points,
+            Location[] locations, int fromIndex, int toIndex, boolean twoWay, Color color,
+            Map<String, LabelSpec> labels) {
+        Location from = locations[fromIndex];
+        Location to = locations[toIndex];
+        if (from == null || to == null)
+            return;
+        LegReach reach = reach(route, source, points.get(fromIndex), points.get(toIndex));
+        boolean closing = color == LOOP_CLOSING_COLOR;
+        if (reach == LegReach.OPEN) {
+            showPathSegment(player, from, to, color, twoWay);
             return;
         }
-        for (int index = 0; index < locations.size(); index++) {
-            Location from = locations.get(index);
-            Location to = locations.get((index + 1) % locations.size());
-            showPathSegment(player, from, to);
+        // NPCs avoid this leg: no direction chevrons, just a red line and a note.
+        showParticleLine(player, from, to, new Particle.DustOptions(BLOCKED_COLOR, 0.9f), PATH_PARTICLE_SPACING);
+        String note;
+        if (closing)
+            note = LegacyText.RED + "\u2716 Can't close the loop";
+        else if (reach == LegReach.BLOCKED)
+            note = LegacyText.RED + "\u2716 Unreachable";
+        else
+            note = LegacyText.RED + "\u2716 Only walkable one way";
+        Location middle = from.clone().add(to.clone().subtract(from).multiply(0.5)).add(0.0, 0.8, 0.0);
+        labels.put("leg:" + fromIndex + ":" + toIndex, new LabelSpec(middle, List.of(note)));
+    }
+
+    /**
+     * Shows where an NPC standing at the player's position would join the route
+     * and which way it would walk from there.
+     */
+    private void showEntry(Player player, RouteLayout layout, Location[] locations, int entry, boolean loops) {
+        Location target = locations[entry];
+        Location feet = player.getLocation().add(0.0, 0.1, 0.0);
+        Particle.DustOptions dust = new Particle.DustOptions(ENTRY_COLOR, 0.7f);
+        if (feet.getWorld() == target.getWorld() && feet.distanceSquared(target) > 2.25) {
+            showParticleLine(player, feet, target, dust, ENTRY_PARTICLE_SPACING);
+            showChevron(player, feet, target, 0.85, dust);
+        }
+        int count = locations.length;
+        if (count < 2)
+            return;
+        int direction = layout.entryDirection(entry);
+        int next = entry + direction;
+        if (next < 0 || next >= count)
+            next = loops && count >= 3 ? Math.floorMod(next, count) : entry - direction;
+        if (next >= 0 && next < count && locations[next] != null)
+            showChevron(player, target, locations[next], 0.5, new Particle.DustOptions(ENTRY_COLOR, 1.2f));
+    }
+
+    private List<String> waypointLabel(RoutePoint point, int index, boolean lineEnd, boolean closingBlocked) {
+        List<String> lines = new ArrayList<>();
+        if (lineEnd) {
+            if (RouteLayout.hasPause(point))
+                lines.add(LegacyText.GOLD + "\u23F8 Pauses here");
+            else if (closingBlocked)
+                lines.add(LegacyText.AQUA + "\u21A9 Turns back " + LegacyText.GRAY + "(no way to the start)");
+            else
+                lines.add(LegacyText.AQUA + "\u21A9 Turns back");
+        }
+        List<BehaviourAction> actions = point.actions();
+        for (int action = 0; action < actions.size(); action++) {
+            String summary = dev.blockfolk.util.TextUtil.abbreviateSingleLine(
+                    actionSummarizer.apply(actions.get(action)), LABEL_SUMMARY_LENGTH);
+            lines.add(LegacyText.GRAY + (action + 1) + ". " + LegacyText.WHITE + summary);
+        }
+        if (!lines.isEmpty())
+            lines.addFirst(LegacyText.DARK_GRAY + "#" + (index + 1));
+        return lines;
+    }
+
+    private record LabelSpec(Location location, List<String> lines) {
+    }
+
+    private void syncRouteLabels(Player player, Map<String, LabelSpec> specs) {
+        Map<String, TextDisplay> labels = routeLabels.computeIfAbsent(player.getUniqueId(), ignored -> new HashMap<>());
+        Location playerLocation = player.getLocation();
+        Set<String> visible = new HashSet<>();
+        for (Map.Entry<String, LabelSpec> entry : specs.entrySet()) {
+            Location location = entry.getValue().location();
+            if (location.distanceSquared(playerLocation) > LOCATION_LABEL_RANGE_SQUARED
+                    || !location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4))
+                continue;
+            visible.add(entry.getKey());
+            Component text = LegacyText.component(String.join("\n", entry.getValue().lines()));
+            TextDisplay label = labels.get(entry.getKey());
+            if (label == null || !label.isValid() || label.getWorld() != location.getWorld()) {
+                if (label != null)
+                    label.remove();
+                label = location.getWorld().spawn(location, TextDisplay.class, display -> {
+                    display.setPersistent(false);
+                    display.setVisibleByDefault(false);
+                    display.setBillboard(Display.Billboard.CENTER);
+                    display.setShadowed(true);
+                    display.setLineWidth(240);
+                    display.text(text);
+                });
+                labels.put(entry.getKey(), label);
+                player.showEntity(plugin, label);
+            } else {
+                if (!label.getLocation().equals(location))
+                    label.teleport(location);
+                if (!text.equals(label.text()))
+                    label.text(text);
+            }
+        }
+        labels.entrySet().removeIf(entry -> {
+            if (visible.contains(entry.getKey()))
+                return false;
+            entry.getValue().remove();
+            return true;
+        });
+        if (labels.isEmpty())
+            routeLabels.remove(player.getUniqueId());
+    }
+
+    private void removeRouteLabels(UUID playerId) {
+        Map<String, TextDisplay> labels = routeLabels.remove(playerId);
+        if (labels != null)
+            labels.values().forEach(TextDisplay::remove);
+    }
+
+    private void showPathSegment(Player player, Location from, Location to, Color color, boolean twoWay) {
+        if (from.distanceSquared(to) < 0.0001) {
+            return;
+        }
+        showParticleLine(player, from, to, new Particle.DustOptions(color, 0.75f), PATH_PARTICLE_SPACING);
+        // Put a small chevron near the end of every segment so loops and
+        // crossing lines still communicate their direction clearly. Legs walked
+        // both ways get one chevron per direction.
+        Particle.DustOptions directionDust = new Particle.DustOptions(PATH_DIRECTION_COLOR, 1.1f);
+        showChevron(player, from, to, 0.72, directionDust);
+        if (twoWay)
+            showChevron(player, to, from, 0.72, directionDust);
+    }
+
+    private void showParticleLine(Player player, Location from, Location to, Particle.DustOptions dust,
+            double spacing) {
+        Vector direction = to.toVector().subtract(from.toVector());
+        double distance = direction.length();
+        if (distance < 0.01)
+            return;
+        Vector unit = direction.multiply(1.0 / distance);
+        int steps = Math.max(1, (int) Math.ceil(distance / spacing));
+        for (int step = 1; step < steps; step++) {
+            Location particle = from.clone().add(unit.clone().multiply(distance * step / steps));
+            player.spawnParticle(Particle.DUST, particle, 1, 0.0, 0.0, 0.0, 0.0, dust);
         }
     }
 
-    private void showPathSegment(Player player, Location from, Location to) {
+    /** A chevron pointing from {@code from} toward {@code to}, at a fraction of the way. */
+    private void showChevron(Player player, Location from, Location to, double fraction, Particle.DustOptions dust) {
         Vector direction = to.toVector().subtract(from.toVector());
         double distance = direction.length();
-        if (distance < 0.01) {
+        if (distance < 0.01)
             return;
-        }
-        Vector unit = direction.clone().multiply(1.0 / distance);
-        Particle.DustOptions pathDust = new Particle.DustOptions(PATH_COLOR, 0.75f);
-        int steps = Math.max(1, (int) Math.ceil(distance / PATH_PARTICLE_SPACING));
-        for (int step = 1; step < steps; step++) {
-            Location particle = from.clone().add(unit.clone().multiply(distance * step / steps));
-            player.spawnParticle(Particle.DUST, particle, 1, 0.0, 0.0, 0.0, 0.0, pathDust);
-        }
-
-        // Put a small chevron near the end of every segment so loops and
-        // crossing lines still communicate their direction clearly.
-        Location arrowTip = from.clone().add(unit.clone().multiply(distance * 0.72));
+        Vector unit = direction.multiply(1.0 / distance);
+        Location arrowTip = from.clone().add(unit.clone().multiply(distance * fraction));
         Vector side = new Vector(-unit.getZ(), 0.0, unit.getX());
         if (side.lengthSquared() < 0.01) {
             side = new Vector(1.0, 0.0, 0.0);
@@ -1165,11 +1394,9 @@ public final class RouteGuiService implements Listener {
             side.normalize();
         }
         Vector back = unit.clone().multiply(-0.45);
-        Particle.DustOptions directionDust = new Particle.DustOptions(PATH_DIRECTION_COLOR, 1.1f);
-        showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).add(side.clone().multiply(0.25)),
-                directionDust);
+        showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).add(side.clone().multiply(0.25)), dust);
         showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).subtract(side.clone().multiply(0.25)),
-                directionDust);
+                dust);
     }
 
     private void showShortParticleLine(Player player, Location from, Location to, Particle.DustOptions dust) {

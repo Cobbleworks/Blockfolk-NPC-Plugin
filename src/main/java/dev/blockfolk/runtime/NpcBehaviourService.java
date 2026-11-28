@@ -366,7 +366,7 @@ public final class NpcBehaviourService implements Listener {
     /**
      * Ends a preset sequence once a scene it did not start in takes the NPC over.
      * Otherwise an idle, waypoint, or event routine that was part-way through (in a
-     * Wait, say) carries on inside the scene, and its Stop Navigation or Move To
+     * Wait, say) carries on inside the scene, and its Pause Route or Move To
      * leaves the scene's own Move To waiting until it times out.
      */
     private java.util.function.BooleanSupplier yieldingToScenes(NpcInstance instance,
@@ -724,7 +724,7 @@ public final class NpcBehaviourService implements Listener {
     }
 
     /**
-     * Returns and clears a pending GO_BACK request, which makes the route worker
+     * Returns and clears a pending Turn Around request, which makes the route worker
      * walk the route in the opposite direction.
      */
     public boolean consumeRouteReverse(NpcInstance instance) {
@@ -1709,7 +1709,7 @@ public final class NpcBehaviourService implements Listener {
     private void tickMoveTo(NpcInstance instance) {
         Location target = moveTargets.get(instance.getId());
         // A scene's Move To walks even if the NPC's route was paused (for example
-        // by a waypoint's Stop Navigation) when the scene took it over; the pause
+        // by a waypoint's Pause Route) when the scene took it over; the pause
         // is kept for the route itself, which resumes after the scene.
         boolean paused = isInScene(instance) || isBooked(instance)
                 ? isExternalNavigationPaused(instance)

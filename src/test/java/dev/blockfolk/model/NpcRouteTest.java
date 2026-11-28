@@ -1,10 +1,7 @@
 package dev.blockfolk.model;
 
-import org.bukkit.Location;
-import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Proxy;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,18 +24,32 @@ class NpcRouteTest {
     }
 
     @Test
-    void ordersFromNearestPointThenNearestUnvisitedPoint() {
+    void layoutIgnoresPlacementOrderAndStartPosition() {
         NpcRoute route = NpcRoute.create("Patrol");
         RoutePoint ten = new RoutePoint("world", 10, 64, 0);
         RoutePoint zero = new RoutePoint("world", 0, 64, 0);
         RoutePoint five = new RoutePoint("world", 5, 64, 0);
         RoutePoint two = new RoutePoint("world", 2, 64, 0);
         List.of(ten, zero, five, two).forEach(route::addPoint);
-        World world = world("world");
 
-        List<RoutePoint> ordered = route.logicallyOrdered(new Location(world, 2.6, 65.0, 0.5));
+        assertEquals(List.of(zero, two, five, ten), route.layout().points());
+        assertFalse(route.layout().loops());
+    }
 
-        assertEquals(List.of(two, zero, five, ten), ordered);
+    @Test
+    void layoutIsRecomputedWhenPointsChange() {
+        NpcRoute route = NpcRoute.create("Patrol");
+        RoutePoint first = new RoutePoint("world", 0, 64, 0);
+        RoutePoint second = new RoutePoint("world", 10, 64, 0);
+        route.addPoint(first);
+        route.addPoint(second);
+        RouteLayout before = route.layout();
+
+        RoutePoint waiting = first.withActions(List.of(new BehaviourAction(BehaviourActionType.WAIT, "10.0")));
+        route.replacePoint(first, waiting);
+
+        assertEquals(List.of(waiting, second), route.layout().points());
+        assertTrue(before != route.layout());
     }
 
     @Test
@@ -65,19 +76,6 @@ class NpcRouteTest {
     }
 
     @Test
-    void actionMetadataDoesNotChangeRouteOrdering() {
-        NpcRoute route = NpcRoute.create("Patrol");
-        RoutePoint nearWaiting = new RoutePoint("world", 2, 64, 0,
-                List.of(new BehaviourAction(BehaviourActionType.WAIT, "10.0")));
-        RoutePoint middle = new RoutePoint("world", 5, 64, 0);
-        RoutePoint far = new RoutePoint("world", 10, 64, 0);
-        List.of(far, nearWaiting, middle).forEach(route::addPoint);
-        World world = world("world");
-
-        assertEquals(List.of(nearWaiting, middle, far), route.logicallyOrdered(new Location(world, 2.5, 65.0, 0.5)));
-    }
-
-    @Test
     void routePointDefensivelyCopiesWaypointActions() {
         List<BehaviourAction> source = new java.util.ArrayList<>();
         source.add(new BehaviourAction(BehaviourActionType.WAIT, "2.5"));
@@ -98,15 +96,5 @@ class NpcRouteTest {
         assertEquals("Village/Night_Patrol", route.getDisplayName());
         assertThrows(IllegalArgumentException.class, () -> NpcRoute.create("village//patrol"));
         assertThrows(IllegalArgumentException.class, () -> NpcRoute.create("../patrol"));
-    }
-
-    private World world(String name) {
-        return (World) Proxy.newProxyInstance(World.class.getClassLoader(), new Class<?>[]{World.class},
-                (proxy, method, arguments) -> switch (method.getName()) {
-                    case "getName", "toString" -> name;
-                    case "hashCode" -> name.hashCode();
-                    case "equals" -> proxy == arguments[0];
-                    default -> throw new UnsupportedOperationException(method.getName());
-                });
     }
 }
