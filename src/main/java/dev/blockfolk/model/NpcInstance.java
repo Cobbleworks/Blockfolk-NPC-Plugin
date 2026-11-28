@@ -5,6 +5,9 @@ import java.util.UUID;
 import org.bukkit.Location;
 import org.bukkit.inventory.ItemStack;
 
+import dev.blockfolk.ai.AiControlSettings;
+import dev.blockfolk.ai.CharacterSection;
+
 public final class NpcInstance {
 
     private final UUID id;
@@ -19,7 +22,9 @@ public final class NpcInstance {
     private String skinUrl;
     private String skinTextureValue;
     private String skinTextureSignature;
-    private final java.util.Map<String, String> routeSwaps = new java.util.LinkedHashMap<>();
+    /** AI Character sections this variant uses in place of the preset's. */
+    private final java.util.Map<CharacterSection, String> characterOverrides = new java.util.EnumMap<>(
+            CharacterSection.class);
     /**
      * Behaviour rows this variant runs in place of the preset's. A present but
      * empty list means the variant does nothing on that event.
@@ -159,48 +164,61 @@ public final class NpcInstance {
         setResolvedSkin(null, null, null);
     }
 
-    /**
-     * Routes this variant walks in place of the preset's: preset route key to
-     * replacement route key. Both belong to the same preset.
-     */
-    public java.util.Map<String, String> getRouteSwaps() {
-        return java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(routeSwaps));
+    /** This variant's own text for {@code section}; null when it uses the preset's. */
+    public String getCharacterOverride(CharacterSection section) {
+        return characterOverrides.get(section);
     }
 
-    /** The route walked in place of {@code presetRouteKey}; null if not swapped. */
-    public String getRouteSwap(String presetRouteKey) {
-        return presetRouteKey == null ? null : routeSwaps.get(NpcRoute.normalizeKey(presetRouteKey));
+    public boolean hasCharacterOverride(CharacterSection section) {
+        return characterOverrides.containsKey(section);
     }
 
     /**
-     * Walks {@code replacementKey} wherever the preset walks
-     * {@code presetRouteKey}. A null or identical replacement removes the swap.
+     * Gives this variant its own text for {@code section}; an empty value leaves
+     * the section out of its prompt, and null returns it to the preset's text.
      */
-    public void setRouteSwap(String presetRouteKey, String replacementKey) {
-        String from = NpcRoute.normalizeKey(presetRouteKey);
-        String to = blankToNull(replacementKey) == null ? null : NpcRoute.normalizeKey(replacementKey);
-        if (to == null || to.equals(from))
-            routeSwaps.remove(from);
+    public void setCharacterOverride(CharacterSection section, String value) {
+        if (value == null)
+            characterOverrides.remove(section);
         else
-            routeSwaps.put(from, to);
+            characterOverrides.put(section, value.trim());
     }
 
-    /** The route this variant actually walks when told to walk {@code routeKey}. */
-    public String resolveRoute(String routeKey) {
-        if (routeKey == null)
-            return null;
-        String swapped = getRouteSwap(routeKey);
-        return swapped == null ? NpcRoute.normalizeKey(routeKey) : swapped;
+    /** Sections this variant writes itself, in section order. */
+    public java.util.Set<CharacterSection> getCharacterOverrideSections() {
+        java.util.Set<CharacterSection> sections = java.util.EnumSet.noneOf(CharacterSection.class);
+        sections.addAll(characterOverrides.keySet());
+        return java.util.Collections.unmodifiableSet(sections);
     }
 
     /**
-     * Drops every swap from or to {@code routeKey} and every Set Route action in
-     * this variant's own behaviour that walks it; returns whether any existed.
+     * The preset's AI settings with this variant's own Character sections in
+     * place; everything else (on/off, actions, memory) stays the preset's.
+     */
+    public AiControlSettings aiSettings(NpcDefinition definition) {
+        AiControlSettings settings = definition.getAiControlSettings();
+        for (java.util.Map.Entry<CharacterSection, String> entry : characterOverrides.entrySet())
+            settings = entry.getKey().replaceIn(settings, entry.getValue());
+        return settings;
+    }
+
+    /**
+     * Drops every override (skin, behaviour rows, AI sections) so the variant
+     * is the preset again; its label, place, and spawn point stay.
+     */
+    public void resetToPreset() {
+        clearSkin();
+        behaviourOverrides.clear();
+        characterOverrides.clear();
+    }
+
+    /**
+     * Drops every Set Route action in this variant's own behaviour that walks
+     * {@code routeKey}; returns whether any existed.
      */
     public boolean removeRouteReferences(String routeKey) {
         String key = NpcRoute.normalizeKey(routeKey);
-        boolean changed = routeSwaps.entrySet()
-                .removeIf(entry -> entry.getKey().equals(key) || entry.getValue().equals(key));
+        boolean changed = false;
         for (java.util.Map.Entry<BehaviourEvent, java.util.List<BehaviourAction>> entry : behaviourOverrides
                 .entrySet()) {
             java.util.List<BehaviourAction> kept = BehaviourActions.removeIf(entry.getValue(),
@@ -257,7 +275,12 @@ public final class NpcInstance {
     }
 
     public boolean hasOverrides() {
-        return label != null || hasSkinOverride() || !routeSwaps.isEmpty() || !behaviourOverrides.isEmpty();
+        return label != null || hasPresetOverrides();
+    }
+
+    /** Whether anything Reset to Preset would undo is set. */
+    public boolean hasPresetOverrides() {
+        return hasSkinOverride() || !behaviourOverrides.isEmpty() || !characterOverrides.isEmpty();
     }
 
     private static boolean setsRoute(BehaviourAction action, String routeKey) {
@@ -281,16 +304,6 @@ public final class NpcInstance {
 
     public String resolvedSkinTextureSignature(NpcDefinition definition) {
         return hasSkinOverride() ? skinTextureSignature : definition.getSkinTextureSignature();
-    }
-
-    /**
-     * The preset's default movement with this variant's route swap applied.
-     */
-    public MovementProfile defaultMovement(NpcDefinition definition) {
-        MovementProfile preset = definition.getMovementProfile();
-        return preset.enabled()
-                ? MovementProfile.routing(resolveRoute(preset.routeKey()), preset.walkingSpeed())
-                : preset;
     }
 
     private static String blankToNull(String value) {

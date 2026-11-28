@@ -283,7 +283,7 @@ public final class AiControlService {
 
     private boolean invokeInternal(BehaviourEvent event, String eventDetail, String guidance, NpcInstance instance,
             NpcDefinition definition, Entity actor, Consumer<AiDecisionResult> resultHandler, boolean fromQueue) {
-        AiControlSettings settings = definition.getAiControlSettings();
+        AiControlSettings settings = instance.aiSettings(definition);
         if (!settings.enabled() || !settings.hasContext()) {
             return true;
         }
@@ -586,7 +586,7 @@ public final class AiControlService {
             BiConsumer<NpcInstance, AiDecisionResult> resultHandler) {
         List<GroupParticipant> eligibleParticipants = candidates.stream()
                 .map(instance -> definitions.find(instance.getDefinitionKey()).map(
-                        definition -> new GroupParticipant(instance, definition, definition.getAiControlSettings())))
+                        definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
                 .flatMap(java.util.Optional::stream).filter(participant -> respondsTo(false, participant.settings()))
                 .toList();
         if (eligibleParticipants.isEmpty()) {
@@ -662,7 +662,7 @@ public final class AiControlService {
             if (definition == null) {
                 continue;
             }
-            AiControlSettings settings = definition.getAiControlSettings();
+            AiControlSettings settings = hearer.aiSettings(definition);
             if (!settings.enabled() || !settings.hasContext()) {
                 continue;
             }
@@ -715,7 +715,7 @@ public final class AiControlService {
         List<GroupParticipant> eligibleParticipants = invocation.candidates().stream()
                 .filter(instance -> instances.findById(instance.getId()).isPresent())
                 .map(instance -> definitions.find(instance.getDefinitionKey()).map(
-                        definition -> new GroupParticipant(instance, definition, definition.getAiControlSettings())))
+                        definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
                 .flatMap(java.util.Optional::stream)
                 .filter(participant -> respondsTo(source.npcConversation(), participant.settings())).toList();
         GroupParticipant primary = eligibleParticipants.stream()
@@ -1125,7 +1125,7 @@ public final class AiControlService {
     public void recordEvent(BehaviourEvent event, NpcInstance instance, NpcDefinition definition, Entity actor,
             String eventDetail) {
         if (event == null || event == BehaviourEvent.IDLE || instance == null || definition == null
-                || !definition.getAiControlSettings().enabled() || !definition.getAiControlSettings().hasContext())
+                || !instance.aiSettings(definition).enabled() || !instance.aiSettings(definition).hasContext())
             return;
         String source = actor == null
                 ? ""
@@ -1142,8 +1142,8 @@ public final class AiControlService {
         if (instance == null || summary == null || summary.isBlank())
             return;
         boolean active = definitions.find(instance.getDefinitionKey())
-                .map(definition -> definition.getAiControlSettings().enabled()
-                        && definition.getAiControlSettings().hasContext())
+                .map(definition -> instance.aiSettings(definition).enabled()
+                        && instance.aiSettings(definition).hasContext())
                 .orElse(false);
         if (active)
             memory.rememberEvent(instance.getId(), mergeKey, summary);

@@ -216,17 +216,17 @@ public final class NpcInstanceRegistry implements Listener {
         });
     }
 
-    /** Persists variant changes such as a label, skin, or route swap. */
+    /** Persists variant changes such as a label, skin, or AI section. */
     public void save(NpcInstance instance) {
         if (instances.get(instance.getId()) == instance)
             instanceRepository.saveAll(instances.values());
     }
 
     /**
-     * Drops variant route swaps from or to a deleted route; returns the affected
-     * instances.
+     * Drops Set Route actions for a deleted route from variants' own behaviour
+     * rows; returns the affected instances.
      */
-    public List<NpcInstance> removeRouteSwaps(String routeKey) {
+    public List<NpcInstance> removeRouteReferences(String routeKey) {
         List<NpcInstance> affected = instances.values().stream()
                 .filter(instance -> instance.removeRouteReferences(routeKey)).toList();
         if (!affected.isEmpty())

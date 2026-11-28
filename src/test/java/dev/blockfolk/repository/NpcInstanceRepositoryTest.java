@@ -5,13 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Map;
 import java.util.UUID;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
+import dev.blockfolk.ai.CharacterSection;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.StoredLocation;
 
@@ -35,8 +35,8 @@ class NpcInstanceRepositoryTest {
         NpcInstance saved = instance();
         saved.setLabel("North Gate");
         saved.setResolvedSkin("https://example.com/north.png", "value", "signature");
-        saved.setRouteSwap("patrol", "patrol-north");
-        saved.setRouteSwap("guards/market", "guards/market-east");
+        saved.setCharacterOverride(CharacterSection.INFORMATION, "The village well is dry.");
+        saved.setCharacterOverride(CharacterSection.LIKES_DISLIKES, "");
         YamlConfiguration written = new YamlConfiguration();
         NpcInstanceRepository.writeOverrides(written, saved);
 
@@ -49,7 +49,10 @@ class NpcInstanceRepositoryTest {
         assertEquals("https://example.com/north.png", loaded.getSkinUrl());
         assertEquals("value", loaded.getSkinTextureValue());
         assertEquals("signature", loaded.getSkinTextureSignature());
-        assertEquals(Map.of("patrol", "patrol-north", "guards/market", "guards/market-east"), loaded.getRouteSwaps());
+        assertEquals("The village well is dry.", loaded.getCharacterOverride(CharacterSection.INFORMATION));
+        // An empty section is an override too: the variant leaves it out.
+        assertEquals("", loaded.getCharacterOverride(CharacterSection.LIKES_DISLIKES));
+        assertNull(loaded.getCharacterOverride(CharacterSection.IDENTITY));
     }
 
     @Test
@@ -64,13 +67,14 @@ class NpcInstanceRepositoryTest {
     }
 
     @Test
-    void malformedRouteSwapsAreSkipped() throws Exception {
+    void retiredRouteSwapsAndUnknownSectionsAreIgnored() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.loadFromString("route-swaps:\n  patrol: patrol-north\n  broken: ''\n");
+        yaml.loadFromString("route-swaps:\n  patrol: patrol-north\nai-character:\n  mood: grumpy\n  goal: Fetch water\n");
         NpcInstance loaded = instance();
         NpcInstanceRepository.readOverrides(yaml, loaded);
 
-        assertEquals(Map.of("patrol", "patrol-north"), loaded.getRouteSwaps());
+        assertEquals(java.util.Set.of(CharacterSection.GOAL), loaded.getCharacterOverrideSections());
+        assertEquals("Fetch water", loaded.getCharacterOverride(CharacterSection.GOAL));
     }
 
     @Test

@@ -32,17 +32,17 @@ Select **Preset Spawnpoint** to save your current position. The spawnpoint is us
 
 The preset is the main NPC. Each spawned copy of it is a **variant**. The first visible copy is created with **Spawn NPC**. After that, **Variants** in the editor lists every copy of the preset. **Spawn Here** adds another one at your position, identical to the preset.
 
-A variant is the same character in another place. It shares its identity with the preset (display name, equipment, properties, AI, combat, and long-term memories) and can differ in what you set on it:
+A variant is the same character in another place. It shares its identity with the preset (display name, equipment, properties, routes, AI settings, combat, and long-term memories) and can differ in what you set on it:
 
 | Override | What it does |
 | --- | --- |
 | **Label** | A name only administrators see, such as "North Gate", shown in the variant list instead of "Variant 2". |
 | **Skin** | Its own skin URL or texture hash. Shift-right-click the Skin button, or enter `inherit`, to use the preset's skin again. |
 | **Spawn Point** | Where it stands after restarts and combat respawns. Every variant has its own. |
-| **Routes** | Route swaps: whenever the preset's actions, a scene, or the AI make the NPC walk one of its routes, this variant walks another route of the same NPC instead. |
-| **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. |
+| **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
+| **AI Character** | Its own text for any of the five AI Character sections, such as local knowledge about the village. Only available while the preset's AI Behaviour is on. |
 
-Each variant's tooltip shows which skin, routes, and behaviour it uses.
+Each variant's tooltip shows which skin, behaviour, and AI character it uses. **Reset to Preset** in the variant editor drops its own skin, behaviour rows, and AI Character sections after a confirmation; its label and spawn point stay.
 
 - Left-click opens the variant editor.
 - Right-click teleports you to the variant.
@@ -56,12 +56,6 @@ When a preset has exactly one variant:
 
 Combat respawns preserve the variant's UUID, its overrides, and its pending deadline across restarts.
 
-### Route swaps
-
-Route swaps let several variants share one routine while each walks its own path. For example, a guard preset's **On Spawn** runs **Set Route: Patrol**. Give the North Gate variant the swap *Patrol → Patrol North* and the South Gate variant *Patrol → Patrol South*. Both run the same routine, but each walks its own loop.
-
-Open **Routes** in the variant editor to see the preset's routes. Click one to pick its replacement, or use **Create Route** to make a new one and swap it in right away. Replacement routes belong to the same NPC, so they appear in its Routes menu as usual and can have their own waypoint actions. The AI keeps using the preset's route names, and the swap is applied when the variant starts walking. Deleting a route removes any swap from or to it, and the variant falls back to the preset's route.
-
 ### Variant behaviour
 
 Open **Behaviour** in the variant editor to see the same event rows as the preset's behaviour editor. Each row shows **From preset** until the variant gets its own actions for that event:
@@ -72,16 +66,22 @@ Open **Behaviour** in the variant editor to see the same event rows as the prese
 
 An own row replaces the preset's row for that event completely; it is not merged with it. An own row with no actions makes the variant do nothing on that event, for example no shop on right-click in one place. Later changes to the preset's row do not reach an own row. Scene reactions still take priority while the variant plays a scene role.
 
+### Variant AI character
+
+Open **AI Character** in the variant editor to give the variant its own version of any of the five Character sections (Identity, Personality & Behaviour, Goal / Role, Knowledge / Information, Likes & Dislikes), for example knowledge about the village it stands in, or a different job there. The editor starts with the current text, so you can add to it or rewrite it. A section the variant writes itself replaces the preset's for this variant only and glints; an emptied section is left out of its prompt. Shift-right-click a section to use the preset's text again. Saving text identical to the preset's also returns the section to the preset, so later preset edits keep reaching it.
+
+Everything else about the AI (on or off, allowed actions, memory, and chat settings) stays the preset's. The button is greyed out while the preset's AI Behaviour is off.
+
 Short-term memory (recent events and conversations) belongs to each variant, while long-term memories are the preset's and shared. A player who talked to the jungle variant meets the village variant fresh, but it remembers whatever was consolidated into long-term memory.
 
 ### Detach as new NPC
 
-When a variant has drifted far enough to be its own character, click **Detach as New NPC** in the variant editor and enter a name. Blockfolk creates a new preset copied from the original, with the variant's skin, spawn point, and own behaviour rows built in. The original's routes are copied for the new NPC, with the variant's route swaps baked in. The new NPC spawns where the variant stands, and the variant is removed.
+When a variant has drifted far enough to be its own character, click **Detach as New NPC** in the variant editor and enter a name. Blockfolk creates a new preset copied from the original, with the variant's skin, spawn point, own behaviour rows, and own AI Character sections built in. The original's routes are copied for the new NPC. The new NPC spawns where the variant stands, and the variant is removed.
 
 The new NPC starts with the long-term memories the preset has at that moment but no longer shares new ones. Scene roles, quests, and integrations that target the original preset or the variant's UUID do not carry over. The variant's world must be loaded to detach it.
 
 ::: tip When to use a separate preset
-Use a variant when the same character should appear in another place, with a different look, spot, path, or reactions there. If an NPC needs its own name, equipment, or AI personality, make a separate preset by duplicating it or detaching a variant.
+Use a variant when the same character should appear in another place, with a different look, spot, reactions, or local knowledge there. If an NPC needs its own name, equipment, or AI settings, make a separate preset by duplicating it or detaching a variant.
 :::
 
 ## Direct editing

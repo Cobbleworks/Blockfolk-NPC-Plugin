@@ -259,8 +259,8 @@ public final class GuiService implements Listener {
         this.aiGuiService = new AiGuiService(plugin, definitionRepository, chatInputService, this::openEditor);
         this.creationDialog = new NpcCreationDialog(plugin, definitionRepository, instanceRegistry, this::openEditor,
                 this::updateSkin);
-        this.variantGuiService = new VariantGuiService(plugin, definitionRepository, routeRepository, instanceRegistry,
-                chatInputService, skinResolver, routeCreator,
+        this.variantGuiService = new VariantGuiService(plugin, definitionRepository, instanceRegistry,
+                chatInputService, skinResolver,
                 (player, definition) -> openInstances(player, definition, 0),
                 (player, definition, variant) -> openBehaviours(player, definition, variant, 0),
                 this::beginDetach);
@@ -500,7 +500,7 @@ public final class GuiService implements Listener {
         UUID variantId = variant.getId();
         player.closeInventory();
         player.sendMessage(UiText.info("Detaching makes this variant its own NPC, built from "
-                + source.getDisplayName() + " with the variant's skin, spawn, route swaps, and behaviour."));
+                + source.getDisplayName() + " with the variant's skin, spawn, behaviour, and AI character."));
         player.sendMessage(UiText.info("It keeps the memories it has now but no longer shares new ones, and quests"
                 + " or scene roles for " + source.getDisplayName() + " stop counting it."));
         Runnable reopen = () -> definitionRepository.find(sourceKey)
@@ -546,8 +546,9 @@ public final class GuiService implements Listener {
         copy.setStoredSpawnpoint(variant.getStoredSpawnLocation());
         for (BehaviourEvent event : variant.getBehaviourOverrideEvents())
             copy.setBehaviourActions(event, variant.getBehaviourOverride(event));
+        copy.setAiControlSettings(variant.aiSettings(source));
         // Variant rows still name the preset's routes; they are repointed with the rest.
-        routeRepository.copyOwnedRoutes(source, copy, variant::resolveRoute);
+        routeRepository.copyOwnedRoutes(source, copy);
         definitionRepository.save(copy);
 
         NpcInstance detached = instanceRegistry.spawnPersistent(copy, location);

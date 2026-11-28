@@ -22,46 +22,62 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
+import dev.blockfolk.ai.AiControlSettings;
+import dev.blockfolk.ai.CharacterSection;
 import dev.blockfolk.input.ChatInputService;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
-import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.StoredLocation;
 import dev.blockfolk.repository.NpcDefinitionRepository;
-import dev.blockfolk.repository.RouteRepository;
 import dev.blockfolk.runtime.NpcInstanceRegistry;
 import dev.blockfolk.util.LegacyText;
 import dev.blockfolk.util.ResolvedSkin;
 import dev.blockfolk.util.SkinResolver;
 import dev.blockfolk.util.SkinTextureUtil;
+import dev.blockfolk.util.TextUtil;
 import dev.blockfolk.util.UiText;
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.format.NamedTextColor;
 
 /**
  * Editor for one variant of a preset: a spawned instance that shares its
- * identity (name, equipment, AI, memories, combat) with its preset but can have
- * its own label, skin, spawn point, route swaps, and behaviour rows. A variant
- * that has drifted far enough can be detached into an NPC of its own.
+ * identity (name, equipment, AI settings, memories, combat) with its preset but
+ * can have its own label, skin, spawn point, behaviour rows, and AI Character
+ * sections. Reset to Preset drops those overrides again; a variant that has
+ * drifted far enough can be detached into an NPC of its own.
  */
 public final class VariantGuiService implements Listener {
 
     private static final int LABEL_SLOT = 10;
     private static final int SKIN_SLOT = 11;
     private static final int SPAWN_SLOT = 12;
-    private static final int ROUTES_SLOT = 14;
+    private static final int AI_SLOT = 14;
     private static final int BEHAVIOUR_SLOT = 15;
     private static final int TELEPORT_SLOT = 16;
     private static final int INFO_SLOT = 4;
+    private static final int RESET_SLOT = 18;
     private static final int EDITOR_BACK_SLOT = 22;
     private static final int DETACH_SLOT = 26;
-    private static final int LIST_SIZE = 45;
+    /** The five sections sit in slots 11-15 of the AI Character menu. */
+    private static final int AI_FIRST_SECTION_SLOT = 11;
+    private static final int AI_BACK_SLOT = 22;
+    private static final String CONTEXT_INPUT_KEY = "context";
+    private static final int CONTEXT_MAX_LENGTH = 8192;
 
     private final Plugin plugin;
     private final NpcDefinitionRepository definitions;
-    private final RouteRepository routes;
     private final NpcInstanceRegistry instances;
     private final ChatInputService input;
     private final SkinResolver skinResolver;
-    private final GuiService.RouteCreator routeCreator;
     private final BiConsumer<Player, NpcDefinition> openVariantList;
     private final VariantAction openBehaviour;
     private final VariantAction beginDetach;
@@ -87,23 +103,20 @@ public final class VariantGuiService implements Listener {
     private record EditorHolder(String definitionKey, UUID instanceId) implements Holder {
     }
 
-    private record RoutesHolder(String definitionKey, UUID instanceId) implements Holder {
+    private record AiHolder(String definitionKey, UUID instanceId) implements Holder {
     }
 
-    private record PickHolder(String definitionKey, UUID instanceId, String presetRouteKey) implements Holder {
+    private record ResetHolder(String definitionKey, UUID instanceId) implements Holder {
     }
 
-    public VariantGuiService(Plugin plugin, NpcDefinitionRepository definitions, RouteRepository routes,
-            NpcInstanceRegistry instances, ChatInputService input, SkinResolver skinResolver,
-            GuiService.RouteCreator routeCreator, BiConsumer<Player, NpcDefinition> openVariantList,
+    public VariantGuiService(Plugin plugin, NpcDefinitionRepository definitions, NpcInstanceRegistry instances,
+            ChatInputService input, SkinResolver skinResolver, BiConsumer<Player, NpcDefinition> openVariantList,
             VariantAction openBehaviour, VariantAction beginDetach) {
         this.plugin = plugin;
         this.definitions = definitions;
-        this.routes = routes;
         this.instances = instances;
         this.input = input;
         this.skinResolver = skinResolver;
-        this.routeCreator = routeCreator;
         this.openVariantList = openVariantList;
         this.openBehaviour = openBehaviour;
         this.beginDetach = beginDetach;
@@ -119,15 +132,16 @@ public final class VariantGuiService implements Listener {
         List<String> lines = new ArrayList<>();
         lines.add(LegacyText.GRAY + "Skin: "
                 + (instance.hasSkinOverride() ? LegacyText.AQUA + "Own skin" : LegacyText.WHITE + "From preset"));
-        Map<String, String> swaps = instance.getRouteSwaps();
-        if (swaps.isEmpty()) {
-            lines.add(LegacyText.GRAY + "Routes: " + LegacyText.WHITE + "From preset");
-        } else {
-            swaps.forEach((from, to) -> lines.add(LegacyText.GRAY + "Route: " + LegacyText.WHITE + routeName(from)
-                    + LegacyText.GRAY + " → " + LegacyText.AQUA + routeName(to)));
-        }
         lines.addAll(behaviourSummary(instance));
+        lines.add(aiSummary(instance));
         return lines;
+    }
+
+    private static String aiSummary(NpcInstance instance) {
+        int own = instance.getCharacterOverrideSections().size();
+        return LegacyText.GRAY + "AI character: " + (own == 0
+                ? LegacyText.WHITE + "From preset"
+                : LegacyText.AQUA + own + " own section" + (own == 1 ? "" : "s"));
     }
 
     private static List<String> behaviourSummary(NpcInstance instance) {
@@ -157,7 +171,7 @@ public final class VariantGuiService implements Listener {
         info.add(LegacyText.DARK_GRAY + instance.getId().toString());
         info.add(LegacyText.GRAY + formatLocation(instance.getStoredLocation()));
         info.add("");
-        info.add(LegacyText.GRAY + "Shares name, equipment, AI, memories,");
+        info.add(LegacyText.GRAY + "Shares name, equipment, AI settings, memories,");
         info.add(LegacyText.GRAY + "and combat with " + LegacyText.WHITE + definition.getDisplayName());
         inventory.setItem(INFO_SLOT, variantIcon(instance, definition, name, info));
 
@@ -183,18 +197,7 @@ public final class VariantGuiService implements Listener {
                                 LegacyText.DARK_GRAY + "Where it stands after restarts and respawns", "",
                                 GuiItems.hint("Click", "move it and its spawn point to you"))));
 
-        List<String> routeLore = new ArrayList<>();
-        Map<String, String> swaps = instance.getRouteSwaps();
-        if (swaps.isEmpty())
-            routeLore.add(LegacyText.GRAY + "Routes: " + LegacyText.WHITE + "From preset");
-        else
-            swaps.forEach((from, to) -> routeLore.add(LegacyText.GRAY + "Route: " + LegacyText.WHITE
-                    + routeName(from) + LegacyText.GRAY + " → " + LegacyText.AQUA + routeName(to)));
-        routeLore.add(LegacyText.DARK_GRAY + "Walk another route wherever the");
-        routeLore.add(LegacyText.DARK_GRAY + "preset's actions or AI pick one");
-        routeLore.add("");
-        routeLore.add(GuiItems.hint("Click", "choose route swaps"));
-        inventory.setItem(ROUTES_SLOT, GuiItems.item(Material.FILLED_MAP, "Routes", routeLore));
+        inventory.setItem(AI_SLOT, aiItem(definition, instance));
 
         List<String> behaviourLore = new ArrayList<>(behaviourSummary(instance));
         behaviourLore.add(LegacyText.DARK_GRAY + "Own actions for chosen events, e.g. a");
@@ -209,10 +212,12 @@ public final class VariantGuiService implements Listener {
 
         inventory.setItem(DETACH_SLOT, GuiItems.item(Material.SHEARS, "Detach as New NPC",
                 List.of(LegacyText.GRAY + "Turns this variant into its own NPC",
-                        LegacyText.GRAY + "with its skin, spawn, routes, and",
-                        LegacyText.GRAY + "behaviour built in. It keeps today's",
+                        LegacyText.GRAY + "with its skin, spawn, behaviour, and",
+                        LegacyText.GRAY + "AI character built in. It keeps today's",
                         LegacyText.GRAY + "memories but stops sharing new ones", "",
                         GuiItems.danger("Click", "detach (asks for a name)"))));
+
+        inventory.setItem(RESET_SLOT, resetItem(instance));
 
         inventory.setItem(TELEPORT_SLOT, GuiItems.item(Material.ENDER_PEARL, "Teleport",
                 List.of(LegacyText.GRAY + "Go to where it stands now", "", GuiItems.hint("Click", "teleport"))));
@@ -220,55 +225,152 @@ public final class VariantGuiService implements Listener {
         player.openInventory(inventory);
     }
 
-    private void openRoutes(Player player, NpcDefinition definition, NpcInstance instance) {
-        Inventory inventory = Bukkit.createInventory(new RoutesHolder(definition.getKey(), instance.getId()), 54,
-                UiText.title("Variant Routes", definition.getDisplayName()));
-        List<NpcRoute> owned = ownedRoutes(definition);
-        for (int index = 0; index < Math.min(owned.size(), LIST_SIZE); index++) {
-            NpcRoute route = owned.get(index);
-            String swap = instance.getRouteSwap(route.getKey());
-            List<String> lore = new ArrayList<>();
-            lore.add(LegacyText.GRAY + "When told to walk this route,");
-            lore.add(LegacyText.GRAY + "this variant walks: "
-                    + (swap == null ? LegacyText.WHITE + "the same route" : LegacyText.AQUA + routeName(swap)));
-            lore.add("");
-            lore.add(GuiItems.hint("Click", "choose a replacement"));
-            if (swap != null)
-                lore.add(GuiItems.danger("Shift-right-click", "walk the preset's route"));
-            ItemStack icon = GuiItems.item(swap == null ? Material.MAP : Material.FILLED_MAP, route.getDisplayName(),
-                    lore);
-            inventory.setItem(index, swap == null ? icon : GuiItems.glint(icon));
+    private ItemStack aiItem(NpcDefinition definition, NpcInstance instance) {
+        AiControlSettings preset = definition.getAiControlSettings();
+        int own = instance.getCharacterOverrideSections().size();
+        List<String> lore = new ArrayList<>();
+        lore.add(aiSummary(instance));
+        lore.add(LegacyText.DARK_GRAY + "Own Character sections for this place,");
+        lore.add(LegacyText.DARK_GRAY + "e.g. local knowledge or a different job;");
+        lore.add(LegacyText.DARK_GRAY + "the rest stays the preset's");
+        lore.add("");
+        if (!preset.enabled()) {
+            lore.add(LegacyText.RED + "AI Behaviour is off for " + definition.getDisplayName());
+            if (own > 0)
+                lore.add(LegacyText.GRAY + "Own sections apply once it is on");
+            lore.add(LegacyText.DARK_GRAY + "Turn it on in the preset's AI Behaviour menu");
+            return GuiItems.item(Material.GRAY_DYE, LegacyText.GRAY + "AI Character", lore);
         }
-        if (owned.isEmpty()) {
-            inventory.setItem(22, GuiItems.empty("No Routes",
-                    "Create routes with a Set Route action or in the preset's Routes menu"));
-        }
-        inventory.setItem(GuiItems.BACK_SLOT, GuiItems.back("the variant"));
+        lore.add(GuiItems.hint("Click", "edit this variant's AI character"));
+        ItemStack icon = GuiItems.item(Material.KNOWLEDGE_BOOK, "AI Character", lore);
+        return own == 0 ? icon : GuiItems.glint(icon);
+    }
+
+    private ItemStack resetItem(NpcInstance instance) {
+        if (!instance.hasPresetOverrides())
+            return GuiItems.item(Material.GRAY_DYE, LegacyText.GRAY + "Reset to Preset",
+                    List.of(LegacyText.DARK_GRAY + "Nothing to reset: skin, behaviour,",
+                            LegacyText.DARK_GRAY + "and AI character are the preset's"));
+        List<String> lore = new ArrayList<>();
+        lore.add(LegacyText.GRAY + "Drops this variant's own:");
+        if (instance.hasSkinOverride())
+            lore.add(LegacyText.AQUA + "• Skin");
+        if (!instance.getBehaviourOverrideEvents().isEmpty())
+            lore.add(LegacyText.AQUA + "• Behaviour (" + instance.getBehaviourOverrideEvents().size() + " event"
+                    + (instance.getBehaviourOverrideEvents().size() == 1 ? "" : "s") + ")");
+        if (!instance.getCharacterOverrideSections().isEmpty())
+            lore.add(LegacyText.AQUA + "• AI character (" + instance.getCharacterOverrideSections().size()
+                    + " section" + (instance.getCharacterOverrideSections().size() == 1 ? "" : "s") + ")");
+        lore.add(LegacyText.DARK_GRAY + "Label and spawn point stay");
+        lore.add("");
+        lore.add(GuiItems.danger("Click", "reset (asks to confirm)"));
+        return GuiItems.item(Material.WATER_BUCKET, LegacyText.GOLD + "Reset to Preset", lore);
+    }
+
+    private void openResetConfirm(Player player, NpcDefinition definition, NpcInstance instance) {
+        Inventory inventory = Bukkit.createInventory(new ResetHolder(definition.getKey(), instance.getId()), 27,
+                UiText.title("Reset Variant", definition.getDisplayName()));
+        inventory.setItem(11, GuiItems.item(Material.LIME_CONCRETE, LegacyText.GREEN + "Reset to Preset",
+                List.of(LegacyText.GRAY + "Use the preset's skin, behaviour,",
+                        LegacyText.GRAY + "and AI character again", "", GuiItems.danger("Click", "reset"))));
+        inventory.setItem(15, GuiItems.item(Material.RED_CONCRETE, LegacyText.RED + "Cancel",
+                List.of(GuiItems.hint("Click", "keep the variant as it is"))));
         player.openInventory(inventory);
     }
 
-    private void openPicker(Player player, NpcDefinition definition, NpcInstance instance, String presetRouteKey) {
-        Inventory inventory = Bukkit.createInventory(
-                new PickHolder(definition.getKey(), instance.getId(), presetRouteKey), 54,
-                UiText.title("Replace Route", routeName(presetRouteKey)));
-        String current = instance.resolveRoute(presetRouteKey);
-        List<NpcRoute> owned = ownedRoutes(definition);
-        for (int index = 0; index < Math.min(owned.size(), LIST_SIZE); index++) {
-            NpcRoute route = owned.get(index);
-            boolean original = route.getKey().equals(presetRouteKey);
-            List<String> lore = new ArrayList<>();
-            lore.add(LegacyText.GRAY + route.getPoints().size() + " point(s)");
-            if (original)
-                lore.add(LegacyText.DARK_GRAY + "The preset's own route (no swap)");
-            lore.add("");
-            lore.add(GuiItems.hint("Click", "walk this route"));
-            ItemStack icon = GuiItems.item(original ? Material.MAP : Material.FILLED_MAP, route.getDisplayName(), lore);
-            inventory.setItem(index, route.getKey().equals(current) ? GuiItems.glint(icon) : icon);
-        }
-        inventory.setItem(GuiItems.BACK_SLOT, GuiItems.back("the variant's routes"));
-        inventory.setItem(GuiItems.CREATE_SLOT,
-                GuiItems.create("Create Route", "Make a new route for this preset", "and swap it in for this variant"));
+    private void openAi(Player player, NpcDefinition definition, NpcInstance instance) {
+        Inventory inventory = Bukkit.createInventory(new AiHolder(definition.getKey(), instance.getId()), 27,
+                UiText.title("Variant AI", definition.getDisplayName()));
+        AiControlSettings preset = definition.getAiControlSettings();
+        inventory.setItem(INFO_SLOT, GuiItems.item(Material.KNOWLEDGE_BOOK, "AI Character",
+                List.of(LegacyText.GRAY + "Sections written here replace the",
+                        LegacyText.GRAY + "preset's for this variant only. Actions,",
+                        LegacyText.GRAY + "memory, and chat settings stay the preset's",
+                        "", LegacyText.DARK_GRAY + "Editing starts from the current text, so",
+                        LegacyText.DARK_GRAY + "you can just add to it")));
+        CharacterSection[] sections = CharacterSection.values();
+        for (int index = 0; index < sections.length; index++)
+            inventory.setItem(AI_FIRST_SECTION_SLOT + index, sectionItem(sections[index], preset, instance));
+        inventory.setItem(AI_BACK_SLOT, GuiItems.back("the variant"));
         player.openInventory(inventory);
+    }
+
+    private ItemStack sectionItem(CharacterSection section, AiControlSettings preset, NpcInstance instance) {
+        String own = instance.getCharacterOverride(section);
+        String presetText = section.of(preset);
+        List<String> lore = new ArrayList<>();
+        lore.add(LegacyText.GRAY + section.description());
+        if (own == null) {
+            lore.add(LegacyText.GRAY + "From preset: " + (presetText.isBlank()
+                    ? LegacyText.RED + "Not configured"
+                    : LegacyText.WHITE + TextUtil.abbreviateSingleLine(presetText, 40)));
+        } else {
+            lore.add(LegacyText.AQUA + "Own: " + (own.isBlank()
+                    ? LegacyText.RED + "Left out"
+                    : LegacyText.WHITE + TextUtil.abbreviateSingleLine(own, 46)));
+        }
+        lore.add("");
+        lore.add(GuiItems.hint("Click", own == null ? "write this variant's own" : "edit"));
+        if (own != null)
+            lore.add(GuiItems.danger("Shift-right-click", "use the preset's again"));
+        ItemStack icon = GuiItems.item(sectionMaterial(section), section.displayName(), lore);
+        return own == null ? icon : GuiItems.glint(icon);
+    }
+
+    private static Material sectionMaterial(CharacterSection section) {
+        return switch (section) {
+            case IDENTITY -> Material.NAME_TAG;
+            case BEHAVIOUR -> Material.WRITABLE_BOOK;
+            case GOAL -> Material.COMPASS;
+            case INFORMATION -> Material.KNOWLEDGE_BOOK;
+            case LIKES_DISLIKES -> Material.CAKE;
+        };
+    }
+
+    private void requestSection(Player player, NpcDefinition definition, NpcInstance instance,
+            CharacterSection section) {
+        String definitionKey = definition.getKey();
+        UUID instanceId = instance.getId();
+        String value = section.of(instance.aiSettings(definition));
+        ActionButton save = ActionButton.builder(Component.text("Save", NamedTextColor.GREEN))
+                .action(DialogAction.customClick((view, audience) -> {
+                    if (!(audience instanceof Player submitting)
+                            || !submitting.getUniqueId().equals(player.getUniqueId()))
+                        return;
+                    String text = view.getText(CONTEXT_INPUT_KEY);
+                    if (text == null)
+                        return;
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        NpcDefinition currentDefinition = definitions.find(definitionKey).orElse(null);
+                        NpcInstance current = instances.findById(instanceId).orElse(null);
+                        if (currentDefinition == null || current == null || !submitting.isOnline())
+                            return;
+                        // Text matching the preset's is no override at all, so later
+                        // preset edits keep reaching this variant.
+                        boolean samePreset = text.trim()
+                                .equals(section.of(currentDefinition.getAiControlSettings()));
+                        current.setCharacterOverride(section, samePreset ? null : text);
+                        instances.save(current);
+                        submitting.sendMessage(samePreset
+                                ? UiText.info(section.displayName() + " matches the preset's, so it follows the"
+                                        + " preset again.")
+                                : UiText.success("Saved this variant's " + section.displayName() + "."));
+                        openAi(submitting, currentDefinition, current);
+                    });
+                }, ClickCallback.Options.builder().uses(1).build())).build();
+        ActionButton cancel = ActionButton.builder(Component.text("Cancel", NamedTextColor.RED)).build();
+        List<DialogBody> body = List.of(DialogBody.plainMessage(Component.text("Only this variant uses this text. "
+                + "It starts as the current text, so you can add local knowledge or rewrite it. "
+                + "Empty it to leave the section out here."), 400));
+        Dialog dialog = Dialog.create(builder -> builder.empty()
+                .base(DialogBase.builder(Component.text(section.displayName() + " (variant)"))
+                        .canCloseWithEscape(true).afterAction(DialogBase.DialogAfterAction.CLOSE).body(body)
+                        .inputs(List.of(DialogInput.text(CONTEXT_INPUT_KEY, Component.text("AI prompt")).width(400)
+                                .initial(value).maxLength(Math.max(CONTEXT_MAX_LENGTH, value.length()))
+                                .multiline(TextDialogInput.MultilineOptions.create(null, 160)).build()))
+                        .build())
+                .type(DialogType.confirmation(save, cancel)));
+        player.showDialog(dialog);
     }
 
     @EventHandler
@@ -293,8 +395,8 @@ public final class VariantGuiService implements Listener {
         }
         switch (holder) {
             case EditorHolder ignored -> onEditorClick(event, player, definition, instance, slot);
-            case RoutesHolder ignored -> onRoutesClick(event, player, definition, instance, slot);
-            case PickHolder pick -> onPickClick(player, definition, instance, pick.presetRouteKey(), slot);
+            case AiHolder ignored -> onAiClick(event, player, definition, instance, slot);
+            case ResetHolder ignored -> onResetClick(player, definition, instance, slot);
             default -> {
             }
         }
@@ -348,7 +450,17 @@ public final class VariantGuiService implements Listener {
                 }
                 open(player, definition, instance);
             }
-            case ROUTES_SLOT -> openRoutes(player, definition, instance);
+            case AI_SLOT -> {
+                if (definition.getAiControlSettings().enabled())
+                    openAi(player, definition, instance);
+                else
+                    player.sendMessage(UiText.info("Turn on AI Behaviour for " + definition.getDisplayName()
+                            + " first; variants share its AI settings."));
+            }
+            case RESET_SLOT -> {
+                if (instance.hasPresetOverrides())
+                    openResetConfirm(player, definition, instance);
+            }
             case BEHAVIOUR_SLOT -> openBehaviour.run(player, definition, instance);
             case DETACH_SLOT -> beginDetach.run(player, definition, instance);
             case TELEPORT_SLOT -> {
@@ -365,68 +477,44 @@ public final class VariantGuiService implements Listener {
         }
     }
 
-    private void onRoutesClick(InventoryClickEvent event, Player player, NpcDefinition definition, NpcInstance instance,
+    private void onAiClick(InventoryClickEvent event, Player player, NpcDefinition definition, NpcInstance instance,
             int slot) {
-        if (slot == GuiItems.BACK_SLOT) {
+        if (slot == AI_BACK_SLOT) {
             open(player, definition, instance);
             return;
         }
-        List<NpcRoute> owned = ownedRoutes(definition);
-        if (slot >= LIST_SIZE || slot >= owned.size())
+        int index = slot - AI_FIRST_SECTION_SLOT;
+        CharacterSection[] sections = CharacterSection.values();
+        if (index < 0 || index >= sections.length)
             return;
-        NpcRoute route = owned.get(slot);
+        CharacterSection section = sections[index];
         if (event.getClick() == ClickType.SHIFT_RIGHT) {
-            setSwap(instance, route.getKey(), null);
+            if (instance.hasCharacterOverride(section)) {
+                instance.setCharacterOverride(section, null);
+                instances.save(instance);
+                GuiItems.click(player);
+            }
+            openAi(player, definition, instance);
+            return;
+        }
+        requestSection(player, definition, instance, section);
+    }
+
+    private void onResetClick(Player player, NpcDefinition definition, NpcInstance instance, int slot) {
+        if (slot == 11) {
+            pendingSkinUrls.remove(instance.getId());
+            boolean hadSkin = instance.hasSkinOverride();
+            instance.resetToPreset();
+            instances.save(instance);
+            if (hadSkin)
+                instances.refreshInstance(instance);
             GuiItems.click(player);
-            openRoutes(player, definition, instance);
-            return;
+            player.sendMessage(UiText.success("This variant uses the preset's skin, behaviour, and AI character"
+                    + " again."));
+            open(player, definition, instance);
+        } else if (slot == 15) {
+            open(player, definition, instance);
         }
-        openPicker(player, definition, instance, route.getKey());
-    }
-
-    private void onPickClick(Player player, NpcDefinition definition, NpcInstance instance, String presetRouteKey,
-            int slot) {
-        if (slot == GuiItems.BACK_SLOT) {
-            openRoutes(player, definition, instance);
-            return;
-        }
-        if (slot == GuiItems.CREATE_SLOT) {
-            String definitionKey = definition.getKey();
-            UUID instanceId = instance.getId();
-            routeCreator.create(player, definitionKey, route -> instances.findById(instanceId).ifPresent(current -> {
-                setSwap(current, presetRouteKey, route.getKey());
-                player.sendMessage(UiText.success("Created '" + route.getDisplayName() + "' and swapped it in."));
-            }), returning -> {
-                Optional<NpcDefinition> currentDefinition = definitions.find(definitionKey);
-                Optional<NpcInstance> currentInstance = instances.findById(instanceId);
-                if (currentDefinition.isPresent() && currentInstance.isPresent())
-                    openRoutes(returning, currentDefinition.get(), currentInstance.get());
-                else
-                    returning.closeInventory();
-            });
-            return;
-        }
-        List<NpcRoute> owned = ownedRoutes(definition);
-        if (slot >= LIST_SIZE || slot >= owned.size())
-            return;
-        NpcRoute chosen = owned.get(slot);
-        setSwap(instance, presetRouteKey, chosen.getKey());
-        GuiItems.click(player);
-        player.sendMessage(chosen.getKey().equals(presetRouteKey)
-                ? UiText.info("This variant walks the preset's route.")
-                : UiText.success("This variant now walks '" + chosen.getDisplayName() + "' instead of '"
-                        + routeName(presetRouteKey) + "'."));
-        openRoutes(player, definition, instance);
-    }
-
-    private void setSwap(NpcInstance instance, String presetRouteKey, String replacementKey) {
-        String before = instance.getRouteSwap(presetRouteKey);
-        instance.setRouteSwap(presetRouteKey, replacementKey);
-        if (java.util.Objects.equals(before, instance.getRouteSwap(presetRouteKey)))
-            return;
-        instances.save(instance);
-        // Restart the route worker so the variant heads for its new route now.
-        instances.stopNavigating(instance);
     }
 
     private void updateSkin(Player player, NpcDefinition definition, NpcInstance instance, String value) {
@@ -504,16 +592,6 @@ public final class VariantGuiService implements Listener {
             open(player, definition.get(), instance.get());
         else
             definition.ifPresentOrElse(current -> openVariantList.accept(player, current), player::closeInventory);
-    }
-
-    private List<NpcRoute> ownedRoutes(NpcDefinition definition) {
-        return routes.findAll().stream().filter(route -> route.isOwnedBy(definition.getKey()))
-                .sorted(java.util.Comparator.comparing(NpcRoute::getDisplayName, String.CASE_INSENSITIVE_ORDER))
-                .toList();
-    }
-
-    private String routeName(String routeKey) {
-        return routes.find(routeKey).map(NpcRoute::getDisplayName).orElse(routeKey + " (missing)");
     }
 
     private static String rootMessage(Throwable error) {

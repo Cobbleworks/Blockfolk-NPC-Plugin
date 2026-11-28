@@ -3,6 +3,9 @@ package dev.blockfolk.model;
 import org.bukkit.Location;
 import org.junit.jupiter.api.Test;
 
+import dev.blockfolk.ai.AiControlSettings;
+import dev.blockfolk.ai.CharacterSection;
+
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,8 +85,7 @@ class NpcInstanceTest {
         assertEquals("https://example.com/guard.png", instance.resolvedSkinUrl(preset));
         assertEquals("value", instance.resolvedSkinTextureValue(preset));
         assertEquals("signature", instance.resolvedSkinTextureSignature(preset));
-        assertEquals(preset.getMovementProfile(), instance.defaultMovement(preset));
-        assertEquals("patrol", instance.resolveRoute("patrol"));
+        assertEquals(preset.getAiControlSettings(), instance.aiSettings(preset));
     }
 
     @Test
@@ -105,50 +107,53 @@ class NpcInstanceTest {
     }
 
     @Test
-    void routeSwapRedirectsOnlyTheSwappedRoute() {
+    void variantCharacterSectionsReplaceOnlyThoseSectionsOfThePreset() {
         NpcDefinition preset = new NpcDefinition("guard");
-        preset.setMovementProfile(MovementProfile.routing("patrol", WalkingSpeed.FAST));
-        NpcInstance instance = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
+        preset.setAiControlSettings(AiControlSettings.defaults()
+                .withCharacter("You are Bram.", "Gruff.", "Ale.", "Guard the jungle.", "The temple is cursed."));
+        NpcInstance variant = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
 
-        instance.setRouteSwap("Patrol", "Patrol North");
+        variant.setCharacterOverride(CharacterSection.INFORMATION, "The village well is dry.");
+        variant.setCharacterOverride(CharacterSection.GOAL, "");
 
-        assertEquals("patrol-north", instance.resolveRoute("patrol"));
-        assertEquals("night-walk", instance.resolveRoute("night-walk"));
-        assertEquals(MovementProfile.routing("patrol-north", WalkingSpeed.FAST), instance.defaultMovement(preset));
+        AiControlSettings resolved = variant.aiSettings(preset);
+        assertEquals("You are Bram.", resolved.identity());
+        assertEquals("The village well is dry.", resolved.information());
+        assertEquals("", resolved.goal());
+        assertEquals(preset.getAiControlSettings().enabled(), resolved.enabled());
+        assertEquals(preset.getAiControlSettings().allowedActions(), resolved.allowedActions());
+        assertTrue(variant.hasOverrides());
+
+        variant.setCharacterOverride(CharacterSection.INFORMATION, null);
+        assertEquals("The temple is cursed.", variant.aiSettings(preset).information());
     }
 
     @Test
-    void swappingARouteForItselfOrNothingRemovesTheSwap() {
-        NpcInstance instance = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
-        instance.setRouteSwap("patrol", "patrol-north");
-        instance.setRouteSwap("patrol", "patrol");
-        assertTrue(instance.getRouteSwaps().isEmpty());
-
-        instance.setRouteSwap("patrol", "patrol-north");
-        instance.setRouteSwap("patrol", null);
-        assertTrue(instance.getRouteSwaps().isEmpty());
-    }
-
-    @Test
-    void deletingARouteDropsSwapsFromAndToIt() {
-        NpcInstance instance = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
-        instance.setRouteSwap("patrol", "patrol-north");
-        instance.setRouteSwap("market", "market-east");
-
-        assertTrue(instance.removeRouteReferences("patrol-north"));
-        assertEquals(java.util.Map.of("market", "market-east"), instance.getRouteSwaps());
-        assertTrue(instance.removeRouteReferences("market"));
-        assertFalse(instance.removeRouteReferences("market"));
-        assertFalse(instance.hasOverrides());
-    }
-
-    @Test
-    void disabledPresetMovementStaysDisabledForVariants() {
+    void characterOverridesNeverTurnAPresetsAiOn() {
         NpcDefinition preset = new NpcDefinition("guard");
-        NpcInstance instance = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
-        instance.setRouteSwap("patrol", "patrol-north");
+        NpcInstance variant = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
+        variant.setCharacterOverride(CharacterSection.IDENTITY, "You are Bram.");
 
-        assertFalse(instance.defaultMovement(preset).enabled());
+        assertFalse(variant.aiSettings(preset).enabled());
+    }
+
+    @Test
+    void resetToPresetDropsSkinBehaviourAndAiButKeepsLabelAndSpawn() {
+        NpcInstance variant = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 1, 2, 3));
+        variant.setLabel("Village");
+        variant.setSkinUrl("https://textures.minecraft.net/texture/abc");
+        variant.setBehaviourOverride(BehaviourEvent.RIGHT_CLICK, java.util.List.of());
+        variant.setCharacterOverride(CharacterSection.IDENTITY, "You are Bram of the village.");
+        assertTrue(variant.hasPresetOverrides());
+
+        variant.resetToPreset();
+
+        assertFalse(variant.hasPresetOverrides());
+        assertFalse(variant.hasSkinOverride());
+        assertTrue(variant.getBehaviourOverrideEvents().isEmpty());
+        assertTrue(variant.getCharacterOverrideSections().isEmpty());
+        assertEquals("Village", variant.getLabel());
+        assertEquals(1, variant.getStoredSpawnLocation().x());
     }
 
     @Test

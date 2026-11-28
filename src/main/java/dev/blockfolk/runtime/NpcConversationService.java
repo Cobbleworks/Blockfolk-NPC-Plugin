@@ -391,13 +391,13 @@ public final class NpcConversationService {
     }
 
     private boolean aiEnabled(NpcInstance instance) {
-        return definitions.find(instance.getDefinitionKey()).map(NpcDefinition::getAiControlSettings)
+        return definitions.find(instance.getDefinitionKey()).map(instance::aiSettings)
                 .map(settings -> settings.enabled() && settings.hasContext()).orElse(false);
     }
 
     private boolean respondsToNpc(NpcInstance instance) {
         return !quiet.test(instance) && definitions.find(instance.getDefinitionKey())
-                .map(NpcDefinition::getAiControlSettings)
+                .map(instance::aiSettings)
                 .map(settings -> settings.enabled() && settings.hasContext() && settings.respondToNpc()).orElse(false);
     }
 

@@ -9,7 +9,7 @@ Blockfolk stores its runtime configuration under `plugins/Blockfolk/`.
 | `shops.yml` | Shared shops, keyed by shop key: name, `page-mode` (`ONE_PER_DAY`; absent means all pages are on sale), and trades. Each trade has an `id`, a `slot` (its place in the trade editor: page × 10 + row, counted from 0), its items, and optional `price`, `payout`, `stock`, and `stock-scope`; absent keys mean the default. |
 | `shop-state.yml` | What changes while players trade: the Minecraft day each shop's stock belongs to (`day`), the page on sale in a one-page-per-day shop (`page`, counted from 0), and how often limited trades were sold that day (`sold`, and `sold-to` per player). Deleting it restocks every shop and starts daily shops on their first page. |
 | `definition-order.yml` | Preset browser ordering. |
-| `instances.yml` | Spawned variants: UUID, preset, position, spawn point, and optional `label`, `skin`, and `route-swaps` overrides. Absent overrides inherit from the preset. |
+| `instances.yml` | Spawned variants: UUID, preset, position, spawn point, and optional `label`, `skin`, `behaviours`, and `ai-character` overrides. Absent overrides inherit from the preset. |
 | `routes.yml` | NPC-owned routes and their point actions. |
 | `locations.yml` | Named global locations and icons. |
 | `scenes.yml` | Scenes: triggers, area, ending, and every role's actions. |

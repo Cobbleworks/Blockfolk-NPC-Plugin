@@ -14,6 +14,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import dev.blockfolk.ai.CharacterSection;
 import dev.blockfolk.model.BehaviourEvent;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.StoredLocation;
@@ -99,14 +100,12 @@ public final class NpcInstanceRepository {
         ConfigurationSection skin = section.getConfigurationSection("skin");
         if (skin != null)
             instance.setResolvedSkin(skin.getString("url"), skin.getString("value"), skin.getString("signature"));
-        ConfigurationSection swaps = section.getConfigurationSection("route-swaps");
-        if (swaps != null) {
-            for (String from : swaps.getKeys(false)) {
-                try {
-                    instance.setRouteSwap(from, swaps.getString(from));
-                } catch (IllegalArgumentException ignored) {
-                    // A malformed swap just falls back to the preset's route.
-                }
+        ConfigurationSection character = section.getConfigurationSection("ai-character");
+        if (character != null) {
+            for (String name : character.getKeys(false)) {
+                CharacterSection characterSection = CharacterSection.fromConfigKey(name);
+                if (characterSection != null && character.isString(name))
+                    instance.setCharacterOverride(characterSection, character.getString(name));
             }
         }
         ConfigurationSection behaviours = section.getConfigurationSection("behaviours");
@@ -139,9 +138,10 @@ public final class NpcInstanceRepository {
             if (instance.getSkinTextureSignature() != null)
                 skin.set("signature", instance.getSkinTextureSignature());
         }
-        if (!instance.getRouteSwaps().isEmpty()) {
-            ConfigurationSection swaps = section.createSection("route-swaps");
-            instance.getRouteSwaps().forEach(swaps::set);
+        if (!instance.getCharacterOverrideSections().isEmpty()) {
+            ConfigurationSection character = section.createSection("ai-character");
+            for (CharacterSection characterSection : instance.getCharacterOverrideSections())
+                character.set(characterSection.configKey(), instance.getCharacterOverride(characterSection));
         }
         if (!instance.getBehaviourOverrideEvents().isEmpty()) {
             ConfigurationSection behaviours = section.createSection("behaviours");

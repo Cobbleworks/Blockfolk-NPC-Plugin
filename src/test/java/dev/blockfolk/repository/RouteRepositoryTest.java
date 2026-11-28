@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.util.List;
-import java.util.Map;
 import java.util.logging.Logger;
 
 import org.bukkit.plugin.java.JavaPlugin;
@@ -40,7 +39,7 @@ class RouteRepositoryTest {
     }
 
     @Test
-    void detachingBakesRouteSwapsIntoTheCopiesEvenWhenTheySwapBothWays() {
+    void copiesPointAtEachOtherAndThePresetKeepsItsRoutes() {
         RouteRepository routes = repository();
         routes.save(route("day", "guard", List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "night"))));
         routes.save(route("night", "guard", List.of()));
@@ -50,14 +49,13 @@ class RouteRepositoryTest {
         guard.setBehaviourActions(BehaviourEvent.EVENING,
                 List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "night")));
         NpcDefinition detached = guard.copyAs("Night Guard");
-        Map<String, String> swaps = Map.of("day", "night", "night", "day");
 
-        routes.copyOwnedRoutes(guard, detached, key -> swaps.getOrDefault(key, key));
+        routes.copyOwnedRoutes(guard, detached);
 
-        assertEquals("night-night-guard", detached.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
-        assertEquals("day-night-guard", detached.getBehaviourActions(BehaviourEvent.EVENING).getFirst().value());
-        // A waypoint in the copied day route that switched to night now switches to day.
-        assertEquals("day-night-guard",
+        assertEquals("day-night-guard", detached.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
+        assertEquals("night-night-guard", detached.getBehaviourActions(BehaviourEvent.EVENING).getFirst().value());
+        // A waypoint in the copied day route that switched to night now switches to the copied night.
+        assertEquals("night-night-guard",
                 routes.find("day-night-guard").orElseThrow().getPoints().getFirst().actions().getFirst().value());
         // The preset keeps its own routes untouched.
         assertEquals("day", guard.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
