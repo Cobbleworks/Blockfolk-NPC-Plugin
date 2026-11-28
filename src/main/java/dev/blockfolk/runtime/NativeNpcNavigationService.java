@@ -106,8 +106,13 @@ public final class NativeNpcNavigationService {
         updateProgress(state, current);
         if (state.targetCooldown > 0)
             state.targetCooldown--;
-        if ((changed && state.targetCooldown <= 0) || (state.retryTicks <= 0
-                && (!navigator.getPathfinder().hasPath() || state.stationaryTicks >= REPATH_TICKS))) {
+        // Minecraft's ground navigation refuses to plan a path for a mob that is
+        // airborne (GroundPathNavigation#canUpdatePath). A navigator spawned or
+        // teleported this tick has not landed yet, so asking now would report a
+        // failed path and abort the walk; wait until it stands somewhere instead.
+        boolean canPlan = navigator.isOnGround() || navigator.isInWater() || navigator.isInLava();
+        if (canPlan && ((changed && state.targetCooldown <= 0) || (state.retryTicks <= 0
+                && (!navigator.getPathfinder().hasPath() || state.stationaryTicks >= REPATH_TICKS)))) {
             state.target = target.clone();
             state.blocksPerSecond = blocksPerSecond;
             state.pathFailed = !requestPath(navigator, target, blocksPerSecond);
