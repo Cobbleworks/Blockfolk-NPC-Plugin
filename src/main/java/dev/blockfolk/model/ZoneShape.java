@@ -127,9 +127,24 @@ public final class ZoneShape {
     }
 
     /**
-     * Where a new corner goes in the outline: after the corner that starts the edge
-     * it lies closest to, so adding a corner bends the nearest edge out instead of
-     * cutting across the zone. Below three corners it is appended.
+     * How much farther than the nearest edge the closing edge (last corner back to
+     * the first) may be and still take a new corner, as a squared distance ratio
+     * (1.25 times as far).
+     */
+    private static final double TRACE_SLACK_SQUARED = 1.5625;
+
+    /**
+     * Where a new corner goes in the outline.
+     * <p>
+     * Outlines are usually traced click by click, so a corner continues from the
+     * last one (it is appended, on the edge back to the first corner) when that
+     * edge is about as near as any. Otherwise it goes after the corner that starts
+     * the edge it lies closest to, so a corner added later bends the nearest edge
+     * out instead of cutting across the zone. Below three corners it is appended.
+     * <p>
+     * Nearest-edge alone fails while tracing: until the way back is clicked, the
+     * outline is a thin sliver whose edges lie almost on top of each other, and a
+     * new corner would land before the previous one and cross the outline.
      */
     public static int insertionIndex(List<RoutePoint> corners, RoutePoint added) {
         int count = corners.size();
@@ -142,12 +157,16 @@ public final class ZoneShape {
             RoutePoint from = corners.get(index);
             RoutePoint to = corners.get((index + 1) % count);
             double distance = segmentDistanceSquared(x, z, from.x(), from.z(), to.x(), to.z());
-            if (distance < bestDistance - 1e-9) {
+            // Ties (a corner nearest an existing corner is as near both its edges)
+            // go to the later edge, so the closing edge wins them.
+            if (distance <= bestDistance + 1e-9) {
                 bestDistance = distance;
                 best = index + 1;
             }
         }
-        return best;
+        RoutePoint last = corners.getLast(), first = corners.getFirst();
+        double closing = segmentDistanceSquared(x, z, last.x(), last.z(), first.x(), first.z());
+        return closing <= bestDistance * TRACE_SLACK_SQUARED + 1e-9 ? count : best;
     }
 
     private static boolean onSegment(double x, double z, double ax, double az, double bx, double bz) {

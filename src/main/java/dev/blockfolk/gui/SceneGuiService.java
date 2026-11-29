@@ -867,7 +867,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
             for (int column = 0; column < SCRIPT_COLUMNS; column++) {
                 int roleIndex = rolePage * SCRIPT_COLUMNS + column;
                 if (roleIndex < roles.size())
-                    inventory.setItem(first + column + 1, cellItem(roles.get(roleIndex), beat, beatIndex));
+                    inventory.setItem(first + column + 1, cellItem(scene, roles.get(roleIndex), beat, beatIndex));
             }
         }
         if (beatPage > 0)
@@ -951,7 +951,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         return playing ? GuiItems.glint(item) : item;
     }
 
-    private ItemStack cellItem(SceneRole role, SceneBeat beat, int beatIndex) {
+    private ItemStack cellItem(Scene scene, SceneRole role, SceneBeat beat, int beatIndex) {
         List<dev.blockfolk.model.BehaviourAction> actions = beat.getActions(role.getId());
         String name = plainPresetName(role);
         if (actions.isEmpty())
@@ -964,7 +964,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
             lore.add(LegacyText.GRAY + (index + 1) + ". " + LegacyText.WHITE
                     + (guiService == null
                             ? actions.get(index).type().displayName()
-                            : guiService.actionSummary(actions.get(index))));
+                            : guiService.actionSummary(actions.get(index), scene)));
         lore.add("");
         lore.add(GuiItems.hint("Click", "edit its actions"));
         // No item count: the beat number in the first column is what the eye

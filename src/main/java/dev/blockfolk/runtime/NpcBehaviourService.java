@@ -354,6 +354,20 @@ public final class NpcBehaviourService implements Listener {
         executeSequence(null, List.copyOf(actions), 0, instance, definition, actor, detail, alive, completion);
     }
 
+    /**
+     * Who a Start Combat attacks: the NPC playing the named scene role
+     * ({@code role:<id>}), or else whoever triggered the actions. A role nobody
+     * plays right now, or one outside a scene, attacks no one.
+     */
+    private Entity combatTarget(NpcInstance instance, String value, Entity actor) {
+        java.util.Optional<String> roleId = dev.blockfolk.model.SceneRole.referencedId(value);
+        if (roleId.isEmpty())
+            return actor;
+        if (sceneService == null)
+            return null;
+        return sceneService.castmate(instance, roleId.get()).flatMap(instances::findEntity).orElse(null);
+    }
+
     /** Drops walking goals so a scene starts or ends from a standstill. */
     public void interruptMovement(NpcInstance instance) {
         moveTargets.remove(instance.getId());
@@ -1162,7 +1176,9 @@ public final class NpcBehaviourService implements Listener {
             }
             case START_COMBAT -> {
                 if (combatService != null) {
-                    combatService.startCombat(instance, actor);
+                    Entity target = combatTarget(instance, action.value(), actor);
+                    if (target != null)
+                        combatService.startCombat(instance, target);
                 }
             }
             case USE_ABILITY -> {

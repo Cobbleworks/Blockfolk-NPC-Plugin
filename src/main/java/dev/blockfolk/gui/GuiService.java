@@ -1279,7 +1279,7 @@ public final class GuiService implements Listener {
         inventory.setItem(first, label);
         inventory.setItem(first + 1, addActionItem(actions.size(), MAX_ROW_ACTIONS));
         for (int column = 0; column < Math.min(7, actions.size()); column++)
-            inventory.setItem(first + column + 2, actionItem(actions.get(column), column));
+            inventory.setItem(first + column + 2, actionItem(actions.get(column), column, scene));
     }
 
     /**
@@ -1469,7 +1469,7 @@ public final class GuiService implements Listener {
 
     private void openBehaviourValuePicker(Player player, NpcDefinition definition, ActionPickerHolder action,
             BehaviourValuePickerType pickerType, String folder, int requestedValuePage) {
-        List<BehaviourPickerOption> options = pickerOptions(pickerType, folder, definition.getKey());
+        List<BehaviourPickerOption> options = pickerOptions(pickerType, folder, definition.getKey(), action.lane());
         int pages = Math.max(1, (options.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int valuePage = Math.max(0, Math.min(requestedValuePage, pages - 1));
         Inventory inventory = Bukkit
@@ -1520,7 +1520,13 @@ public final class GuiService implements Listener {
 
     private List<BehaviourPickerOption> pickerOptions(BehaviourValuePickerType pickerType, String folder,
             String ownerKey) {
+        return pickerOptions(pickerType, folder, ownerKey, null);
+    }
+
+    private List<BehaviourPickerOption> pickerOptions(BehaviourValuePickerType pickerType, String folder,
+            String ownerKey, ActionLaneRef lane) {
         return switch (pickerType) {
+            case COMBAT_TARGET -> combatTargetOptions(lane);
             case ROUTE -> routePickerOptions(ownerKey);
             case WALK_SPEED -> java.util.Arrays.stream(WalkingSpeed.values())
                     .map(speed -> new BehaviourPickerOption(speed.name().toLowerCase(java.util.Locale.ROOT),
@@ -1536,6 +1542,33 @@ public final class GuiService implements Listener {
                             false))
                     .toList();
         };
+    }
+
+    /**
+     * Who a Start Combat in a scene row attacks: whoever triggered the actions, or
+     * the NPC playing another role of the scene.
+     */
+    private List<BehaviourPickerOption> combatTargetOptions(ActionLaneRef lane) {
+        List<BehaviourPickerOption> options = new ArrayList<>();
+        options.add(new BehaviourPickerOption(null, "Triggering Entity", new ItemStack(Material.DIAMOND_SWORD),
+                List.of(LegacyText.GRAY + "Whoever started the scene or", LegacyText.GRAY + "triggered this row"),
+                false));
+        Scene scene = lane == null || lane.sceneKey() == null ? null
+                : sceneRepository.find(lane.sceneKey()).orElse(null);
+        if (scene == null)
+            return options;
+        for (SceneRole role : scene.getRoles()) {
+            if (role.getId().equals(lane.roleId()) || role.getPresetKey() == null)
+                continue;
+            ItemStack icon = new ItemStack(Material.PLAYER_HEAD);
+            NpcDefinition preset = definitionRepository.find(role.getPresetKey()).orElse(null);
+            if (preset != null)
+                icon = NpcHeadUtil.applySkin(icon, preset);
+            options.add(new BehaviourPickerOption(role.reference(), sceneRoleName(role), icon,
+                    List.of(LegacyText.GRAY + "The NPC playing this role", LegacyText.GRAY + "in the running scene"),
+                    false));
+        }
+        return options;
     }
 
     /** The NPC's own routes, then every zone (zones are shared by all NPCs). */
@@ -1915,10 +1948,11 @@ public final class GuiService implements Listener {
                     teleportToInstance(player, instances.getFirst(), definition.getDisplayName());
                 } else if (instances.size() == 1 && event.getClick() == ClickType.MIDDLE) {
                     NpcInstance instance = instances.getFirst();
-                    if (instanceRegistry.relocate(instance, player.getLocation())) {
-                        player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
-                    } else {
-                        player.sendMessage(UiText.error("Could not move the NPC instance."));
+                    switch (instanceRegistry.relocate(instance, player.getLocation())) {
+                        case MOVED -> player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
+                        case RESPAWNED -> player.sendMessage(UiText.success(
+                                definition.getDisplayName() + " was dead, so they were respawned at your location."));
+                        case FAILED -> player.sendMessage(UiText.error("Could not move the NPC instance."));
                     }
                 } else {
                     openInstances(player, definition, 0);
@@ -2354,10 +2388,11 @@ public final class GuiService implements Listener {
                     case LEFT -> variantGuiService.open(player, definition, instance);
                     case RIGHT -> teleportToInstance(player, instance, VariantGuiService.variantName(instance, index));
                     case MIDDLE -> {
-                        if (instanceRegistry.relocate(instance, player.getLocation())) {
-                            player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
-                        } else {
-                            player.sendMessage(UiText.error("Could not move the variant."));
+                        switch (instanceRegistry.relocate(instance, player.getLocation())) {
+                            case MOVED -> player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                            case RESPAWNED -> player.sendMessage(UiText.success(
+                                    "The variant was dead, so it was respawned at your location."));
+                            case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
                         }
                         openInstances(player, definition, holder.page());
                     }
@@ -2886,6 +2921,8 @@ public final class GuiService implements Listener {
             });
         } else if (type == BehaviourActionType.SET_ROUTE) {
             openBehaviourValuePicker(player, definition, holder, BehaviourValuePickerType.ROUTE, 0);
+        } else if (type == BehaviourActionType.START_COMBAT && holder.lane() != null && !holder.lane().isVariant()) {
+            openBehaviourValuePicker(player, definition, holder, BehaviourValuePickerType.COMBAT_TARGET, 0);
         } else if (type == BehaviourActionType.SET_WALK_SPEED) {
             openBehaviourValuePicker(player, definition, holder, BehaviourValuePickerType.WALK_SPEED, 0);
         } else if (type == BehaviourActionType.START_SCENE) {
@@ -3559,7 +3596,8 @@ public final class GuiService implements Listener {
                     holder.valuePage()));
             return;
         }
-        List<BehaviourPickerOption> options = pickerOptions(holder.pickerType(), holder.folder(), definition.getKey());
+        List<BehaviourPickerOption> options = pickerOptions(holder.pickerType(), holder.folder(), definition.getKey(),
+                holder.lane());
         int index = holder.valuePage() * PAGE_SIZE + slot;
         if (slot >= PAGE_SIZE || index < 0 || index >= options.size()) {
             return;
@@ -4414,7 +4452,11 @@ public final class GuiService implements Listener {
     }
 
     private ItemStack actionItem(BehaviourAction action, int index) {
-        List<String> lore = new ArrayList<>(List.of(LegacyText.WHITE + actionValueDisplay(action), ""));
+        return actionItem(action, index, null);
+    }
+
+    private ItemStack actionItem(BehaviourAction action, int index, Scene scene) {
+        List<String> lore = new ArrayList<>(List.of(LegacyText.WHITE + actionValueDisplay(action, scene), ""));
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             lore.add(GuiItems.hint("Left-click", "edit question"));
             lore.add(GuiItems.hint("Shift-left-click", "replace"));
@@ -4448,7 +4490,7 @@ public final class GuiService implements Listener {
             case ASK_QUESTION -> "Asks a question with configurable answer branches";
             case SET_ROUTE -> "Assigns a route or zone and starts walking it";
             case RUN_CONSOLE_COMMAND -> "Runs a configured command as the server";
-            case START_COMBAT -> "Starts combat with the triggering entity";
+            case START_COMBAT -> "Starts combat with the triggering entity, or in a scene with another role";
             case USE_ABILITY -> "Casts a selected ability or charges it for the next hit";
             case CHANGE_FIGHT_OPTIONS -> "Changes aggression and target settings";
             case START_NAVIGATION -> "Resumes walking the current route";
@@ -4488,13 +4530,23 @@ public final class GuiService implements Listener {
      * script.
      */
     public String actionSummary(BehaviourAction action) {
-        String value = actionValueDisplay(action);
+        return actionSummary(action, null);
+    }
+
+    /** {@code scene} names the roles the action refers to. */
+    public String actionSummary(BehaviourAction action, Scene scene) {
+        String value = actionValueDisplay(action, scene);
         if (value == null || value.equals("No setting required"))
             return action.type().displayName();
         return action.type().displayName() + ": " + TextUtil.abbreviateSingleLine(value, 40);
     }
 
     private String actionValueDisplay(BehaviourAction action) {
+        return actionValueDisplay(action, null);
+    }
+
+    /** {@code scene} names the roles a scene row's actions refer to; null elsewhere. */
+    private String actionValueDisplay(BehaviourAction action, Scene scene) {
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             return action.question().prompt() + " (" + action.question().configuredOptions().size() + " answers)";
         }
@@ -4503,6 +4555,15 @@ public final class GuiService implements Listener {
         }
         if (action.type() == BehaviourActionType.OPEN_SHOP) {
             return shopGuiService.shopName(action.value());
+        }
+        if (action.type() == BehaviourActionType.START_COMBAT) {
+            String roleId = SceneRole.referencedId(action.value()).orElse(null);
+            if (roleId == null)
+                return "Attacks the triggering entity";
+            if (scene == null)
+                return "Attacks a scene role (only inside its scene)";
+            return scene.findRole(roleId).map(role -> "Attacks " + sceneRoleName(role))
+                    .orElse("Attacks a removed role (does nothing)");
         }
         if (!action.type().requiresValue() || action.value() == null) {
             return "No setting required";
@@ -4522,7 +4583,7 @@ public final class GuiService implements Listener {
             return action.value() + " seconds";
         }
         if (action.type() == BehaviourActionType.START_SCENE || action.type() == BehaviourActionType.STOP_SCENE) {
-            return sceneRepository.find(action.value()).map(scene -> "Scene '" + scene.getDisplayName() + "'")
+            return sceneRepository.find(action.value()).map(started -> "Scene '" + started.getDisplayName() + "'")
                     .orElse("Missing scene '" + action.value() + "'");
         }
         if (action.type() == BehaviourActionType.CHANGE_FIGHT_OPTIONS) {
@@ -4756,7 +4817,9 @@ public final class GuiService implements Listener {
                         "Select Walk Speed", "No walking speeds are available"), SCENE_START(
                                 BehaviourActionType.START_SCENE, "Select Scene to Start",
                                 "Create a scene first"), SCENE_STOP(BehaviourActionType.STOP_SCENE,
-                                        "Select Scene to Stop", "Create a scene first");
+                                        "Select Scene to Stop", "Create a scene first"), COMBAT_TARGET(
+                                                BehaviourActionType.START_COMBAT, "Choose Combat Target",
+                                                "No other roles in this scene");
 
         private final BehaviourActionType actionType;
         private final String title;

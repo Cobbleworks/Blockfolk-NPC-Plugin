@@ -196,6 +196,18 @@ public final class SceneService {
     }
 
     /**
+     * The NPC playing {@code roleId} in the same scene as {@code instance}, if
+     * both are cast in it.
+     */
+    public Optional<NpcInstance> castmate(NpcInstance instance, String roleId) {
+        ActiveScene scene = castOf.get(instance.getId());
+        if (scene == null || roleId == null)
+            return Optional.empty();
+        return scene.members.values().stream().filter(member -> member.role.getId().equals(roleId))
+                .map(member -> member.instance).findFirst();
+    }
+
+    /**
      * Makes {@code player} the scene's player when nobody started it, so later
      * beats talk to the player who took up its task.
      */

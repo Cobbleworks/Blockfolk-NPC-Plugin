@@ -421,9 +421,12 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
                             ? player.getLocation()
                             : resolveLocation(player, args[4]);
                     if (target != null)
-                        player.sendMessage(instanceRegistry.relocate(instance, target)
-                                ? UiText.success("Teleported the NPC.")
-                                : UiText.error("Could not teleport the NPC."));
+                        player.sendMessage(switch (instanceRegistry.relocate(instance, target)) {
+                            case MOVED -> UiText.success("Teleported the NPC.");
+                            case RESPAWNED -> UiText.success("'" + definition.getDisplayName()
+                                    + "' was dead, so they were respawned there.");
+                            case FAILED -> UiText.error("Could not teleport the NPC.");
+                        });
                 } else
                     return false;
             }

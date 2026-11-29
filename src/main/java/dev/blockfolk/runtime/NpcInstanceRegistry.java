@@ -318,8 +318,31 @@ public final class NpcInstanceRegistry implements Listener {
         return move(instance, location, false);
     }
 
-    public boolean relocate(NpcInstance instance, Location location) {
-        return move(instance, location, true);
+    /** What {@link #relocate} did. */
+    public enum Relocation {
+        MOVED, RESPAWNED, FAILED;
+
+        public boolean succeeded() {
+            return this != FAILED;
+        }
+    }
+
+    /**
+     * Moves the instance and its spawn point to {@code location}. A dead instance
+     * waiting to respawn comes back right there instead of waiting out its timer.
+     */
+    public Relocation relocate(NpcInstance instance, Location location) {
+        if (!instances.containsKey(instance.getId()) || location == null || location.getWorld() == null)
+            return Relocation.FAILED;
+        if (!instance.isAwaitingRespawn())
+            return move(instance, location, true) ? Relocation.MOVED : Relocation.FAILED;
+        NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
+        if (definition == null)
+            return Relocation.FAILED;
+        // Respawning starts at the spawn point, so moving that first brings it back here.
+        instance.setSpawnLocation(location);
+        relocationListener.accept(instance);
+        return respawn(instance, definition) ? Relocation.RESPAWNED : Relocation.FAILED;
     }
 
     private boolean move(NpcInstance instance, Location location, boolean updateSpawnLocation) {

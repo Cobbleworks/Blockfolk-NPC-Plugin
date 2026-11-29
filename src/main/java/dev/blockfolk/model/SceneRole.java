@@ -41,6 +41,24 @@ public final class SceneRole {
         return id;
     }
 
+    /**
+     * How an action value names another role of the same scene, for example the
+     * target of a Start Combat: {@code role:<id>}.
+     */
+    public static final String REFERENCE_PREFIX = "role:";
+
+    /** {@code role:<id>} for this role. */
+    public String reference() {
+        return REFERENCE_PREFIX + id;
+    }
+
+    /** The role id when {@code value} is {@code role:<id>}. */
+    public static java.util.Optional<String> referencedId(String value) {
+        if (value == null || !value.startsWith(REFERENCE_PREFIX) || value.length() == REFERENCE_PREFIX.length())
+            return java.util.Optional.empty();
+        return java.util.Optional.of(value.substring(REFERENCE_PREFIX.length()));
+    }
+
     public String getPresetKey() {
         return presetKey;
     }

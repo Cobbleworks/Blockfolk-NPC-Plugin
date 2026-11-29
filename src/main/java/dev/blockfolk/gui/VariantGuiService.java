@@ -446,11 +446,17 @@ public final class VariantGuiService implements Listener {
             }
             case SPAWN_SLOT -> {
                 Location destination = player.getLocation();
-                if (instances.relocate(instance, destination)) {
-                    GuiItems.click(player);
-                    player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
-                } else {
-                    player.sendMessage(UiText.error("Could not move the variant."));
+                switch (instances.relocate(instance, destination)) {
+                    case MOVED -> {
+                        GuiItems.click(player);
+                        player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                    }
+                    case RESPAWNED -> {
+                        GuiItems.click(player);
+                        player.sendMessage(
+                                UiText.success("The variant was dead, so it was respawned at your location."));
+                    }
+                    case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
                 }
                 open(player, definition, instance);
             }

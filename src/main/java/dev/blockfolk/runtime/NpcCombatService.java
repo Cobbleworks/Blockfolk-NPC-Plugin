@@ -643,7 +643,8 @@ public final class NpcCombatService implements Listener {
 
     private void attemptRespawn(NpcInstance instance) {
         pendingRespawns.remove(instance.getId());
-        if (instanceRegistry.findById(instance.getId()).isEmpty())
+        // Gone, or already brought back early (moved to a player while dead).
+        if (instanceRegistry.findById(instance.getId()).isEmpty() || !instance.isAwaitingRespawn())
             return;
         NpcDefinition current = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
         if (current == null || current.getCombatProfile().respawnSeconds() == 0) {

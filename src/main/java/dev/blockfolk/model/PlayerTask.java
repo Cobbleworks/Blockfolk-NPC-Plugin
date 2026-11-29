@@ -27,7 +27,7 @@ public record PlayerTask(Kind kind, String target, String npc, int amount, int r
     public static final int MAX_RADIUS = 64;
     public static final int MAX_TEXT_LENGTH = 48;
     public static final String NPC_PREFIX = "npc:";
-    public static final String ROLE_PREFIX = "role:";
+    public static final String ROLE_PREFIX = SceneRole.REFERENCE_PREFIX;
 
     public enum Kind {
         GO_TO("Go To Location", "Reach a block or saved location"), KILL("Defeat Mobs or NPCs",
