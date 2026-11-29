@@ -200,7 +200,11 @@ public final class BlockfolkPlugin extends JavaPlugin {
         conversationService.setPerception(perception);
         behaviourService.setConversationService(conversationService);
         aiControlService.setRouteState(
-                definition -> routeRepository.findAll().stream().filter(route -> route.isOwnedBy(definition.getKey()))
+                // Its own routes and the zones it is sent to; not every zone in
+                // the world, which would let the AI walk NPCs anywhere.
+                definition -> routeRepository.findAll().stream()
+                        .filter(route -> route.isOwnedBy(definition.getKey())
+                                || route.isZone() && definition.getReferencedRouteKeys().contains(route.getKey()))
                         .map(route -> new dev.blockfolk.ai.AiRouteOption(route.getKey(), route.getDisplayName(),
                                 route.getPoints().size(), route.isZone()))
                         .toList(),

@@ -106,6 +106,26 @@ public final class ZoneShape {
         return maxFeetY;
     }
 
+    /** The point on the outline closest to (x, z), as {x, z}. */
+    public double[] nearestOutlinePoint(double x, double z) {
+        double bestX = xs[0], bestZ = zs[0], bestDistance = Double.POSITIVE_INFINITY;
+        int count = xs.length;
+        for (int index = 0, previous = count - 1; index < count; previous = index++) {
+            double ax = xs[previous], az = zs[previous], dx = xs[index] - ax, dz = zs[index] - az;
+            double lengthSquared = dx * dx + dz * dz;
+            double t = lengthSquared == 0 ? 0 : ((x - ax) * dx + (z - az) * dz) / lengthSquared;
+            t = Math.max(0, Math.min(1, t));
+            double px = ax + t * dx, pz = az + t * dz;
+            double distance = (px - x) * (px - x) + (pz - z) * (pz - z);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestX = px;
+                bestZ = pz;
+            }
+        }
+        return new double[] { bestX, bestZ };
+    }
+
     /**
      * Where a new corner goes in the outline: after the corner that starts the edge
      * it lies closest to, so adding a corner bends the nearest edge out instead of

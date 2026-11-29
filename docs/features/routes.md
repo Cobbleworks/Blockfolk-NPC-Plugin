@@ -62,7 +62,9 @@ AI can also start or pause the configured route when those capabilities are enab
 
 A zone is an outlined area instead of a path. NPCs on a zone wander around inside it: they walk to a spot, linger there for a few seconds, then head somewhere else. They prefer spots a fair walk away (about 6 to 28 blocks) and far from where they have just been, so over time they cover the whole area instead of staying in one corner. Use zones to make a village square, a market, or a town feel lived in.
 
-Zones are assigned like routes. Choose **Create Zone** next to **Create Route** in a **Set Route** picker or in an NPC's **Routes** menu, enter a name, and click the zone's corners with the editor shard:
+Unlike routes, zones are not owned by an NPC. A zone describes a place, so every NPC can use it: the baker, the guard, and the children can all wander the same market, and editing its outline changes it for all of them. The route browser lists zones in their own **Zones** folder, and every **Set Route** picker offers the NPC's own routes followed by all zones.
+
+Zones are assigned like routes. Choose **Create Zone** next to **Create Route** in a **Set Route** picker or in the route browser, enter a name, and click the zone's corners with the editor shard:
 
 - Left-click blocks to add corners, and shift-right-click a corner to remove it. A zone needs at least three corners.
 - Click corners in any order. A new corner bends the edge of the outline it is closest to, so to widen the zone, click just outside the edge you want to move.
@@ -70,13 +72,24 @@ Zones are assigned like routes. Choose **Create Zone** next to **Create Route** 
 - The zone's height follows its corners: NPCs may stand from 4 blocks below the lowest corner to 4 blocks above the highest one. Click corners on the ground, and hills inside the zone work without any further setup.
 - Corners have no actions. NPCs wander anywhere inside the outline, picking spots with solid ground and room to stand. They take ground floors over roofs, and they do not walk onto fences, walls, campfires, or magma.
 
-An NPC outside its zone walks in at the nearest side first. **Pause Route** and **Resume Route** work as on routes. **Turn Around** makes the NPC give up its current spot and pick another one.
+### Zones of any size
 
-To fill an area with people, give one preset the zone and add a few variants of it with their own spawn points, skins, and labels. Every variant wanders on its own. A behaviour row such as **At Evening → Set Route** can send them to another zone or route for the night.
+You don't need to worry about a zone being too big or oddly shaped. NPCs pick their next spot around where they stand, not across the whole zone, so a market and a whole town cost the same and never ask the pathfinder for a very long path:
+
+- Most walks are about 6 to 28 blocks long.
+- About one walk in eight is longer, up to 56 blocks, so NPCs drift from one part of a big zone to another over time.
+- A zone too small or too thin for that still works: NPCs then pick any spot inside it.
+- An NPC outside its zone walks in at the nearest side. When it is far away, for example after a **Set Route** switched it to a zone across town, it walks toward the zone in steps of about 48 blocks and swerves sideways if a step turns out to be blocked.
+
+An NPC whose current spot cannot be reached picks another one half a second later, and waits five seconds after three failures in a row. **Pause Route** and **Resume Route** work as on routes. **Turn Around** makes the NPC give up its current spot and pick another one.
+
+To fill an area with people, give one or more presets the zone and add a few variants with their own spawn points, skins, and labels. Every variant wanders on its own.
+
+Deleting a zone unassigns it from every NPC that uses it; the confirmation says how many presets that is. Deleting or detaching an NPC leaves its zones alone. An NPC's AI is offered its own routes and the zones that NPC's actions use, not every zone in the world. A behaviour row such as **At Evening → Set Route** can send them to another zone or route for the night.
 
 ## Route browser tools
 
-The root route browser groups routes under folders named after their owning NPC presets, whether or not an action currently uses them. Legacy routes with no owner remain visible at the root. Older shared routes are copied for each NPC that referenced them when the plugin loads.
+The root route browser starts with the **Zones** folder, which holds every zone and the **Create Zone** button. Below it, routes are grouped under folders named after their owning NPC presets, whether or not an action currently uses them. Legacy routes with no owner remain visible at the root. Older shared routes are copied for each NPC that referenced them when the plugin loads.
 
 NPC folders follow the saved NPC preset order. Deleting an NPC preset also deletes its routes.
 

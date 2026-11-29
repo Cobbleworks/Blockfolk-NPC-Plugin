@@ -1538,12 +1538,16 @@ public final class GuiService implements Listener {
         };
     }
 
+    /** The NPC's own routes, then every zone (zones are shared by all NPCs). */
     private List<BehaviourPickerOption> routePickerOptions(String ownerKey) {
-        return routeRepository.findAll().stream().filter(route -> ownerKey != null && route.isOwnedBy(ownerKey))
+        java.util.stream.Stream<NpcRoute> owned = routeRepository.findAll().stream()
+                .filter(route -> !route.isZone() && ownerKey != null && route.isOwnedBy(ownerKey));
+        java.util.stream.Stream<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone);
+        return java.util.stream.Stream.concat(owned, zones)
                 .map(route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
                         List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
                                 route.isZone()
-                                        ? LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- wanders inside, "
+                                        ? LegacyText.YELLOW + "Shared zone " + LegacyText.GRAY + "- wanders inside, "
                                                 + route.getPoints().size() + " corner(s)"
                                         : LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)"),
                         false))

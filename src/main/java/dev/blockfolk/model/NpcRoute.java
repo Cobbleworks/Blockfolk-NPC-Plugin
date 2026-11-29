@@ -11,6 +11,8 @@ import java.util.Optional;
  * A route NPCs walk point by point, or a zone ({@link #isZone()}): an outline
  * whose corners enclose an area NPCs wander around in. Both are assigned the
  * same way (Set Route, AI route choice); only how they are walked differs.
+ * Routes belong to one NPC preset. Zones describe places, like locations, so
+ * they are global and every NPC can use them.
  */
 public final class NpcRoute {
 
@@ -42,7 +44,7 @@ public final class NpcRoute {
         return zone ? "zone" : "route";
     }
 
-    /** A copy with the same kind, name and points under another key and owner. */
+    /** A copy with the same kind, name and points under another key and owner (none for a zone). */
     public NpcRoute copyAs(String newKey, String newOwnerKey) {
         NpcRoute copy = new NpcRoute(newKey, zone);
         copy.setDisplayName(displayName);
@@ -84,12 +86,18 @@ public final class NpcRoute {
         return ownerKey;
     }
 
+    /** Zones are global and never get an owner; this is ignored for them. */
     public void setOwnerKey(String ownerKey) {
-        this.ownerKey = ownerKey == null ? null : NpcDefinition.toKey(ownerKey);
+        this.ownerKey = zone || ownerKey == null ? null : NpcDefinition.toKey(ownerKey);
     }
 
     public boolean isOwnedBy(String npcKey) {
         return ownerKey != null && ownerKey.equals(NpcDefinition.toKey(npcKey));
+    }
+
+    /** Whether the NPC may walk this: its own routes, and every zone. */
+    public boolean isUsableBy(String npcKey) {
+        return zone || isOwnedBy(npcKey);
     }
 
     public String getDisplayName() {

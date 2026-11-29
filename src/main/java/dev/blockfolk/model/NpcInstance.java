@@ -214,6 +214,15 @@ public final class NpcInstance {
         characterOverrides.clear();
     }
 
+    /** Whether this variant's own behaviour has a Set Route to {@code routeKey}. */
+    public boolean referencesRoute(String routeKey) {
+        String key = NpcRoute.normalizeKey(routeKey);
+        boolean[] found = { false };
+        for (java.util.List<BehaviourAction> actions : behaviourOverrides.values())
+            BehaviourActions.forEach(actions, action -> found[0] |= setsRoute(action, key));
+        return found[0];
+    }
+
     /**
      * Drops every Set Route action in this variant's own behaviour that walks
      * {@code routeKey}; returns whether any existed.

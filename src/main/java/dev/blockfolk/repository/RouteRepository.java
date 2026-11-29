@@ -92,7 +92,8 @@ public final class RouteRepository {
         }
         Map<String, Map<String, String>> replacements = new LinkedHashMap<>();
         for (NpcRoute route : List.copyOf(findAll())) {
-            if (route.getOwnerKey() != null)
+            // Zones are global; they need no owner.
+            if (route.getOwnerKey() != null || route.isZone())
                 continue;
             List<NpcDefinition> users = definitions.stream()
                     .filter(definition -> reachable.get(definition.getKey()).contains(route.getKey())).toList();

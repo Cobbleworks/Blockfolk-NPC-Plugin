@@ -127,7 +127,31 @@ class ZoneShapeTest {
 
         assertTrue(copy.isZone());
         assertEquals("Plaza", copy.getDisplayName());
-        assertTrue(copy.isOwnedBy("other"));
+        assertFalse(copy.isOwnedBy("other"));
         assertEquals(zone.getPoints(), copy.getPoints());
+    }
+
+    @Test
+    void zonesAreGlobalAndUsableByEveryNpc() {
+        NpcRoute zone = new NpcRoute("zones/market", true);
+        zone.setOwnerKey("baker");
+        NpcRoute route = new NpcRoute("baker/rounds");
+        route.setOwnerKey("baker");
+
+        assertNull(zone.getOwnerKey());
+        assertTrue(zone.isUsableBy("baker"));
+        assertTrue(zone.isUsableBy("guard"));
+        assertTrue(route.isUsableBy("baker"));
+        assertFalse(route.isUsableBy("guard"));
+    }
+
+    @Test
+    void nearestOutlinePointLiesOnTheClosestEdge() {
+        ZoneShape shape = ZoneShape.of(corners(0, 0, 10, 0, 10, 10, 0, 10));
+
+        double[] point = shape.nearestOutlinePoint(-20, 5.5);
+
+        assertEquals(0.5, point[0], 1e-9);
+        assertEquals(5.5, point[1], 1e-9);
     }
 }

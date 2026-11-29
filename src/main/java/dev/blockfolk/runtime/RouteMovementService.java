@@ -113,7 +113,7 @@ public final class RouteMovementService {
             return;
         }
         NpcRoute route = routeRepository.find(movement.routeKey()).orElse(null);
-        if (route == null || !route.isOwnedBy(definition.getKey()) || route.getPoints().isEmpty()) {
+        if (route == null || !route.isUsableBy(definition.getKey()) || route.getPoints().isEmpty()) {
             stop(instance);
             return;
         }
@@ -210,8 +210,9 @@ public final class RouteMovementService {
         World world = current.getWorld();
         ZoneWander.Spot spot = wander.target();
         if (spot == null) {
-            spot = wander.chooseTarget(shape, current.getX(), current.getZ(),
-                    (x, z, minFeetY, maxFeetY) -> feetY(world, x, z, minFeetY, maxFeetY));
+            spot = wander.chooseTarget(shape, current.getX(), current.getBlockY(), current.getZ(),
+                    (x, z, minFeetY, maxFeetY, preferredFeetY) -> feetY(world, x, z, minFeetY, maxFeetY,
+                            preferredFeetY));
             if (spot == null)
                 return;
         }
@@ -228,25 +229,30 @@ public final class RouteMovementService {
     }
 
     /**
-     * The lowest spot in the column an NPC can stand on: a solid, harmless floor
-     * with two free blocks above. Lowest, so ground floors and streets win over
-     * roofs, and an unloaded chunk yields nothing.
+     * The spot in the column an NPC can stand on (a solid, harmless floor with
+     * two free blocks above) closest to {@code preferredFeetY}. Zones prefer
+     * their lowest height, so ground floors and streets win over roofs; steps
+     * toward a zone prefer the NPC's own height. Unloaded chunks yield nothing.
      */
-    private static OptionalInt feetY(World world, int x, int z, int minFeetY, int maxFeetY) {
+    private static OptionalInt feetY(World world, int x, int z, int minFeetY, int maxFeetY, int preferredFeetY) {
         if (world == null || !world.isChunkLoaded(x >> 4, z >> 4))
             return OptionalInt.empty();
         int low = Math.max(minFeetY, world.getMinHeight() + 1);
         int high = Math.min(maxFeetY, world.getMaxHeight() - 2);
-        for (int feet = low; feet <= high; feet++) {
-            Block floor = world.getBlockAt(x, feet - 1, z);
-            if (!standable(floor.getType()))
-                continue;
-            Block body = world.getBlockAt(x, feet, z);
-            Block head = world.getBlockAt(x, feet + 1, z);
-            if (free(body) && free(head))
-                return OptionalInt.of(feet);
+        int preferred = Math.max(low, Math.min(high, preferredFeetY));
+        for (int offset = 0; offset <= high - low; offset++) {
+            int below = preferred - offset, above = preferred + offset;
+            if (below >= low && canStand(world, x, below, z))
+                return OptionalInt.of(below);
+            if (offset > 0 && above <= high && canStand(world, x, above, z))
+                return OptionalInt.of(above);
         }
         return OptionalInt.empty();
+    }
+
+    private static boolean canStand(World world, int x, int feet, int z) {
+        return standable(world.getBlockAt(x, feet - 1, z).getType()) && free(world.getBlockAt(x, feet, z))
+                && free(world.getBlockAt(x, feet + 1, z));
     }
 
     private static boolean standable(Material floor) {

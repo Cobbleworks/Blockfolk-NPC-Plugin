@@ -97,4 +97,56 @@ class RouteRepositoryTest {
         assertEquals(zone.getPoints(), loaded.getPoints());
         assertEquals(false, reloaded.find("villager/street").orElseThrow().isZone());
     }
+
+    @Test
+    void zonesFromBeforeTheyWereGlobalLoseTheirOwner() throws Exception {
+        java.nio.file.Files.writeString(new File(dataFolder, "routes.yml").toPath(), """
+                routes:
+                  villager/square:
+                    display-name: Square
+                    owner: villager
+                    kind: zone
+                    points: {}
+                """);
+        RouteRepository routes = repository();
+        routes.loadAll();
+
+        NpcRoute zone = routes.find("villager/square").orElseThrow();
+        assertEquals(true, zone.isZone());
+        assertEquals(null, zone.getOwnerKey());
+    }
+
+    @Test
+    void ownershipMigrationLeavesZonesGlobal() {
+        RouteRepository routes = repository();
+        routes.save(new NpcRoute("zones/market", true));
+        NpcDefinition baker = new NpcDefinition("baker");
+        baker.setBehaviourActions(BehaviourEvent.MORNING,
+                List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "zones/market")));
+        NpcDefinition guard = new NpcDefinition("guard");
+        guard.setBehaviourActions(BehaviourEvent.MORNING,
+                List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "zones/market")));
+
+        routes.migrateOwnership(List.of(baker, guard), ignored -> {
+        });
+
+        assertEquals(1, routes.findAll().size());
+        assertEquals(null, routes.find("zones/market").orElseThrow().getOwnerKey());
+        assertEquals("zones/market", guard.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
+    }
+
+    @Test
+    void detachingKeepsPointingAtTheSharedZone() {
+        RouteRepository routes = repository();
+        routes.save(new NpcRoute("zones/market", true));
+        NpcDefinition baker = new NpcDefinition("baker");
+        baker.setBehaviourActions(BehaviourEvent.MORNING,
+                List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "zones/market")));
+        NpcDefinition detached = baker.copyAs("Night Baker");
+
+        routes.copyOwnedRoutes(baker, detached);
+
+        assertEquals(1, routes.findAll().size());
+        assertEquals("zones/market", detached.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
+    }
 }

@@ -24,13 +24,14 @@ class RouteBrowserModelTest {
 
         List<RouteBrowserModel.Entry> root = RouteBrowserModel.entries(List.of(patrol, sharedName, legacy),
                 List.of(guard, merchant, stationary), "");
-        assertEquals(List.of("Guard", "Merchant", "unused"),
+        assertEquals(List.of("Zones", "Guard", "Merchant", "unused"),
                 root.stream().map(RouteBrowserModel.Entry::label).toList());
-        assertTrue(root.get(0).npcFolder());
+        assertTrue(root.get(0).zonesFolder());
         assertTrue(root.get(1).npcFolder());
-        assertFalse(root.get(2).folder());
-        assertEquals(1, root.get(0).childCount());
+        assertTrue(root.get(2).npcFolder());
+        assertFalse(root.get(3).folder());
         assertEquals(1, root.get(1).childCount());
+        assertEquals(1, root.get(2).childCount());
     }
 
     @Test
@@ -43,6 +44,24 @@ class RouteBrowserModelTest {
                 .stream().map(RouteBrowserModel.Entry::label).toList());
         assertEquals(List.of("market"), RouteBrowserModel.entries(List.of(patrol, market), definitions, "npc:merchant")
                 .stream().map(RouteBrowserModel.Entry::label).toList());
+    }
+
+    @Test
+    void zonesLiveInTheirOwnFolderNotAtTheRootOrUnderNpcs() {
+        NpcRoute patrol = owned("Patrol", "guard");
+        NpcRoute market = new NpcRoute("zones/market", true);
+        NpcRoute legacyZone = new NpcRoute("guard/square", true);
+        List<NpcRoute> routes = List.of(patrol, market, legacyZone);
+        List<NpcDefinition> definitions = List.of(NpcDefinition.create("Guard"));
+
+        List<RouteBrowserModel.Entry> root = RouteBrowserModel.entries(routes, definitions, "");
+        assertEquals(List.of("Zones", "Guard"), root.stream().map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(2, root.getFirst().childCount());
+        assertEquals(List.of("zones/market", "guard/square"),
+                RouteBrowserModel.entries(routes, definitions, RouteBrowserModel.ZONES_FOLDER).stream()
+                        .map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(List.of("patrol"), RouteBrowserModel.entries(routes, definitions, "npc:guard").stream()
+                .map(RouteBrowserModel.Entry::label).toList());
     }
 
     private static NpcRoute owned(String name, String owner) {

@@ -80,6 +80,8 @@ public final class RouteGuiService implements Listener {
     /** A zone's outline and corners. */
     private static final Color ZONE_EDGE_COLOR = Color.fromRGB(255, 215, 70);
     private static final Color ZONE_CORNER_COLOR = Color.fromRGB(255, 140, 20);
+    /** Keys of zones, which are global and carry no owning NPC. */
+    private static final String ZONE_KEY_PREFIX = "zones/";
     /** The slot next to Create Route in browsers and pickers. */
     public static final int CREATE_ZONE_SLOT = 52;
     private static final double ENTRY_PARTICLE_SPACING = 1.2;
@@ -194,36 +196,40 @@ public final class RouteGuiService implements Listener {
     }
 
     /**
-     * Asks for a name, creates a route (or a zone) owned by the NPC, and hands the
-     * player the editor shard for it.
+     * Asks for a name, creates a route owned by the NPC (or a global zone, for
+     * which the NPC only decides where Back leads), and hands the player the
+     * editor shard for it.
      */
     public void createRoute(Player player, String ownerKey, boolean zone, Consumer<NpcRoute> onCreated,
             Consumer<Player> onFinished) {
-        if (ownerKey == null || definitionRepository.find(ownerKey).isEmpty()) {
+        if (!zone && (ownerKey == null || definitionRepository.find(ownerKey).isEmpty())) {
             player.sendMessage(UiText.error("That NPC no longer exists."));
             return;
         }
         Runnable reopen = () -> {
             if (onFinished != null)
                 onFinished.accept(player);
+            else if (zone)
+                openRoutes(player, RouteBrowserModel.ZONES_FOLDER, 0, null);
             else
                 openNpcRoutes(player, ownerKey);
         };
         String kind = zone ? "zone" : "route";
         chatInputService.request(player, "Enter the " + kind + " name:", value -> {
-            if (definitionRepository.find(ownerKey).isEmpty()) {
+            if (!zone && definitionRepository.find(ownerKey).isEmpty()) {
                 player.sendMessage(UiText.error("That NPC no longer exists."));
                 return;
             }
             try {
-                NpcRoute route = new NpcRoute(ownerKey + "/" + NpcRoute.normalizeKey(value), zone);
+                String prefix = zone ? ZONE_KEY_PREFIX : ownerKey + "/";
+                NpcRoute route = new NpcRoute(prefix + NpcRoute.normalizeKey(value), zone);
                 route.setDisplayName(value);
                 if (routeRepository.find(route.getKey()).isPresent()) {
-                    player.sendMessage(UiText.error("A route or zone with that key already exists."));
+                    player.sendMessage(UiText.error("A " + kind + " with that name already exists."));
                     reopen.run();
                     return;
                 }
-                route.setOwnerKey(ownerKey);
+                route.setOwnerKey(zone ? null : ownerKey);
                 routeRepository.save(route);
                 onCreated.accept(route);
                 beginEditing(player, route, onFinished);
@@ -248,13 +254,19 @@ public final class RouteGuiService implements Listener {
             RouteBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
                 List<String> folderLore = new ArrayList<>();
-                folderLore.add(LegacyText.GRAY + "" + entry.childCount() + " route(s)");
+                folderLore.add(
+                        LegacyText.GRAY + "" + entry.childCount() + (entry.zonesFolder() ? " zone(s)" : " route(s)"));
                 if (entry.npcFolder())
                     folderLore.add(LegacyText.DARK_GRAY + "Routes owned by this NPC");
+                if (entry.zonesFolder()) {
+                    folderLore.add(LegacyText.DARK_GRAY + "Areas NPCs wander around in,");
+                    folderLore.add(LegacyText.DARK_GRAY + "shared by every NPC");
+                }
                 folderLore.add("");
                 folderLore.add(GuiItems.hint("Click", "open"));
-                ItemStack folderIcon = item(entry.npcFolder() ? Material.PLAYER_HEAD : Material.CHEST, entry.label(),
-                        folderLore);
+                ItemStack folderIcon = item(
+                        entry.npcFolder() ? Material.PLAYER_HEAD : entry.zonesFolder() ? Material.MAP : Material.CHEST,
+                        entry.label(), folderLore);
                 if (entry.npcFolder()) {
                     definitionRepository.find(RouteBrowserModel.npcKey(entry.path()))
                             .ifPresent(definition -> NpcHeadUtil.applySkin(folderIcon, definition));
@@ -269,6 +281,7 @@ public final class RouteGuiService implements Listener {
                 routeLore.add(LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- NPCs wander around inside");
                 routeLore.add(LegacyText.GRAY + "Corners: " + LegacyText.WHITE + route.getPoints().size()
                         + (route.zoneShape() == null ? LegacyText.RED + " (needs at least 3)" : ""));
+                routeLore.add(LegacyText.GRAY + "Used by: " + LegacyText.WHITE + usersOf(route) + " preset(s)");
             } else {
                 routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + route.getPoints().size());
             }
@@ -281,8 +294,10 @@ public final class RouteGuiService implements Listener {
         }
         String npcKey = npcKeyForFolder(folder, returnNpcKey);
         if (entries.isEmpty())
-            inventory.setItem(22, GuiItems.empty("No Routes Yet",
-                    npcKey != null ? "Use Create Route below to add one" : "Open an NPC's routes to create one"));
+            inventory.setItem(22, RouteBrowserModel.isZonesFolder(folder)
+                    ? GuiItems.empty("No Zones Yet", "Use Create Zone below to add one")
+                    : GuiItems.empty("No Routes Yet",
+                            npcKey != null ? "Use Create Route below to add one" : "Open an NPC's routes to create one"));
         if (page > 0)
             inventory.setItem(GuiItems.PREVIOUS_SLOT, GuiItems.previousPage(page, pages));
         inventory.setItem(46,
@@ -295,16 +310,16 @@ public final class RouteGuiService implements Listener {
                                 LegacyText.GRAY + "View: " + LegacyText.WHITE + routeBrowserLabel(folder),
                                 LegacyText.DARK_GRAY + "NPCs join at their nearest point. Closed",
                                 LegacyText.DARK_GRAY + "shapes loop, open ones walk back and forth",
-                                LegacyText.DARK_GRAY + "In a zone, NPCs wander around the outlined area")));
+                                LegacyText.DARK_GRAY + "In a zone, NPCs wander around the outlined",
+                                LegacyText.DARK_GRAY + "area. Zones are shared by every NPC")));
         inventory.setItem(GuiItems.BACK_SLOT,
                 GuiItems.back(returnNpcKey != null && folder.equals("npc:" + returnNpcKey)
                         ? "the NPC menu"
                         : folder.isEmpty() ? "the main menu" : "all routes"));
-        if (npcKey != null) {
+        if (npcKey != null)
             inventory.setItem(GuiItems.CREATE_SLOT, GuiItems.create("Create Route",
                     "Owned by " + routeBrowserLabel("npc:" + npcKey), "Then place its points in the world"));
-            inventory.setItem(CREATE_ZONE_SLOT, createZoneItem("Owned by " + routeBrowserLabel("npc:" + npcKey)));
-        }
+        inventory.setItem(CREATE_ZONE_SLOT, createZoneItem("Shared by every NPC"));
         if (page + 1 < pages)
             inventory.setItem(GuiItems.NEXT_SLOT, GuiItems.nextPage(page, pages));
         GuiLayout.fillMainBar(inventory);
@@ -322,6 +337,8 @@ public final class RouteGuiService implements Listener {
 
     /** The NPC whose routes a folder shows, or {@code null} outside NPC folders. */
     private String npcKeyForFolder(String folder, String returnNpcKey) {
+        if (RouteBrowserModel.isZonesFolder(folder))
+            return null;
         if (RouteBrowserModel.isNpcFolder(folder))
             return RouteBrowserModel.npcKey(folder);
         return folder.isEmpty() ? null : returnNpcKey;
@@ -733,13 +750,19 @@ public final class RouteGuiService implements Listener {
             openLocations(player, "", 0, folder, page, returnNpcKey);
             return;
         }
-        if (event.getRawSlot() == GuiItems.CREATE_SLOT || event.getRawSlot() == CREATE_ZONE_SLOT) {
+        if (event.getRawSlot() == GuiItems.CREATE_SLOT) {
             String npcKey = npcKeyForFolder(folder, returnNpcKey);
             if (npcKey != null)
-                createRoute(player, npcKey, event.getRawSlot() == CREATE_ZONE_SLOT,
-                        route -> player.sendMessage(
-                                UiText.success("Created " + route.kindName() + " '" + route.getDisplayName() + "'.")),
+                createRoute(player, npcKey, false,
+                        route -> player.sendMessage(UiText.success("Created route '" + route.getDisplayName() + "'.")),
                         p -> openRoutes(p, folder, page, returnNpcKey));
+            return;
+        }
+        if (event.getRawSlot() == CREATE_ZONE_SLOT) {
+            // Zones are listed in the Zones folder, wherever they were created.
+            createRoute(player, null, true,
+                    route -> player.sendMessage(UiText.success("Created zone '" + route.getDisplayName() + "'.")),
+                    p -> openRoutes(p, RouteBrowserModel.ZONES_FOLDER, 0, returnNpcKey));
             return;
         }
         if (event.getRawSlot() == GuiItems.PREVIOUS_SLOT) {
@@ -994,11 +1017,24 @@ public final class RouteGuiService implements Listener {
     private void openDeleteConfirmation(Player player, NpcRoute route, String folder, int page, String returnNpcKey) {
         Inventory inventory = Bukkit.createInventory(new DeleteRouteHolder(route.getKey(), folder, page, returnNpcKey),
                 27, UiText.title(route.isZone() ? "Delete Zone" : "Delete Route", route.getDisplayName()));
-        inventory.setItem(11, GuiItems.confirm(
-                List.of("Permanently deletes this " + route.kindName(), "NPC presets using it will be unassigned")));
+        int users = usersOf(route);
+        inventory.setItem(11, GuiItems.confirm(List.of("Permanently deletes this " + route.kindName(),
+                users == 0 ? "No NPC preset uses it" : users + " NPC preset(s) using it will be unassigned")));
         inventory.setItem(15, GuiItems.cancel());
         GuiLayout.fillMainBar(inventory);
         player.openInventory(inventory);
+    }
+
+    /** NPC presets whose own actions, or whose variants' behaviour rows, use this route or zone. */
+    private int usersOf(NpcRoute route) {
+        int count = 0;
+        for (NpcDefinition definition : definitionRepository.findAll()) {
+            if (definition.getReferencedRouteKeys().contains(route.getKey())
+                    || instanceRegistry.findByDefinition(definition).stream()
+                            .anyMatch(instance -> instance.referencesRoute(route.getKey())))
+                count++;
+        }
+        return count;
     }
 
     private List<RouteBrowserModel.Entry> routeEntries(String folder) {
@@ -1037,6 +1073,8 @@ public final class RouteGuiService implements Listener {
     }
 
     private String routeBrowserLabel(String folder) {
+        if (RouteBrowserModel.isZonesFolder(folder))
+            return "Zones";
         if (!RouteBrowserModel.isNpcFolder(folder)) {
             return folder.isEmpty() ? "Root" : folder;
         }
