@@ -25,6 +25,29 @@ class SceneTest {
     }
 
     @Test
+    void renamingCanKeepTheFolderMoveToAnotherFolderOrMoveToRoot() {
+        Scene scene = Scene.create("Jungle/Market");
+
+        scene.rename("Evening Market");
+        assertEquals("jungle", scene.getFolder());
+        assertEquals("Evening Market", scene.getDisplayName());
+
+        scene.rename("Western/Station/ Night Market ");
+        assertEquals("western/station", scene.getFolder());
+        assertEquals("Night Market", scene.getDisplayName());
+
+        assertThrows(IllegalArgumentException.class, () -> scene.rename("western//Morning Market"));
+        assertThrows(IllegalArgumentException.class, () -> scene.rename("western/"));
+        assertEquals("western/station", scene.getFolder());
+        assertEquals("Night Market", scene.getDisplayName());
+
+        scene.rename("/Morning Market");
+        assertEquals("", scene.getFolder());
+        assertEquals("Morning Market", scene.getDisplayName());
+        assertEquals("jungle/market", scene.getKey());
+    }
+
+    @Test
     void rolesGetUniqueIdsEvenForTheSamePreset() {
         Scene scene = new Scene("market");
 

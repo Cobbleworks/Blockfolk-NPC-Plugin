@@ -28,6 +28,7 @@ public final class Scene {
     public static final int MAX_BEATS = 64;
 
     private final String key;
+    private String folder;
     private String displayName;
     private String description = "";
     private ItemStack icon;
@@ -47,6 +48,8 @@ public final class Scene {
 
     public Scene(String key) {
         this.key = normalizeKey(key);
+        int slash = this.key.lastIndexOf('/');
+        this.folder = slash < 0 ? "" : this.key.substring(0, slash);
         this.displayName = this.key;
     }
 
@@ -90,6 +93,30 @@ public final class Scene {
 
     public String getKey() {
         return key;
+    }
+
+    /** The browser folder, which can change independently of the scene key. */
+    public String getFolder() {
+        return folder;
+    }
+
+    public void setFolder(String folder) {
+        this.folder = folder.isEmpty() ? "" : normalizeKey(folder);
+    }
+
+    /** A bare name keeps its folder. Prefix it with a slash to move to the root. */
+    public void rename(String name) {
+        String path = name.trim();
+        int slash = path.lastIndexOf('/');
+        if (slash < 0) {
+            setDisplayName(path);
+            return;
+        }
+        String title = path.substring(slash + 1).trim();
+        if (title.isEmpty())
+            throw new IllegalArgumentException("Enter a scene name after the final /.");
+        setFolder(path.substring(0, slash));
+        setDisplayName(title);
     }
 
     public String getDisplayName() {

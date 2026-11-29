@@ -1,9 +1,9 @@
 package dev.blockfolk.gui;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 
 import org.bukkit.Bukkit;
@@ -291,25 +291,24 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
             return scenes.findAll().stream().filter(scene -> scene.features(filter.getKey()))
                     .map(scene -> new BrowserEntry(scene.getKey(), scene.getDisplayName(), scene, 0)).toList();
         String prefix = folder.isEmpty() ? "" : folder + "/";
-        Map<String, BrowserEntry> result = new LinkedHashMap<>();
+        Map<String, Integer> childCounts = new TreeMap<>();
+        List<BrowserEntry> localScenes = new ArrayList<>();
         for (Scene scene : scenes.findAll()) {
-            if (!scene.getKey().startsWith(prefix))
+            String sceneFolder = scene.getFolder();
+            if (sceneFolder.equals(folder)) {
+                localScenes.add(new BrowserEntry(scene.getKey(), scene.getDisplayName(), scene, 0));
                 continue;
-            String rest = scene.getKey().substring(prefix.length());
-            int slash = rest.indexOf('/');
-            if (slash >= 0) {
-                String path = prefix + rest.substring(0, slash);
-                BrowserEntry previous = result.get("folder:" + path);
-                result.put("folder:" + path, new BrowserEntry(path, rest.substring(0, slash), null,
-                        previous == null ? 1 : previous.count() + 1));
-            } else {
-                result.put("scene:" + scene.getKey(), new BrowserEntry(scene.getKey(), rest, scene, 0));
             }
+            if (!sceneFolder.startsWith(prefix))
+                continue;
+            String rest = sceneFolder.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            String label = slash < 0 ? rest : rest.substring(0, slash);
+            childCounts.merge(label, 1, Integer::sum);
         }
-        // Groups first, then scenes, each alphabetical (scenes come sorted by key).
-        List<BrowserEntry> entries = new ArrayList<>();
-        result.values().stream().filter(entry -> entry.scene() == null).forEach(entries::add);
-        result.values().stream().filter(entry -> entry.scene() != null).forEach(entries::add);
+        List<BrowserEntry> entries = new ArrayList<>(childCounts.size() + localScenes.size());
+        childCounts.forEach((label, count) -> entries.add(new BrowserEntry(prefix + label, label, null, count)));
+        entries.addAll(localScenes);
         return entries;
     }
 
@@ -391,7 +390,9 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         inventory.setItem(16, GuiItems.sectionHeader(Material.RED_STAINED_GLASS_PANE, LegacyText.RED, "Playback",
                 "Test it, chance, and cooldown"));
         inventory.setItem(NAME_SLOT, GuiItems.item(Material.NAME_TAG, "Name",
-                List.of(LegacyText.WHITE + scene.getDisplayName(), "", GuiItems.hint("Click", "rename"))));
+                List.of(LegacyText.WHITE + scene.getDisplayName(),
+                        LegacyText.GRAY + "Folder: " + (scene.getFolder().isEmpty() ? "Root" : scene.getFolder()), "",
+                        GuiItems.hint("Click", "rename or move"))));
         List<String> descriptionLore = new ArrayList<>();
         if (scene.getDescription().isBlank())
             descriptionLore.add(LegacyText.DARK_GRAY + "No description");
@@ -472,11 +473,18 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
                 player.sendMessage(UiText.info(scene.getIcon() == null ? "Scene icon cleared." : "Scene icon set."));
                 reopen.run();
             }
-            case NAME_SLOT -> chatInput.request(player, "Enter the scene name:", value -> {
-                scene.setDisplayName(value);
-                scenes.save(scene);
-                reopen.run();
-            }, reopen);
+            case NAME_SLOT -> chatInput.request(player,
+                    "Enter a name, a folder/name to move, or /name to move to the root.", value -> {
+                        if (scenes.find(scene.getKey()).orElse(null) == scene) {
+                            try {
+                                scene.rename(value);
+                                scenes.save(scene);
+                            } catch (IllegalArgumentException exception) {
+                                player.sendMessage(UiText.error(exception.getMessage()));
+                            }
+                        }
+                        reopen.run();
+                    }, reopen);
             case DESCRIPTION_SLOT -> openDescriptionDialog(player, scene);
             case AI_BEHAVIOUR_SLOT -> {
                 scene.setTriggersAiBehaviour(!scene.triggersAiBehaviour());
@@ -994,7 +1002,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
             case SCRIPT_ROLES_LEFT_SLOT -> openScript(player, scene.getKey(), holder.beatPage(), holder.rolePage() - 1);
             case SCRIPT_ROLES_RIGHT_SLOT ->
                 openScript(player, scene.getKey(), holder.beatPage(), holder.rolePage() + 1);
-            case GuiItems.BACK_SLOT -> openBrowser(player, LocationBrowserModel.parent(scene.getKey()), 0);
+            case GuiItems.BACK_SLOT -> openBrowser(player, scene.getFolder(), 0);
             case GuiItems.CREATE_SLOT -> {
                 if (!scene.canAddBeat())
                     return;
@@ -1574,14 +1582,14 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         }
         if (click.getRawSlot() != 11)
             return;
-        scenes.find(holder.sceneKey()).ifPresent(scene -> {
+        Scene scene = scenes.find(holder.sceneKey()).orElse(null);
+        if (scene != null) {
             if (sceneService != null)
                 sceneService.forceStop(scene.getKey());
             scenes.delete(scene);
             player.sendMessage(UiText.success("Deleted scene '" + scene.getDisplayName() + "'."));
-        });
-        int slash = holder.sceneKey().lastIndexOf('/');
-        openBrowser(player, slash < 0 ? "" : holder.sceneKey().substring(0, slash), 0);
+        }
+        openBrowser(player, scene == null ? "" : scene.getFolder(), 0);
     }
 
     // ------------------------------------------------------------- events

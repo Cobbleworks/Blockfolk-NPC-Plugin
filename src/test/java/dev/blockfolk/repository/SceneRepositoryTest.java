@@ -123,6 +123,7 @@ class SceneRepositoryTest {
 
         Scene read = SceneRepository.read(stored.getConfigurationSection("scene"));
 
+        assertEquals("western", read.getFolder());
         assertEquals(SceneEnding.BEATS_FINISHED, read.getEnding());
         assertEquals(1, read.getBeats().size());
         SceneBeat beat = read.getBeats().getFirst();

@@ -71,7 +71,7 @@ public final class SceneRepository {
         return Scene.tryKey(keyOrName).map(scenes::get);
     }
 
-    /** Every scene sorted by key, so groups stay together. */
+    /** Every scene sorted by key. */
     public Collection<Scene> findAll() {
         return scenes.values().stream().sorted(Comparator.comparing(Scene::getKey)).toList();
     }
@@ -108,6 +108,7 @@ public final class SceneRepository {
 
     static void write(ConfigurationSection section, Scene scene) {
         section.set("key", scene.getKey());
+        section.set("folder", scene.getFolder());
         section.set("name", scene.getDisplayName());
         section.set("description", scene.getDescription().isBlank() ? null : scene.getDescription());
         section.set("icon", scene.getIcon());
@@ -161,6 +162,7 @@ public final class SceneRepository {
         if (key == null)
             throw new IllegalArgumentException("A scene key is missing.");
         Scene scene = new Scene(key);
+        scene.setFolder(section.getString("folder", scene.getFolder()));
         scene.setDisplayName(section.getString("name", key));
         scene.setDescription(section.getString("description", ""));
         Object icon = section.get("icon");
