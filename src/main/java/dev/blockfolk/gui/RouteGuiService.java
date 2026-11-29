@@ -204,7 +204,7 @@ public final class RouteGuiService implements Listener {
     }
 
     /** As above; a zone named without a group lands in {@code zoneGroup}. */
-    private void createRoute(Player player, String ownerKey, boolean zone, String zoneGroup,
+    public void createRoute(Player player, String ownerKey, boolean zone, String zoneGroup,
             Consumer<NpcRoute> onCreated, Consumer<Player> onFinished) {
         if (!zone && (ownerKey == null || definitionRepository.find(ownerKey).isEmpty())) {
             player.sendMessage(UiText.error("That NPC no longer exists."));

@@ -49,9 +49,9 @@ final class RouteBrowserModel {
 
     /**
      * Groups first, each counting the zones inside it, then the zones in this group
-     * itself.
+     * itself. Also used by the Set Route pickers.
      */
-    private static List<Entry> zoneEntries(List<NpcRoute> routes, String group) {
+    static List<Entry> zoneEntries(Collection<NpcRoute> routes, String group) {
         String prefix = group.isEmpty() ? "" : group + "/";
         Map<String, Integer> childCounts = new TreeMap<>();
         List<Entry> localZones = new ArrayList<>();
@@ -83,6 +83,15 @@ final class RouteBrowserModel {
     /** The zone group a Zones folder shows: empty for the Zones folder itself. */
     static String zoneGroup(String folder) {
         return isZonesFolder(folder) ? folder.substring(ZONES_FOLDER.length()) : "";
+    }
+
+    /**
+     * Where Back leads in a Set Route picker: the group above, or the picker's top
+     * level, which lists the top-level zone groups itself.
+     */
+    static String pickerParent(String folder) {
+        String parent = parent(folder);
+        return ZONES_FOLDER.equals(parent) ? "" : parent;
     }
 
     /** The browser folder showing a zone group. */

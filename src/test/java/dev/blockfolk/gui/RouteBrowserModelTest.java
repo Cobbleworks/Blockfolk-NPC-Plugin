@@ -93,6 +93,18 @@ class RouteBrowserModelTest {
         assertEquals("", RouteBrowserModel.parent("npc:guard"));
     }
 
+    @Test
+    void routePickerBackLeadsUpAGroupThenToItsTopLevel() {
+        String city = RouteBrowserModel.zoneGroupFolder("city");
+        assertEquals("", RouteBrowserModel.pickerParent(city));
+        assertEquals(city, RouteBrowserModel.pickerParent(RouteBrowserModel.zoneGroupFolder("city/harbour")));
+
+        NpcRoute docks = NpcRoute.createZone("City/Harbour/Docks");
+        NpcRoute field = NpcRoute.createZone("Field");
+        assertEquals(List.of("city", "zones/field"), RouteBrowserModel.zoneEntries(List.of(field, docks), "")
+                .stream().map(RouteBrowserModel.Entry::label).toList());
+    }
+
     private static NpcRoute owned(String name, String owner) {
         NpcRoute route = NpcRoute.create(name);
         route.setOwnerKey(owner);

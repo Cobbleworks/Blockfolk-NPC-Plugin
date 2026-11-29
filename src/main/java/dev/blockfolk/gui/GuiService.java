@@ -3,6 +3,7 @@ package dev.blockfolk.gui;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -424,7 +425,7 @@ public final class GuiService implements Listener {
         int pages = Math.max(1, (options.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
         Inventory inventory = Bukkit.createInventory(new RoutePointValuePickerHolder(action.routeKey(), action.point(),
-                action.actionIndex(), pickerType, folder, page), 54, UiText.title(pickerType.title()));
+                action.actionIndex(), pickerType, folder, page), 54, pickerTitle(pickerType, folder));
         int from = page * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, options.size());
         for (int index = from; index < to; index++) {
@@ -442,11 +443,11 @@ public final class GuiService implements Listener {
         if (page > 0) {
             inventory.setItem(45, GuiItems.previousPage(page, pages));
         }
-        inventory.setItem(49, GuiItems.back("the action picker"));
+        inventory.setItem(49, routePickerBack(folder));
         if (pickerType == BehaviourValuePickerType.ROUTE) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
-            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
+            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, routePickerCreateZone(folder));
         } else if (pickerType == BehaviourValuePickerType.SCENE_START) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Scene", List.of(LegacyText.GRAY + "Creates and selects a new scene",
@@ -1476,7 +1477,7 @@ public final class GuiService implements Listener {
                 .createInventory(
                         new BehaviourValuePickerHolder(action.key(), action.event(), action.lane(),
                                 action.actionIndex(), action.page(), pickerType, folder, valuePage),
-                        54, UiText.title(pickerType.title()));
+                        54, pickerTitle(pickerType, folder));
         int from = valuePage * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, options.size());
         for (int index = from; index < to; index++) {
@@ -1494,11 +1495,11 @@ public final class GuiService implements Listener {
         if (valuePage > 0) {
             inventory.setItem(45, GuiItems.previousPage(valuePage, pages));
         }
-        inventory.setItem(49, GuiItems.back("the action picker"));
+        inventory.setItem(49, routePickerBack(folder));
         if (pickerType == BehaviourValuePickerType.ROUTE) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
-            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
+            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, routePickerCreateZone(folder));
         } else if (pickerType == BehaviourValuePickerType.SCENE_START) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Scene", List.of(LegacyText.GRAY + "Creates and selects a new scene",
@@ -1527,7 +1528,7 @@ public final class GuiService implements Listener {
             String ownerKey, ActionLaneRef lane) {
         return switch (pickerType) {
             case COMBAT_TARGET -> combatTargetOptions(lane);
-            case ROUTE -> routePickerOptions(ownerKey);
+            case ROUTE -> routePickerOptions(ownerKey, folder);
             case WALK_SPEED -> java.util.Arrays.stream(WalkingSpeed.values())
                     .map(speed -> new BehaviourPickerOption(speed.name().toLowerCase(java.util.Locale.ROOT),
                             speed.displayName(), new ItemStack(Material.FEATHER),
@@ -1572,16 +1573,56 @@ public final class GuiService implements Listener {
         return options;
     }
 
-    /** The NPC's own routes, then every zone (zones are shared by all NPCs). */
-    private List<BehaviourPickerOption> routePickerOptions(String ownerKey) {
-        java.util.stream.Stream<NpcRoute> owned = routeRepository.findAll().stream()
-                .filter(route -> !route.isZone() && ownerKey != null && route.isOwnedBy(ownerKey));
-        // Grouped zones stay together, ungrouped ones first, like in the route
-        // browser's Zones folder.
-        java.util.stream.Stream<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone)
-                .sorted(java.util.Comparator.comparing(NpcRoute::getFolder));
-        return java.util.stream.Stream.concat(owned, zones).map(route -> new BehaviourPickerOption(route.getKey(),
-                route.getDisplayName(), routeIcon(route), routePickerLore(route), false)).toList();
+    /**
+     * At the top: the NPC's own routes, then the zone groups and ungrouped zones
+     * (zones are shared by all NPCs). Inside a zone group ({@code folder} is a
+     * browser zone folder): its subgroups, then its zones.
+     */
+    private List<BehaviourPickerOption> routePickerOptions(String ownerKey, String folder) {
+        Collection<NpcRoute> routes = routeRepository.findAll();
+        List<BehaviourPickerOption> options = new ArrayList<>();
+        if (!RouteBrowserModel.isZonesFolder(folder)) {
+            routes.stream().filter(route -> !route.isZone() && ownerKey != null && route.isOwnedBy(ownerKey))
+                    .map(this::routePickerOption).forEach(options::add);
+        }
+        for (RouteBrowserModel.Entry entry : RouteBrowserModel.zoneEntries(routes,
+                RouteBrowserModel.zoneGroup(folder))) {
+            if (entry.folder()) {
+                options.add(new BehaviourPickerOption(entry.path(), entry.label(), new ItemStack(Material.CHEST),
+                        List.of(LegacyText.GRAY + "" + entry.childCount() + " zone(s)",
+                                LegacyText.DARK_GRAY + "Zone group " + RouteBrowserModel.zoneGroup(entry.path())),
+                        true));
+            } else {
+                options.add(routePickerOption(entry.route()));
+            }
+        }
+        return options;
+    }
+
+    private BehaviourPickerOption routePickerOption(NpcRoute route) {
+        return new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
+                routePickerLore(route), false);
+    }
+
+    /** The picker title, naming the zone group being shown. */
+    private static net.kyori.adventure.text.Component pickerTitle(BehaviourValuePickerType pickerType,
+            String folder) {
+        String group = RouteBrowserModel.zoneGroup(folder);
+        return group.isEmpty() ? UiText.title(pickerType.title()) : UiText.title(pickerType.title(), group);
+    }
+
+    /** Back from inside a zone group leads up a group, else to the action picker. */
+    private static ItemStack routePickerBack(String folder) {
+        if (RouteBrowserModel.zoneGroup(folder).isEmpty())
+            return GuiItems.back("the action picker");
+        String parent = RouteBrowserModel.zoneGroup(RouteBrowserModel.pickerParent(folder));
+        return GuiItems.back(parent.isEmpty() ? "all routes" : "the group " + parent);
+    }
+
+    /** The Create Zone button; inside a zone group, new zones land in that group. */
+    private static ItemStack routePickerCreateZone(String folder) {
+        String group = RouteBrowserModel.zoneGroup(folder);
+        return RouteGuiService.createZoneItem(group.isEmpty() ? null : "In the group " + group);
     }
 
     private static List<String> routePickerLore(NpcRoute route) {
@@ -2786,6 +2827,11 @@ public final class GuiService implements Listener {
             return;
         }
         if (slot == 49) {
+            if (!RouteBrowserModel.zoneGroup(holder.folder()).isEmpty()) {
+                openRoutePointValuePicker(player, action, holder.pickerType(),
+                        RouteBrowserModel.pickerParent(holder.folder()), 0);
+                return;
+            }
             openRoutePointActionPicker(player, action);
             return;
         }
@@ -2796,7 +2842,7 @@ public final class GuiService implements Listener {
         if ((slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT)
                 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
             routeCreator.create(player, routeOwner(action.routeKey()), slot == RouteGuiService.CREATE_ZONE_SLOT,
-                    route -> {
+                    RouteBrowserModel.zoneGroup(holder.folder()), route -> {
                         RoutePoint updated = setRoutePointAction(action, BehaviourActionType.SET_ROUTE, route.getKey());
                         if (updated != null)
                             player.sendMessage(
@@ -3582,6 +3628,11 @@ public final class GuiService implements Listener {
             return;
         }
         if (slot == 49) {
+            if (!RouteBrowserModel.zoneGroup(holder.folder()).isEmpty()) {
+                openBehaviourValuePicker(player, definition, action, holder.pickerType(),
+                        RouteBrowserModel.pickerParent(holder.folder()), 0);
+                return;
+            }
             openActionPicker(player, definition, holder.event(), holder.lane(), holder.actionIndex(),
                     holder.behaviourPage());
             return;
@@ -3593,7 +3644,8 @@ public final class GuiService implements Listener {
         }
         if ((slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT)
                 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
-            routeCreator.create(player, definition.getKey(), slot == RouteGuiService.CREATE_ZONE_SLOT, route -> {
+            routeCreator.create(player, definition.getKey(), slot == RouteGuiService.CREATE_ZONE_SLOT,
+                    RouteBrowserModel.zoneGroup(holder.folder()), route -> {
                 setAction(definition, action, BehaviourActionType.SET_ROUTE, route.getKey());
                 player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
             }, returningPlayer -> definitionRepository.find(action.key()).ifPresentOrElse(
@@ -3877,18 +3929,22 @@ public final class GuiService implements Listener {
 
     private void openQuestionBranchRoutePicker(Player player, QuestionBranchPickerHolder action, String folder,
             int requestedPage) {
-        List<BehaviourPickerOption> options = routePickerOptions(questionOwner(action.target()));
+        List<BehaviourPickerOption> options = routePickerOptions(questionOwner(action.target()), folder);
         int pages = Math.max(1, (options.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
         Inventory inventory = Bukkit.createInventory(new QuestionBranchRoutePickerHolder(action, folder, page), 54,
-                UiText.title("Select Route"));
+                pickerTitle(BehaviourValuePickerType.ROUTE, folder));
         int from = page * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, options.size());
         for (int index = from; index < to; index++) {
             BehaviourPickerOption option = options.get(index);
             List<String> lore = new ArrayList<>(option.lore());
-            lore.add(GuiItems.hint("Left-click", "select"));
-            lore.add(GuiItems.hint("Right-click", "edit in the world"));
+            if (option.folder()) {
+                lore.add(GuiItems.hint("Click", "open"));
+            } else {
+                lore.add(GuiItems.hint("Left-click", "select"));
+                lore.add(GuiItems.hint("Right-click", "edit in the world"));
+            }
             inventory.setItem(index - from, item(option.icon(), option.label(), lore));
         }
         if (options.isEmpty()) {
@@ -3897,10 +3953,10 @@ public final class GuiService implements Listener {
         }
         if (page > 0)
             inventory.setItem(45, GuiItems.previousPage(page, pages));
-        inventory.setItem(49, GuiItems.back("the action picker"));
+        inventory.setItem(49, routePickerBack(folder));
         inventory.setItem(51,
                 item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
-        inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
+        inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, routePickerCreateZone(folder));
         if (page + 1 < pages)
             inventory.setItem(53, GuiItems.nextPage(page, pages));
         openInventory(player, inventory);
@@ -3917,13 +3973,18 @@ public final class GuiService implements Listener {
             return;
         }
         if (slot == 49) {
+            if (!RouteBrowserModel.zoneGroup(holder.folder()).isEmpty()) {
+                openQuestionBranchRoutePicker(player, holder.action(),
+                        RouteBrowserModel.pickerParent(holder.folder()), 0);
+                return;
+            }
             openQuestionBranchPicker(player, holder.action().target(), holder.action().optionIndex(),
                     holder.action().actionIndex());
             return;
         }
         if (slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT) {
             routeCreator.create(player, questionOwner(holder.action().target()),
-                    slot == RouteGuiService.CREATE_ZONE_SLOT, route -> {
+                    slot == RouteGuiService.CREATE_ZONE_SLOT, RouteBrowserModel.zoneGroup(holder.folder()), route -> {
                         setQuestionBranchAction(holder.action(),
                                 new BehaviourAction(BehaviourActionType.SET_ROUTE, route.getKey()));
                         player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
@@ -3934,7 +3995,8 @@ public final class GuiService implements Listener {
             openQuestionBranchRoutePicker(player, holder.action(), holder.folder(), holder.page() + 1);
             return;
         }
-        List<BehaviourPickerOption> options = routePickerOptions(questionOwner(holder.action().target()));
+        List<BehaviourPickerOption> options = routePickerOptions(questionOwner(holder.action().target()),
+                holder.folder());
         int index = holder.page() * PAGE_SIZE + slot;
         if (slot >= PAGE_SIZE || index < 0 || index >= options.size())
             return;
@@ -4807,7 +4869,8 @@ public final class GuiService implements Listener {
 
     @FunctionalInterface
     public interface RouteCreator {
-        void create(Player player, String folder, boolean zone, Consumer<NpcRoute> onCreated,
+        /** {@code zoneGroup}: the group a zone named without one lands in. */
+        void create(Player player, String ownerKey, boolean zone, String zoneGroup, Consumer<NpcRoute> onCreated,
                 Consumer<Player> onFinished);
     }
 
