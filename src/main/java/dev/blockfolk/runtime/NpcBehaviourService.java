@@ -173,6 +173,7 @@ public final class NpcBehaviourService implements Listener {
     private int entityNearbyTick;
     private SceneService sceneService;
     private SceneTaskService taskService;
+    private RouteMovementService routeMovementService;
     private static final java.util.function.BooleanSupplier ALWAYS = () -> true;
 
     public NpcBehaviourService(Plugin plugin, NpcDefinitionRepository definitions, NpcInstanceRegistry instances,
@@ -218,6 +219,10 @@ public final class NpcBehaviourService implements Listener {
 
     public void setSceneService(SceneService sceneService) {
         this.sceneService = sceneService;
+    }
+
+    public void setRouteMovementService(RouteMovementService routeMovementService) {
+        this.routeMovementService = routeMovementService;
     }
 
     /** Whether a scene currently owns this NPC, which pauses its route. */
@@ -351,7 +356,7 @@ public final class NpcBehaviourService implements Listener {
             completion.run();
             return;
         }
-        executeSequence(null, List.copyOf(actions), 0, instance, definition, actor, detail, alive, completion);
+        executeSequence(null, List.copyOf(actions), 0, instance, definition, actor, detail, alive, completion, true);
     }
 
     /**
@@ -370,6 +375,8 @@ public final class NpcBehaviourService implements Listener {
 
     /** Drops walking goals so a scene starts or ends from a standstill. */
     public void interruptMovement(NpcInstance instance) {
+        if (routeMovementService != null)
+            routeMovementService.cancelSceneWalk(instance);
         moveTargets.remove(instance.getId());
         aiMoveTargets.remove(instance.getId());
         List<PendingMove> dropped = pendingMoves.remove(instance.getId());
@@ -626,6 +633,12 @@ public final class NpcBehaviourService implements Listener {
                 yieldingToScenes(instance, ALWAYS), () -> waypointActionSequences.remove(instance.getId(), token));
     }
 
+    void runSceneWaypointActions(List<BehaviourAction> actions, NpcInstance instance, NpcDefinition definition,
+            java.util.function.BooleanSupplier alive, Runnable completion) {
+        executeSequence(null, actions, 0, instance, definition, null, "The NPC reached a route waypoint.", alive,
+                completion);
+    }
+
     public void forget(NpcInstance instance) {
         questionService.forget(instance);
         lowHealthTriggered.remove(instance.getId());
@@ -655,14 +668,17 @@ public final class NpcBehaviourService implements Listener {
 
     public MovementProfile movementFor(NpcInstance instance, NpcDefinition definition) {
         String route = routeOverrides.get(instance.getId());
-        WalkingSpeed speed = speedOverrides.getOrDefault(instance.getId(),
-                definition.getMovementProfile().walkingSpeed());
+        WalkingSpeed speed = walkingSpeedFor(instance, definition);
         if (routePaused.contains(instance.getId())) {
             return MovementProfile.disabled().withWalkingSpeed(speed);
         }
         return route == null
                 ? definition.getMovementProfile().withWalkingSpeed(speed)
                 : MovementProfile.routing(route, speed);
+    }
+
+    WalkingSpeed walkingSpeedFor(NpcInstance instance, NpcDefinition definition) {
+        return speedOverrides.getOrDefault(instance.getId(), definition.getMovementProfile().walkingSpeed());
     }
 
     public boolean hasRoute(NpcInstance instance, NpcDefinition definition) {
@@ -753,6 +769,12 @@ public final class NpcBehaviourService implements Listener {
     private void executeSequence(BehaviourEvent event, java.util.List<BehaviourAction> actions, int index,
             NpcInstance instance, NpcDefinition definition, Entity actor, String eventDetail,
             java.util.function.BooleanSupplier alive, Runnable completion) {
+        executeSequence(event, actions, index, instance, definition, actor, eventDetail, alive, completion, false);
+    }
+
+    private void executeSequence(BehaviourEvent event, java.util.List<BehaviourAction> actions, int index,
+            NpcInstance instance, NpcDefinition definition, Entity actor, String eventDetail,
+            java.util.function.BooleanSupplier alive, Runnable completion, boolean sceneRow) {
         if (instances.findById(instance.getId()).isEmpty() || !alive.getAsBoolean()) {
             completion.run();
             return;
@@ -763,13 +785,14 @@ public final class NpcBehaviourService implements Listener {
         }
         BehaviourAction action = actions.get(index);
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
-            askQuestion(event, actions, index, action, instance, definition, actor, eventDetail, alive, completion);
+            askQuestion(event, actions, index, action, instance, definition, actor, eventDetail, alive, completion,
+                    sceneRow);
             return;
         }
         if (action.type() == BehaviourActionType.PLAYER_TASK) {
             // Waits until the scene's player did the task; later actions address them.
             java.util.function.Consumer<Player> next = player -> executeSequence(event, actions, index + 1, instance,
-                    definition, player != null ? player : actor, eventDetail, alive, completion);
+                    definition, player != null ? player : actor, eventDetail, alive, completion, sceneRow);
             if (taskService == null)
                 next.accept(null);
             else
@@ -777,14 +800,21 @@ public final class NpcBehaviourService implements Listener {
                         next);
             return;
         }
+        Runnable next = () -> executeSequence(event, actions, index + 1, instance, definition, actor, eventDetail,
+                alive, completion, sceneRow);
         if (action.type() == BehaviourActionType.USE_ABILITY) {
             int delay = combatService == null ? -1 : combatService.useAbility(instance, action.value(), actor);
-            Runnable next = () -> executeSequence(event, actions, index + 1, instance, definition, actor, eventDetail,
-                    alive, completion);
             if (delay > 0)
                 Bukkit.getScheduler().runTaskLater(plugin, next, delay + 1L);
             else
                 next.run();
+            return;
+        }
+        if (action.type() == BehaviourActionType.SET_ROUTE && sceneRow && routeMovementService != null
+                && routeMovementService.walkSceneRoute(instance, action.value(), alive, next)) {
+            stopFollowing(instance);
+            instances.stand(instance);
+            instances.stopNavigating(instance);
             return;
         }
         Location previousMoveTarget = action.type() == BehaviourActionType.MOVE_TO
@@ -795,35 +825,38 @@ public final class NpcBehaviourService implements Listener {
             Location target = moveTargets.get(instance.getId());
             if (target != null && target != previousMoveTarget) {
                 pendingMoves.computeIfAbsent(instance.getId(), ignored -> new ArrayList<>())
-                        .add(new PendingMove(target, currentTick + MOVE_TO_TIMEOUT_TICKS, () -> executeSequence(event,
-                                actions, index + 1, instance, definition, actor, eventDetail, alive, completion)));
+                        .add(new PendingMove(target, currentTick + MOVE_TO_TIMEOUT_TICKS, next));
                 return;
             }
         }
         long delayTicks = delayAfter(action);
         if (delayTicks <= 0L) {
-            executeSequence(event, actions, index + 1, instance, definition, actor, eventDetail, alive, completion);
+            next.run();
         } else {
-            Bukkit.getScheduler().runTaskLater(plugin, () -> executeSequence(event, actions, index + 1, instance,
-                    definition, actor, eventDetail, alive, completion), delayTicks);
+            Bukkit.getScheduler().runTaskLater(plugin, next, delayTicks);
         }
     }
 
     private void askQuestion(BehaviourEvent event, List<BehaviourAction> parent, int index, BehaviourAction action,
             NpcInstance instance, NpcDefinition definition, Entity actor, String eventDetail,
-            java.util.function.BooleanSupplier alive, Runnable completion) {
+            java.util.function.BooleanSupplier alive, Runnable completion, boolean sceneRow) {
         Player player = questionPlayer(instance, actor);
         if (player == null) {
             executeSequence(event, action.question().cancelActions(), 0, instance, definition, actor, eventDetail,
                     alive, () -> executeSequence(event, parent, index + 1, instance, definition, actor, eventDetail,
-                            alive, completion));
+                            alive, completion, sceneRow),
+                    sceneRow);
             return;
         }
         questionService.enqueue(player, instance, definition.getDisplayName(), definition.getColor().textColor(),
                 action.question(),
                 (branch, done) -> executeSequence(event, branch, 0, instance, definition, player, eventDetail, alive,
                         () -> executeSequence(event, parent, index + 1, instance, definition, player, eventDetail,
-                                alive, done)));
+                                alive, () -> {
+                                    done.run();
+                                    completion.run();
+                                }, sceneRow),
+                        sceneRow));
         // A duplicate intentionally stops only this repeated trigger. Its parent
         // continuation is not run, preventing idle loops from producing side effects.
     }
@@ -1762,8 +1795,7 @@ public final class NpcBehaviourService implements Listener {
             moveTargets.remove(instance.getId());
             return;
         }
-        WalkingSpeed speed = speedOverrides.getOrDefault(instance.getId(),
-                definition.getMovementProfile().walkingSpeed());
+        WalkingSpeed speed = walkingSpeedFor(instance, definition);
         NativeNpcNavigationService.NavigationStatus status = instances.navigate(instance, target, speed);
         if (status == NativeNpcNavigationService.NavigationStatus.ARRIVED
                 || status == NativeNpcNavigationService.NavigationStatus.STALLED) {

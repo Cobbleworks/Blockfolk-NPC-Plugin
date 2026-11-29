@@ -772,8 +772,7 @@ public final class SceneService {
             if (loaded.contains(member.instance.getId()))
                 continue;
             // Despawned, dead, or unloaded: the scene goes on without it.
-            if (member.run != null)
-                member.run.cancelled = true;
+            cutRun(member);
             member.beatDone = true;
             release(scene, member);
         }

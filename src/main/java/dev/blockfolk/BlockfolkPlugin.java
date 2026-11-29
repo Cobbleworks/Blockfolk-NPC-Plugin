@@ -249,6 +249,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
                 definitionRepository, sceneRepository, locationRepository, taskText));
         routeMovementService = new RouteMovementService(this, definitionRepository, routeRepository, instanceRegistry,
                 combatService, behaviourService, routeLegStore);
+        behaviourService.setRouteMovementService(routeMovementService);
         instanceRegistry.setRelocationListener(routeMovementService::resetProgress);
         vehicleService = new dev.blockfolk.runtime.NpcVehicleService(this, definitionRepository, instanceRegistry);
         vehicleService.setBusyCheck(combatService::isEngaged);

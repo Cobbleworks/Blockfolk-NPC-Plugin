@@ -8,6 +8,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -17,6 +18,8 @@ import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import dev.blockfolk.model.BehaviourAction;
+import dev.blockfolk.model.BehaviourActionType;
 import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
@@ -38,6 +41,7 @@ public final class RouteMovementService {
     private final RouteLegStore legStore;
     private final Map<UUID, RouteProgress> progressByInstance = new HashMap<>();
     private final Map<UUID, ZoneWander> wanderByInstance = new HashMap<>();
+    private final Map<UUID, SceneWalk> sceneWalks = new HashMap<>();
     private BukkitTask task;
 
     public RouteMovementService(JavaPlugin plugin, NpcDefinitionRepository definitionRepository,
@@ -64,12 +68,47 @@ public final class RouteMovementService {
         }
         progressByInstance.clear();
         wanderByInstance.clear();
+        sceneWalks.clear();
     }
 
     public void resetProgress(NpcInstance instance) {
         progressByInstance.remove(instance.getId());
         wanderByInstance.remove(instance.getId());
         instanceRegistry.stopNavigating(instance);
+    }
+
+    /**
+     * A scene can walk a route once when it has one unambiguous stopping waypoint.
+     */
+    boolean walkSceneRoute(NpcInstance instance, String routeKey, BooleanSupplier alive, Runnable continuation) {
+        if (routeKey == null || sceneWalks.containsKey(instance.getId()))
+            return false;
+        NpcRoute route = routeRepository.find(routeKey).orElse(null);
+        if (route == null || route.isZone() || !route.isUsableBy(instance.getDefinitionKey()))
+            return false;
+        List<RoutePoint> points = route.getPoints();
+        long pauses = points.stream().flatMap(point -> point.actions().stream())
+                .filter(action -> action.type() == BehaviourActionType.STOP_NAVIGATION).limit(2).count();
+        if (pauses != 1)
+            return false;
+        RouteProgress progress = new RouteProgress(route.getKey(), points, route.layout(),
+                instanceRegistry.currentLocation(instance));
+        sceneWalks.put(instance.getId(),
+                new SceneWalk(route.getKey(), progress, points.size() * 2, alive, continuation));
+        return true;
+    }
+
+    void cancelSceneWalk(NpcInstance instance) {
+        SceneWalk walk = sceneWalks.get(instance.getId());
+        if (walk != null)
+            finishSceneWalk(instance, walk);
+    }
+
+    private void finishSceneWalk(NpcInstance instance, SceneWalk walk) {
+        if (sceneWalks.remove(instance.getId(), walk)) {
+            behaviourService.consumeRouteReverse(instance);
+            walk.continuation.run();
+        }
     }
 
     private void tick() {
@@ -83,19 +122,28 @@ public final class RouteMovementService {
     }
 
     private void move(NpcInstance instance) {
+        SceneWalk walk = sceneWalks.get(instance.getId());
+        if (walk != null && !walk.alive.getAsBoolean()) {
+            stop(instance, walk);
+            return;
+        }
         if (instanceRegistry.isRiding(instance)) {
             // The vehicle carries the NPC. Progress is reset when the ride
             // ends, so the route resumes from the nearest waypoint there.
             return;
         }
         if (combatService.isEngaged(instance) || behaviourService.isFollowing(instance)
-                || behaviourService.isMovingTo(instance) || behaviourService.isRunningWaypointActions(instance)
-                || behaviourService.isInScene(instance) || behaviourService.isBooked(instance)) {
+                || behaviourService.isMovingTo(instance) || behaviourService.isBooked(instance)
+                || (walk == null
+                        ? behaviourService.isRunningWaypointActions(instance) || behaviourService.isInScene(instance)
+                        : walk.runningWaypointActions)) {
             // Another runtime activity temporarily owns navigation. Keep the
             // route target so the NPC resumes toward the same next waypoint.
             return;
         }
-        if (behaviourService.isNavigationPaused(instance)) {
+        if (walk == null
+                ? behaviourService.isNavigationPaused(instance)
+                : behaviourService.isExternalNavigationPaused(instance)) {
             // STOP_NAVIGATION is temporary state, not a disabled route. In
             // particular, a waypoint's stop/wait/start sequence has already
             // advanced targetIndex, and removing progress here would select
@@ -104,23 +152,30 @@ public final class RouteMovementService {
         }
         NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
         if (definition == null) {
-            stop(instance);
+            stop(instance, walk);
             return;
         }
-        MovementProfile movement = behaviourService.movementFor(instance, definition);
+        MovementProfile movement = walk == null
+                ? behaviourService.movementFor(instance, definition)
+                : MovementProfile.routing(walk.routeKey, behaviourService.walkingSpeedFor(instance, definition));
         if (!movement.enabled()) {
-            stop(instance);
+            stop(instance, walk);
             return;
         }
         NpcRoute route = routeRepository.find(movement.routeKey()).orElse(null);
-        if (route == null || !route.isUsableBy(definition.getKey()) || route.getPoints().isEmpty()) {
-            stop(instance);
+        if (route == null || !route.isUsableBy(definition.getKey())) {
+            stop(instance, walk);
             return;
         }
+        List<RoutePoint> sourcePoints = route.getPoints();
         Location current = instance.getLocation();
-        if (current.getWorld() == null
-                || !route.getPoints().getFirst().worldName().equals(current.getWorld().getName())) {
-            stop(instance);
+        if (sourcePoints.isEmpty() || current.getWorld() == null
+                || !sourcePoints.getFirst().worldName().equals(current.getWorld().getName())) {
+            stop(instance, walk);
+            return;
+        }
+        if (walk != null && (route.isZone() || !walk.progress.matches(route.getKey(), sourcePoints))) {
+            stop(instance, walk);
             return;
         }
         if (route.isZone()) {
@@ -128,13 +183,13 @@ public final class RouteMovementService {
             wander(instance, route, movement, current);
             return;
         }
-        wanderByInstance.remove(instance.getId());
+        if (walk == null)
+            wanderByInstance.remove(instance.getId());
 
-        RouteProgress progress = progressByInstance.get(instance.getId());
-        List<RoutePoint> sourcePoints = route.getPoints();
+        RouteProgress progress = walk == null ? progressByInstance.get(instance.getId()) : walk.progress;
         RouteLayout layout = route.layout();
-        if (progress == null || !progress.matches(route.getKey(), sourcePoints)) {
-            progress = new RouteProgress(route.getKey(), sourcePoints, layout, instance.getLocation());
+        if (walk == null && (progress == null || !progress.matches(route.getKey(), sourcePoints))) {
+            progress = new RouteProgress(route.getKey(), sourcePoints, layout, current);
             progressByInstance.put(instance.getId(), progress);
         }
         if (layout.loops()) {
@@ -163,7 +218,7 @@ public final class RouteMovementService {
         }
         Location target = targetPoint.toWalkingLocation();
         if (target == null || !current.getWorld().equals(target.getWorld())) {
-            stop(instance);
+            stop(instance, walk);
             return;
         }
 
@@ -175,7 +230,10 @@ public final class RouteMovementService {
             if (legStart != null)
                 legStore.record(route.getKey(), sourcePoints, legStart, targetPoint, true);
             progress.arrived();
-            behaviourService.triggerWaypointActions(targetPoint.actions(), instance);
+            if (walk == null)
+                behaviourService.triggerWaypointActions(targetPoint.actions(), instance);
+            else
+                runSceneWaypoint(instance, definition, walk, targetPoint);
         } else if (status == NativeNpcNavigationService.NavigationStatus.STALLED) {
             instanceRegistry.stopNavigating(instance);
             // A failure right at the leg's start is the leg itself; one further
@@ -183,8 +241,27 @@ public final class RouteMovementService {
             // where the NPC gives up on looping either way.
             if (legStart != null && (progress.onClosingLeg() || legStart.distanceSquared(current) <= 4.0))
                 legStore.record(route.getKey(), sourcePoints, legStart, targetPoint, false);
-            progress.stalled(instance.getLocation());
+            if (walk != null && !progress.onClosingLeg())
+                finishSceneWalk(instance, walk);
+            else
+                progress.stalled(instance.getLocation());
         }
+    }
+
+    private void runSceneWaypoint(NpcInstance instance, NpcDefinition definition, SceneWalk walk, RoutePoint point) {
+        boolean atStop = RouteLayout.hasPause(point);
+        List<BehaviourAction> actions = point.actions();
+        if (atStop)
+            actions = actions.stream().filter(action -> action.type() != BehaviourActionType.STOP_NAVIGATION).toList();
+        walk.runningWaypointActions = true;
+        behaviourService.runSceneWaypointActions(actions, instance, definition,
+                () -> sceneWalks.get(instance.getId()) == walk && walk.alive.getAsBoolean(), () -> {
+                    walk.runningWaypointActions = false;
+                    // A normal route can turn back once before reaching the stop.
+                    // Waypoint actions can also send it in circles.
+                    if (atStop || --walk.remainingArrivals == 0)
+                        finishSceneWalk(instance, walk);
+                });
     }
 
     private void wander(NpcInstance instance, NpcRoute route, MovementProfile movement, Location current) {
@@ -210,7 +287,7 @@ public final class RouteMovementService {
         World world = current.getWorld();
         ZoneWander.Spot spot = wander.target();
         if (spot == null) {
-            spot = wander.chooseTarget(shape, current.getX(), current.getBlockY(), current.getZ(),
+            spot = wander.chooseTarget(shape, current.getX(), current.getBlockY(), current.getBlockZ(),
                     (x, z, minFeetY, maxFeetY, preferredFeetY) -> feetY(world, x, z, minFeetY, maxFeetY,
                             preferredFeetY));
             if (spot == null)
@@ -267,12 +344,39 @@ public final class RouteMovementService {
                 && block.getType() != Material.POWDER_SNOW;
     }
 
+    private void stop(NpcInstance instance, SceneWalk walk) {
+        if (walk != null) {
+            instanceRegistry.stopNavigating(instance);
+            finishSceneWalk(instance, walk);
+        } else {
+            stop(instance);
+        }
+    }
+
     private void stop(NpcInstance instance) {
         // A Turn Around without an active route has nothing to reverse.
         behaviourService.consumeRouteReverse(instance);
         boolean hadRoute = progressByInstance.remove(instance.getId()) != null;
         if (wanderByInstance.remove(instance.getId()) != null || hadRoute) {
             instanceRegistry.stopNavigating(instance);
+        }
+    }
+
+    private static final class SceneWalk {
+        private final String routeKey;
+        private final RouteProgress progress;
+        private final BooleanSupplier alive;
+        private final Runnable continuation;
+        private boolean runningWaypointActions;
+        private int remainingArrivals;
+
+        private SceneWalk(String routeKey, RouteProgress progress, int remainingArrivals, BooleanSupplier alive,
+                Runnable continuation) {
+            this.routeKey = routeKey;
+            this.progress = progress;
+            this.remainingArrivals = remainingArrivals;
+            this.alive = alive;
+            this.continuation = continuation;
         }
     }
 
