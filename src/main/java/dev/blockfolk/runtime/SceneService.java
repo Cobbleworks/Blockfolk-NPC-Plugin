@@ -76,6 +76,16 @@ public final class SceneService {
     private final Map<String, Set<UUID>> playersInside = new HashMap<>();
     private final Map<String, Long> skipNoticeUntilTick = new HashMap<>();
     private final Map<String, Skip> lastSkips = new HashMap<>();
+    /**
+     * Where each NPC stood when a scene took it. A scene that takes it on straight
+     * away keeps the first spot, so a chain of scenes ends where the first began.
+     */
+    private final Map<UUID, Location> origins = new HashMap<>();
+    /** NPCs let go since the last tick, and the tick before, that go back. */
+    private Set<UUID> leavingNow = new HashSet<>();
+    private Set<UUID> leavingBefore = new HashSet<>();
+    private double returnTeleportDistance = 48;
+    private boolean stopping;
     private BukkitTask task;
     private long tick;
 
@@ -93,6 +103,14 @@ public final class SceneService {
         this.combatService = combatService;
     }
 
+    /**
+     * How far, in blocks, an NPC without wrap-up actions walks back after a scene;
+     * farther away it is teleported.
+     */
+    public void setReturnTeleportDistance(double blocks) {
+        this.returnTeleportDistance = Math.max(0, blocks);
+    }
+
     public void setLocationResolver(Function<String, Optional<ActionLocation>> locationResolver) {
         this.locationResolver = locationResolver == null ? ignored -> Optional.empty() : locationResolver;
     }
@@ -106,10 +124,18 @@ public final class SceneService {
         if (task != null)
             task.cancel();
         task = null;
+        stopping = true;
         for (ActiveScene scene : List.copyOf(active.values()))
             forceEnd(scene);
+        stopping = false;
         active.clear();
         castOf.clear();
+        // Put NPCs back before their positions are saved.
+        origins.forEach((id, origin) -> instances.findById(id)
+                .ifPresent(instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, true)));
+        origins.clear();
+        leavingNow.clear();
+        leavingBefore.clear();
         lastWorldTimes.clear();
         lastWeather.clear();
         playersInside.clear();
@@ -496,6 +522,11 @@ public final class SceneService {
         for (Member member : members) {
             running.members.put(member.instance.getId(), member);
             castOf.put(member.instance.getId(), running);
+            // An NPC still walking back from another scene keeps that spot.
+            origins.computeIfAbsent(member.instance.getId(), id -> {
+                Location returning = behaviour.sceneReturnTarget(member.instance);
+                return returning != null ? returning : instances.currentLocation(member.instance);
+            });
             behaviour.interruptMovement(member.instance);
         }
         startBeat(running, 0);
@@ -689,11 +720,56 @@ public final class SceneService {
     }
 
     private void release(ActiveScene scene, Member member) {
+        release(scene, member, true);
+    }
+
+    /**
+     * Lets the member go. Without wrap-up actions it goes back to where the scene
+     * found it, unless {@code present} is false (it despawned or unloaded).
+     */
+    private void release(ActiveScene scene, Member member, boolean present) {
         member.run = null;
         scene.members.remove(member.instance.getId());
         castOf.remove(member.instance.getId(), scene);
+        leave(member, present);
         if (scene.members.isEmpty() && active.get(scene.scene.getKey()) == scene)
             finish(scene);
+    }
+
+    /**
+     * A role with wrap-up actions decides itself where its NPC ends up. Without
+     * them the NPC goes back, but only on the tick after next, so a scene that
+     * takes it on straight away (Start Scene runs a tick later) keeps it where it
+     * is; it then goes back after that scene.
+     */
+    private void leave(Member member, boolean present) {
+        UUID id = member.instance.getId();
+        if (!present || !member.role.getWrapUp().isEmpty()) {
+            origins.remove(id);
+            return;
+        }
+        // While stopping, stop() puts everyone back at once.
+        if (stopping)
+            return;
+        leavingBefore.remove(id);
+        leavingNow.add(id);
+    }
+
+    /**
+     * Sends back the NPCs let go before the last tick that no scene took on since.
+     * Runs every scene tick.
+     */
+    void sendBackLeavers() {
+        for (UUID id : leavingBefore) {
+            if (castOf.containsKey(id))
+                continue;
+            Location origin = origins.remove(id);
+            if (origin != null)
+                instances.findById(id).ifPresent(
+                        instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, false));
+        }
+        leavingBefore = leavingNow;
+        leavingNow = new HashSet<>();
     }
 
     private void finish(ActiveScene scene) {
@@ -731,6 +807,7 @@ public final class SceneService {
 
     private void tick() {
         tick += TICK_INTERVAL;
+        sendBackLeavers();
         for (ActiveScene scene : List.copyOf(active.values()))
             tickActive(scene);
         Map<UUID, List<DayPeriod>> crossed = crossedPeriods();
@@ -774,7 +851,7 @@ public final class SceneService {
             // Despawned, dead, or unloaded: the scene goes on without it.
             cutRun(member);
             member.beatDone = true;
-            release(scene, member);
+            release(scene, member, false);
         }
         if (active.get(scene.scene.getKey()) != scene)
             return;

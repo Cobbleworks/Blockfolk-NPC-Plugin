@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -70,6 +73,8 @@ class SceneServiceTest {
         NpcInstanceRegistry instances = mock(NpcInstanceRegistry.class);
         when(instances.findActive()).thenAnswer(call -> List.copyOf(loaded));
         when(instances.currentLocation(any())).thenAnswer(call -> ((NpcInstance) call.getArgument(0)).getLocation());
+        when(instances.findById(any())).thenAnswer(
+                call -> loaded.stream().filter(instance -> instance.getId().equals(call.getArgument(0))).findFirst());
         behaviour = mock(NpcBehaviourService.class);
         doAnswer(call -> {
             laneOwners.add(call.getArgument(1));
@@ -385,6 +390,127 @@ class SceneServiceTest {
             definition.setDisplayName(Character.toUpperCase(key.charAt(0)) + key.substring(1));
             return definition;
         });
+    }
+
+    @Test
+    void npcWithoutWrapUpGoesBackToWhereTheSceneFoundItOnTheTickAfterNext() {
+        NpcInstance watcher = spawn("watcher");
+        scene("train", "watcher");
+        service.startManually("train", null, null);
+        watcher.setLocation(new Location(null, 30, 64, 0));
+
+        runningLanes.getFirst().run();
+        assertFalse(service.isRunning("train"));
+        service.sendBackLeavers();
+        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        service.sendBackLeavers();
+
+        ArgumentCaptor<Location> origin = ArgumentCaptor.forClass(Location.class);
+        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), eq(48.0), eq(false));
+        assertEquals(0, origin.getValue().getX());
+        // Only once.
+        service.sendBackLeavers();
+        verify(behaviour).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+    }
+
+    @Test
+    void npcWithWrapUpStaysWhereItsWrapUpLeftIt() {
+        spawn("watcher");
+        Scene train = scene("train", "watcher");
+        train.getRoles().getFirst().setWrapUp(List.of(wave()));
+        service.startManually("train", null, null);
+
+        runningLanes.getFirst().run();
+        runningLanes.get(1).run();
+        assertFalse(service.isRunning("train"));
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+
+        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+    }
+
+    @Test
+    void sceneStartedByTheLastActionKeepsTheNpcsAndTheyGoBackAfterIt() {
+        NpcInstance watcher = spawn("watcher");
+        scene("train", "watcher");
+        scene("station", "watcher");
+        service.startManually("train", null, null);
+        watcher.setLocation(new Location(null, 30, 64, 0));
+
+        // The last action of the train scene starts the station scene.
+        List<Runnable> scheduled = new ArrayList<>();
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = mock(BukkitScheduler.class);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            when(scheduler.runTask(any(Plugin.class), any(Runnable.class))).thenAnswer(call -> {
+                scheduled.add(call.getArgument(1));
+                return null;
+            });
+            service.startFromAction("station", null);
+        }
+        runningLanes.getFirst().run();
+        assertFalse(service.isRunning("train"));
+        scheduled.forEach(Runnable::run);
+        assertTrue(service.isRunning("station"));
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+
+        watcher.setLocation(new Location(null, 60, 64, 0));
+        runningLanes.get(1).run();
+        assertFalse(service.isRunning("station"));
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+
+        // Back to where the first scene found it, not where the second one did.
+        ArgumentCaptor<Location> origin = ArgumentCaptor.forClass(Location.class);
+        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), anyDouble(), eq(false));
+        assertEquals(0, origin.getValue().getX());
+    }
+
+    @Test
+    void despawnedNpcDoesNotGoBack() {
+        NpcInstance watcher = spawn("watcher");
+        scene("train", "watcher", "luigi");
+        spawn("luigi");
+        service.startManually("train", null, null);
+        loaded.remove(watcher);
+
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getWorlds).thenReturn(List.of());
+            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of());
+            invokeTick();
+        }
+        assertFalse(service.isCast(watcher));
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+
+        verify(behaviour, never()).returnAfterScene(eq(watcher), any(), anyDouble(), anyBoolean());
+    }
+
+    @Test
+    void stoppingPutsNpcsWithoutWrapUpBackAtOnce() {
+        NpcInstance watcher = spawn("watcher");
+        scene("train", "watcher");
+        service.startManually("train", null, null);
+        watcher.setLocation(new Location(null, 30, 64, 0));
+
+        service.stop();
+
+        verify(behaviour).returnAfterScene(eq(watcher), any(), anyDouble(), eq(true));
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+        verify(behaviour).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+    }
+
+    private void invokeTick() {
+        try {
+            java.lang.reflect.Method tick = SceneService.class.getDeclaredMethod("tick");
+            tick.setAccessible(true);
+            tick.invoke(service);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError(exception);
+        }
     }
 
     private NpcInstance spawn(String presetKey) {

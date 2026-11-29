@@ -13,6 +13,9 @@ chunk-loading:
 # message saying why (at most once a minute per scene and reason). Manual starts always report it.
 scenes:
   notify-skipped: true
+  # After a scene, NPCs of roles without wrap-up actions go back to where the scene found them.
+  # Farther away than this many blocks (or in another world) they are teleported instead of walking.
+  return-teleport-distance: 48
 # Damaged NPCs show a small [■■■■□□□□□□] health bar above their head until they are back to full health.
 health-bars:
   enabled: true

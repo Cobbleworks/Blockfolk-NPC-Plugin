@@ -233,6 +233,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         sceneService = new dev.blockfolk.runtime.SceneService(this, sceneRepository, definitionRepository,
                 instanceRegistry, behaviourService, getConfig().getBoolean("scenes.notify-skipped", true));
         sceneService.setCombatService(combatService);
+        sceneService.setReturnTeleportDistance(getConfig().getDouble("scenes.return-teleport-distance", 48));
         sceneService.setLocationResolver(key -> locationRepository.find(key).map(NamedLocation::location));
         behaviourService.setSceneService(sceneService);
         navigationService.setKeepActive(sceneService::isCast);

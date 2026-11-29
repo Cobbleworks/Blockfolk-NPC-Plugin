@@ -345,6 +345,104 @@ public final class NpcBehaviourService implements Listener {
         });
     }
 
+    // ---- going back after a scene ----
+
+    /** How long an NPC may walk back after a scene before it is teleported. */
+    private static final long SCENE_RETURN_TIMEOUT_TICKS = 20L * 45;
+    /** Within this many blocks of its spot, an NPC counts as back. */
+    private static final double SCENE_RETURN_ARRIVED = 2.0;
+
+    /** An NPC walking back to where a scene found it. */
+    private record SceneReturn(Location target, long deadline) {
+    }
+
+    private final Map<UUID, SceneReturn> sceneReturns = new HashMap<>();
+
+    /**
+     * Sends an NPC a scene let go back to {@code origin}, where the scene found
+     * it. It walks there, or is teleported when it is in another world, farther
+     * than {@code teleportDistance} blocks, gets stuck, or takes too long.
+     * {@code instantly} teleports it right away, for shutdowns. Its route and
+     * routines carry on from there.
+     */
+    public void returnAfterScene(NpcInstance instance, Location origin, double teleportDistance, boolean instantly) {
+        sceneReturns.remove(instance.getId());
+        if (origin == null || origin.getWorld() == null || instances.findEntity(instance).isEmpty()
+                || instances.isRiding(instance))
+            return;
+        Location at = instances.currentLocation(instance);
+        if (isNear(at, origin))
+            return;
+        instances.stand(instance);
+        boolean far = at == null || at.getWorld() != origin.getWorld()
+                || at.distanceSquared(origin) > teleportDistance * teleportDistance;
+        if (instantly || far) {
+            instances.move(instance, origin);
+            return;
+        }
+        Location target = origin.clone();
+        moveTargets.put(instance.getId(), target);
+        sceneReturns.put(instance.getId(), new SceneReturn(target, currentTick + SCENE_RETURN_TIMEOUT_TICKS));
+    }
+
+    /** Where the NPC is walking back to after a scene, or null. */
+    public Location sceneReturnTarget(NpcInstance instance) {
+        SceneReturn walk = sceneReturns.get(instance.getId());
+        return walk == null ? null : walk.target().clone();
+    }
+
+    private static boolean isNear(Location at, Location target) {
+        return at != null && at.getWorld() == target.getWorld()
+                && at.distanceSquared(target) <= SCENE_RETURN_ARRIVED * SCENE_RETURN_ARRIVED;
+    }
+
+    /**
+     * Ends the walks back of NPCs that made it, and teleports the ones that got
+     * stuck or took too long. A scene, fight, booking, or other walk that takes
+     * the NPC over meanwhile ends the walk back where it is.
+     */
+    private void tickSceneReturns() {
+        sceneReturns.entrySet().removeIf(entry -> {
+            NpcInstance instance = instances.findById(entry.getKey()).orElse(null);
+            // Despawned or unloaded: it comes back where it is saved.
+            if (instance == null || instances.findEntity(instance).isEmpty())
+                return true;
+            SceneReturn walk = entry.getValue();
+            Location current = moveTargets.get(instance.getId());
+            if (current != null && current != walk.target())
+                return true;
+            if (isInScene(instance) || isBooked(instance) || isFollowing(instance)
+                    || aiInteractions.containsKey(instance.getId())
+                    || combatService != null && combatService.isEngaged(instance)) {
+                if (current == walk.target()) {
+                    moveTargets.remove(instance.getId());
+                    instances.stopNavigating(instance);
+                }
+                return true;
+            }
+            if (current != null && currentTick < walk.deadline())
+                return false;
+            // Arrived, stalled (navigation dropped the target), or out of time.
+            if (current != null) {
+                moveTargets.remove(instance.getId());
+                instances.stopNavigating(instance);
+            }
+            if (!isNear(instances.currentLocation(instance), walk.target()))
+                instances.move(instance, walk.target());
+            return true;
+        });
+    }
+
+    /** Puts NPCs still walking back from a scene there at once, for shutdowns. */
+    private void finishSceneReturns() {
+        for (Map.Entry<UUID, SceneReturn> entry : List.copyOf(sceneReturns.entrySet()))
+            instances.findById(entry.getKey()).ifPresent(instance -> {
+                if (!isNear(instances.currentLocation(instance), entry.getValue().target()))
+                    instances.move(instance, entry.getValue().target());
+            });
+        sceneReturns.clear();
+    }
+
     /**
      * Runs a scene lane or wrap-up for an instance. The sequence stops as soon as
      * {@code alive} turns false; {@code completion} runs either way.
@@ -460,6 +558,8 @@ public final class NpcBehaviourService implements Listener {
         behaviourTask = null;
         // borrowed NPCs go home before their positions are saved
         releaseBookings(null);
+        // and so do NPCs on their way back from a scene
+        finishSceneReturns();
         routePaused.clear();
         routeReverseRequests.clear();
         externallyPaused.clear();
@@ -1629,6 +1729,7 @@ public final class NpcBehaviourService implements Listener {
             tickPendingMoves(instance);
         }
         tickBookings();
+        tickSceneReturns();
         if (cleanRuntimeState) {
             routePaused.retainAll(active);
             moveTargets.keySet().retainAll(active);

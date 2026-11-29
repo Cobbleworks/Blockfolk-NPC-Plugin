@@ -44,7 +44,7 @@ Choose **Add Role** in the top row, then pick the NPC preset that plays it. Clic
 
 | Row | Runs |
 | --- | --- |
-| **Wrap-Up** | When the scene ends, before the NPC goes back to its normal routine. |
+| **Wrap-Up** | When the scene ends, before the NPC goes back to its normal routine. Leave it empty to have the NPC go back to where the scene found it. |
 | **While Active: …** | Instead of the preset's own reaction while the scene runs: On Idle, On Right-Click, On Player Approach, On Player Leaves, On Left-Click, On Receive Item, On Nearby NPC, and On Damage Taken. An empty row keeps the preset's own reaction. **While Active: On Idle** repeats once the role has played its part in every beat. |
 
 NPCs play themselves: a role has no name of its own and is shown with its NPC's name. **Played By** in the bottom bar of the role editor swaps the NPC.
@@ -137,6 +137,10 @@ Each trigger rolls the scene's **Chance** and respects its **Cooldown**. Switchi
 
 When a scene ends, beat actions still running stop, every role runs its **Wrap-Up**, and each NPC returns to its normal routine once its wrap-up is done. Wrap-ups are cut off after five minutes.
 
+A role without wrap-up actions goes back on its own: its NPC walks back to where it stood when the scene took it, then carries on with its route or routine from there. NPCs farther away than 48 blocks or in another world are teleported instead, and so are NPCs that get stuck or need more than 45 seconds. Change the distance with `scenes.return-teleport-distance` in `config.yml`. Once a role has wrap-up actions, they decide where its NPC ends up.
+
+NPCs wait a moment before they head back, so a scene that its last action starts with the same NPCs takes them on where they are. They go back after the last scene of the chain, to where the first one found them.
+
 ::: tip While Active reactions need an ending
 With **After the last beat**, the scene ends as soon as its last beat is done, so While Active reactions only work until then. With any other ending, the NPCs stay in the scene after the last beat until it ends. Use that for scenes like a market that should stay open.
 :::
@@ -145,7 +149,7 @@ With **After the last beat**, the scene ends as soon as its last beat is done, s
 
 While an NPC plays a role:
 
-- its route pauses and continues afterwards from where it would have gone next;
+- its route pauses and continues afterwards from where it would have gone next (after walking back, for roles without wrap-up actions);
 - its own **On Idle** and time-of-day routines (At Night … At Evening) wait;
 - its other reactions run as usual, unless the role has a **While Active** row for that event.
 

@@ -16,6 +16,7 @@ Global settings are created at `plugins/Blockfolk/config.yml`. Restart the serve
 | `health-regeneration.delay-seconds` | `10` | Seconds without fighting or taking damage before an NPC starts to heal. |
 | `health-regeneration.seconds-to-full` | `40` | Seconds an NPC needs to heal completely. Healing scales with max HP, so this is the same for every NPC. |
 | `scenes.notify-skipped` | `true` | Online administrators get a short chat message when a trigger could not start a scene, for example because an NPC is busy in another scene. |
+| `scenes.return-teleport-distance` | `48` | After a scene, NPCs of roles without wrap-up actions go back to where the scene found them. Farther away than this many blocks, or in another world, they are teleported instead of walking. |
 
 ## OpenRouter settings
 
