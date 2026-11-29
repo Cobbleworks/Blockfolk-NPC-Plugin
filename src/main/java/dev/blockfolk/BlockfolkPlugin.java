@@ -330,6 +330,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(behaviourService, this);
         getServer().getPluginManager().registerEvents(taskService, this);
         getServer().getPluginManager().registerEvents(guiService.getTaskEditor(), this);
+        getServer().getPluginManager().registerEvents(new dev.blockfolk.gui.ItemPickerMenu(), this);
         getServer().getPluginManager().registerEvents(instanceRegistry, this);
         getServer().getPluginManager().registerEvents(vehicleService, this);
         getServer().getPluginManager().registerEvents(chunkLoadService, this);

@@ -444,6 +444,38 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         player.openInventory(inventory);
     }
 
+    /** Choose the scene's icon by clicking an item in your inventory. */
+    private void openIconPicker(Player player, String sceneKey) {
+        Scene scene = scenes.find(sceneKey).orElse(null);
+        if (scene == null) {
+            openBrowser(player, "", 0);
+            return;
+        }
+        ItemPickerMenu.Button reset = scene
+                .getIcon() == null
+                        ? null
+                        : new ItemPickerMenu.Button(
+                                GuiItems.item(Material.BELL, "Default Icon",
+                                        List.of(LegacyText.GRAY + "Go back to the bell", "",
+                                                GuiItems.hint("Click", "reset"))),
+                                (clicker, event) -> setIcon(clicker, sceneKey, null));
+        ItemPickerMenu.open(player,
+                new ItemPickerMenu.Request("Scene Icon", sceneIcon(scene), scene.getDisplayName(),
+                        List.of(LegacyText.GRAY + "Shown in the scene list"), null, reset,
+                        (clicker, picked) -> setIcon(clicker, sceneKey, picked),
+                        clicker -> openSettings(clicker, sceneKey), "the scene settings"));
+    }
+
+    private void setIcon(Player player, String sceneKey, ItemStack icon) {
+        Scene scene = scenes.find(sceneKey).orElse(null);
+        if (scene != null) {
+            scene.setIcon(icon);
+            scenes.save(scene);
+            player.sendMessage(UiText.info(icon == null ? "Scene icon reset." : "Scene icon set."));
+        }
+        openSettings(player, sceneKey);
+    }
+
     private ItemStack settingsSummary(Scene scene) {
         List<String> summary = new ArrayList<>();
         summary.add(LegacyText.DARK_GRAY + "Key: " + scene.getKey());
@@ -453,7 +485,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
                     .ifPresent(reason -> summary.add(LegacyText.GOLD + "Last skipped: " + reason));
         summary.addAll(chainLore(scene));
         summary.add("");
-        summary.add(GuiItems.hint("Middle-click", "use the item in your hand as icon"));
+        summary.add(GuiItems.hint("Click", "choose the icon"));
         return GuiItems.item(sceneIcon(scene), LegacyText.GOLD + scene.getDisplayName(), summary);
     }
 
@@ -465,14 +497,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         }
         Runnable reopen = () -> openSettings(player, scene.getKey());
         switch (click.getRawSlot()) {
-            case SUMMARY_SLOT -> {
-                if (click.getClick() != ClickType.MIDDLE && click.getClick() != ClickType.SHIFT_LEFT)
-                    return;
-                scene.setIcon(player.getInventory().getItemInMainHand());
-                scenes.save(scene);
-                player.sendMessage(UiText.info(scene.getIcon() == null ? "Scene icon cleared." : "Scene icon set."));
-                reopen.run();
-            }
+            case SUMMARY_SLOT -> openIconPicker(player, scene.getKey());
             case NAME_SLOT -> chatInput.request(player,
                     "Enter a name, a folder/name to move, or /name to move to the root.", value -> {
                         if (scenes.find(scene.getKey()).orElse(null) == scene) {
