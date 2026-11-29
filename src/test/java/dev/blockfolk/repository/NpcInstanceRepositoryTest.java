@@ -69,7 +69,8 @@ class NpcInstanceRepositoryTest {
     @Test
     void retiredRouteSwapsAndUnknownSectionsAreIgnored() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.loadFromString("route-swaps:\n  patrol: patrol-north\nai-character:\n  mood: grumpy\n  goal: Fetch water\n");
+        yaml.loadFromString(
+                "route-swaps:\n  patrol: patrol-north\nai-character:\n  mood: grumpy\n  goal: Fetch water\n");
         NpcInstance loaded = instance();
         NpcInstanceRepository.readOverrides(yaml, loaded);
 

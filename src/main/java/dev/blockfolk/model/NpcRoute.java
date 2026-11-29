@@ -204,8 +204,8 @@ public final class NpcRoute {
 
     /**
      * Adds a zone corner where it bends the nearest outline edge (see
-     * {@link ZoneShape#insertionIndex}); {@link #addPoint} appends instead,
-     * which loading and copying need to keep the stored order.
+     * {@link ZoneShape#insertionIndex}); {@link #addPoint} appends instead, which
+     * loading and copying need to keep the stored order.
      */
     public boolean addCorner(RoutePoint corner) {
         Objects.requireNonNull(corner, "corner");
@@ -232,7 +232,9 @@ public final class NpcRoute {
         zoneShape = null;
     }
 
-    /** A zone's area, or null for a route or a zone with fewer than three corners. */
+    /**
+     * A zone's area, or null for a route or a zone with fewer than three corners.
+     */
     public ZoneShape zoneShape() {
         if (!zone)
             return null;
@@ -257,8 +259,8 @@ public final class NpcRoute {
     }
 
     /**
-     * The walking order and shape of this route, derived from the point
-     * positions alone (see {@link RouteLayout}). Cached until points change.
+     * The walking order and shape of this route, derived from the point positions
+     * alone (see {@link RouteLayout}). Cached until points change.
      */
     public RouteLayout layout() {
         if (points.isEmpty())

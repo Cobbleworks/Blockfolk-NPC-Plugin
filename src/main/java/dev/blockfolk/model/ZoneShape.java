@@ -107,9 +107,9 @@ public final class ZoneShape {
     }
 
     /**
-     * Where a new corner goes in the outline: after the corner that starts the
-     * edge it lies closest to, so adding a corner bends the nearest edge out
-     * instead of cutting across the zone. Below three corners it is appended.
+     * Where a new corner goes in the outline: after the corner that starts the edge
+     * it lies closest to, so adding a corner bends the nearest edge out instead of
+     * cutting across the zone. Below three corners it is appended.
      */
     public static int insertionIndex(List<RoutePoint> corners, RoutePoint added) {
         int count = corners.size();

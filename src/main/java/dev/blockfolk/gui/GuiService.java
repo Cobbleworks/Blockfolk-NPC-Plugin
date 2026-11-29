@@ -46,6 +46,7 @@ import dev.blockfolk.model.AttackReaction;
 import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.BehaviourActionType;
 import dev.blockfolk.model.FightOptions;
+import dev.blockfolk.model.PlayerTask;
 import dev.blockfolk.model.BehaviourEvent;
 import dev.blockfolk.model.CombatProfile;
 import dev.blockfolk.model.SpecialAttackOptions;
@@ -129,7 +130,7 @@ public final class GuiService implements Listener {
             Map.entry(30, BehaviourActionType.USE_ABILITY),
             // Scenes
             Map.entry(37, BehaviourActionType.START_SCENE), Map.entry(38, BehaviourActionType.STOP_SCENE),
-            Map.entry(39, BehaviourActionType.NEXT_BEAT));
+            Map.entry(39, BehaviourActionType.NEXT_BEAT), Map.entry(40, BehaviourActionType.PLAYER_TASK));
     private static final int MAIN_PREVIOUS_SLOT = 45;
     private static final int MAIN_ROUTES_SLOT = 46;
     private static final int MAIN_LOCATIONS_SLOT = 47;
@@ -227,6 +228,7 @@ public final class GuiService implements Listener {
     private NpcBehaviourService behaviourService;
     private AiControlService aiControlService;
     private AbilitiesGuiService abilitiesGuiService;
+    private PlayerTaskGuiService taskEditor;
     private ShopGuiService shopGuiService;
     private Consumer<Player> locationsOpener;
     private final Set<UUID> explicitInventorySaves = new HashSet<>();
@@ -259,11 +261,9 @@ public final class GuiService implements Listener {
         this.aiGuiService = new AiGuiService(plugin, definitionRepository, chatInputService, this::openEditor);
         this.creationDialog = new NpcCreationDialog(plugin, definitionRepository, instanceRegistry, this::openEditor,
                 this::updateSkin);
-        this.variantGuiService = new VariantGuiService(plugin, definitionRepository, instanceRegistry,
-                chatInputService, skinResolver,
-                (player, definition) -> openInstances(player, definition, 0),
-                (player, definition, variant) -> openBehaviours(player, definition, variant, 0),
-                this::beginDetach);
+        this.variantGuiService = new VariantGuiService(plugin, definitionRepository, instanceRegistry, chatInputService,
+                skinResolver, (player, definition) -> openInstances(player, definition, 0),
+                (player, definition, variant) -> openBehaviours(player, definition, variant, 0), this::beginDetach);
         this.aiGuiService.setSceneTriggerCheck(
                 definition -> sceneRepository.findAll().stream().flatMap(scene -> scene.getRoles().stream())
                         .filter(role -> definition.getKey().equals(role.getPresetKey())).anyMatch(role -> {
@@ -293,6 +293,14 @@ public final class GuiService implements Listener {
 
     public void setSceneNavigation(SceneNavigation navigation) {
         sceneNavigation = navigation;
+    }
+
+    public void setTaskEditor(PlayerTaskGuiService taskEditor) {
+        this.taskEditor = taskEditor;
+    }
+
+    public PlayerTaskGuiService getTaskEditor() {
+        return taskEditor;
     }
 
     public void setShopGuiService(ShopGuiService service) {
@@ -387,7 +395,7 @@ public final class GuiService implements Listener {
 
     private void openRoutePointActionPicker(Player player, RoutePointActionPickerHolder holder) {
         Inventory inventory = Bukkit.createInventory(holder, 54, UiText.title("Choose Waypoint Action"));
-        populateActionPicker(inventory, true, "the waypoint actions");
+        populateActionPicker(inventory, true, false, "the waypoint actions");
         openInventory(player, inventory);
     }
 
@@ -500,8 +508,8 @@ public final class GuiService implements Listener {
         String sourceKey = source.getKey();
         UUID variantId = variant.getId();
         player.closeInventory();
-        player.sendMessage(UiText.info("Detaching makes this variant its own NPC, built from "
-                + source.getDisplayName() + " with the variant's skin, spawn, behaviour, and AI character."));
+        player.sendMessage(UiText.info("Detaching makes this variant its own NPC, built from " + source.getDisplayName()
+                + " with the variant's skin, spawn, behaviour, and AI character."));
         player.sendMessage(UiText.info("It keeps the memories it has now but no longer shares new ones, and quests"
                 + " or scene roles for " + source.getDisplayName() + " stop counting it."));
         Runnable reopen = () -> definitionRepository.find(sourceKey)
@@ -521,8 +529,8 @@ public final class GuiService implements Listener {
 
     /**
      * Turns a variant into an NPC of its own: a copy of its preset with the
-     * variant's overrides built in, spawned where the variant stands. The
-     * variant is removed only once the new NPC has spawned.
+     * variant's overrides built in, spawned where the variant stands. The variant
+     * is removed only once the new NPC has spawned.
      */
     public void detach(Player player, NpcDefinition source, NpcInstance variant, String name) {
         String trimmed = name == null ? "" : name.trim();
@@ -548,7 +556,8 @@ public final class GuiService implements Listener {
         for (BehaviourEvent event : variant.getBehaviourOverrideEvents())
             copy.setBehaviourActions(event, variant.getBehaviourOverride(event));
         copy.setAiControlSettings(variant.aiSettings(source));
-        // Variant rows still name the preset's routes; they are repointed with the rest.
+        // Variant rows still name the preset's routes; they are repointed with the
+        // rest.
         routeRepository.copyOwnedRoutes(source, copy);
         definitionRepository.save(copy);
 
@@ -1076,8 +1085,8 @@ public final class GuiService implements Listener {
 
     /**
      * The behaviour rows of a preset, or of one variant when {@code variant} is
-     * set. A variant row shows the preset's actions until the variant gets its
-     * own, which happens on the first edit or when the row header is clicked.
+     * set. A variant row shows the preset's actions until the variant gets its own,
+     * which happens on the first edit or when the row header is clicked.
      */
     public void openBehaviours(Player player, NpcDefinition definition, NpcInstance variant, int requestedPage) {
         List<BehaviourEvent> events = MANUAL_BEHAVIOUR_EVENTS;
@@ -1406,11 +1415,14 @@ public final class GuiService implements Listener {
         Inventory inventory = Bukkit.createInventory(
                 new ActionPickerHolder(definition.getKey(), event, lane, actionIndex, page), 54,
                 UiText.title("Choose Action"));
-        populateActionPicker(inventory, true, "the behaviour list");
+        // Tasks go to the scene's player, so they only exist in scene beats.
+        populateActionPicker(inventory, true, lane != null && lane.part() == ActionLaneRef.Part.BEAT,
+                "the behaviour list");
         openInventory(player, inventory);
     }
 
-    private void populateActionPicker(Inventory inventory, boolean includeQuestion, String backDestination) {
+    private void populateActionPicker(Inventory inventory, boolean includeQuestion, boolean includeTask,
+            String backDestination) {
         inventory.setItem(0, GuiItems.sectionHeader(Material.LIGHT_BLUE_STAINED_GLASS_PANE, LegacyText.AQUA,
                 "Dialogue & Scripting", "Talk, ask, and trigger other systems"));
         inventory.setItem(9, GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN, "Movement",
@@ -1423,7 +1435,8 @@ public final class GuiService implements Listener {
                 "Scenes", "Start, stop, and move scenes on"));
         for (Map.Entry<Integer, BehaviourActionType> entry : ACTION_PICKER_ACTIONS.entrySet()) {
             BehaviourActionType type = entry.getValue();
-            if (!includeQuestion && type == BehaviourActionType.ASK_QUESTION)
+            if (!includeQuestion && type == BehaviourActionType.ASK_QUESTION
+                    || !includeTask && type == BehaviourActionType.PLAYER_TASK)
                 continue;
             inventory.setItem(entry.getKey(), item(actionMaterial(type), type.displayName(), actionPickerLore(type)));
         }
@@ -1526,16 +1539,14 @@ public final class GuiService implements Listener {
     }
 
     private List<BehaviourPickerOption> routePickerOptions(String ownerKey) {
-        return routeRepository
-                .findAll().stream().filter(route -> ownerKey != null && route.isOwnedBy(ownerKey)).map(
-                        route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
-                                List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
-                                        route.isZone()
-                                                ? LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- wanders inside, "
-                                                        + route.getPoints().size() + " corner(s)"
-                                                : LegacyText.GRAY + "" + route.getPoints().size()
-                                                        + " route point(s)"),
-                                false))
+        return routeRepository.findAll().stream().filter(route -> ownerKey != null && route.isOwnedBy(ownerKey))
+                .map(route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
+                        List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
+                                route.isZone()
+                                        ? LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- wanders inside, "
+                                                + route.getPoints().size() + " corner(s)"
+                                        : LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)"),
+                        false))
                 .toList();
     }
 
@@ -2410,8 +2421,8 @@ public final class GuiService implements Listener {
                 variant.setBehaviourOverride(behaviourEvent, null);
                 instanceRegistry.save(variant);
                 GuiItems.click(player);
-                player.sendMessage(UiText.info(
-                        "This variant uses the preset's " + behaviourEvent.displayName() + " actions again."));
+                player.sendMessage(UiText
+                        .info("This variant uses the preset's " + behaviourEvent.displayName() + " actions again."));
             } else if (event.isLeftClick() && !variant.hasBehaviourOverride(behaviourEvent)) {
                 storeActions(definition, behaviourEvent, lane, actions);
                 GuiItems.click(player);
@@ -2557,6 +2568,10 @@ public final class GuiService implements Listener {
         } else if (column < actions.size() && actions.get(column).type() == BehaviourActionType.ASK_QUESTION
                 && !event.isShiftClick()) {
             openQuestionEditor(player, QuestionTarget.definition(preset.getKey(), null, lane, column, page));
+        } else if (column < actions.size() && actions.get(column).type() == BehaviourActionType.PLAYER_TASK
+                && !event.isShiftClick() && taskEditor != null && lane.part() == ActionLaneRef.Part.BEAT) {
+            openPlayerTask(player, new ActionPickerHolder(preset.getKey(), null, lane, column, page),
+                    PlayerTask.fromStored(actions.get(column).value()));
         } else if (column < actions.size()) {
             openActionPicker(player, preset, null, lane, column, page);
         }
@@ -2618,7 +2633,7 @@ public final class GuiService implements Listener {
             return;
         }
         BehaviourActionType type = ACTION_PICKER_ACTIONS.get(event.getRawSlot());
-        if (type == null) {
+        if (type == null || type == BehaviourActionType.PLAYER_TASK) {
             return;
         }
         RoutePointActionPickerHolder action = new RoutePointActionPickerHolder(holder.routeKey(), current,
@@ -2730,10 +2745,11 @@ public final class GuiService implements Listener {
                 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
             routeCreator.create(player, routeOwner(action.routeKey()), slot == RouteGuiService.CREATE_ZONE_SLOT,
                     route -> {
-                RoutePoint updated = setRoutePointAction(action, BehaviourActionType.SET_ROUTE, route.getKey());
-                if (updated != null)
-                    player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
-            }, null);
+                        RoutePoint updated = setRoutePointAction(action, BehaviourActionType.SET_ROUTE, route.getKey());
+                        if (updated != null)
+                            player.sendMessage(
+                                    UiText.success("Created and selected '" + route.getDisplayName() + "'."));
+                    }, null);
             return;
         }
         if (slot == 51 && holder.pickerType() == BehaviourValuePickerType.SCENE_START && sceneNavigation != null) {
@@ -2846,6 +2862,11 @@ public final class GuiService implements Listener {
         }
         BehaviourActionType type = ACTION_PICKER_ACTIONS.get(event.getRawSlot());
         if (type == null) {
+            return;
+        }
+        if (type == BehaviourActionType.PLAYER_TASK) {
+            if (holder.lane() != null && holder.lane().part() == ActionLaneRef.Part.BEAT && taskEditor != null)
+                requestPlayerTask(player, definition, holder);
             return;
         }
         if (type == BehaviourActionType.ASK_QUESTION) {
@@ -2968,6 +2989,28 @@ public final class GuiService implements Listener {
                         .build())
                 .type(DialogType.confirmation(save, cancel)));
         player.showDialog(dialog);
+    }
+
+    /**
+     * Adds or replaces a Player Task in a scene beat and opens its editor; every
+     * change there is saved at once, like Change Fight Options.
+     */
+    private void requestPlayerTask(Player player, NpcDefinition definition, ActionPickerHolder holder) {
+        List<BehaviourAction> actions = actionsFor(definition, holder.event(), holder.lane());
+        PlayerTask task = holder.actionIndex() < actions.size()
+                && actions.get(holder.actionIndex()).type() == BehaviourActionType.PLAYER_TASK
+                        ? PlayerTask.fromStored(actions.get(holder.actionIndex()).value())
+                        : PlayerTask.defaults();
+        setAction(definition, holder, BehaviourActionType.PLAYER_TASK, task.storedValue());
+        openPlayerTask(player, holder, task);
+    }
+
+    private void openPlayerTask(Player player, ActionPickerHolder holder, PlayerTask task) {
+        taskEditor.edit(player, task, holder.lane().sceneKey(), holder.lane().roleId(),
+                updated -> definitionRepository.find(holder.key()).ifPresent(
+                        current -> setAction(current, holder, BehaviourActionType.PLAYER_TASK, updated.storedValue())),
+                p -> definitionRepository.find(holder.key())
+                        .ifPresentOrElse(current -> openBehaviourHome(p, current, holder), p::closeInventory));
     }
 
     private void requestFightOptionsAction(Player player, NpcDefinition definition, ActionPickerHolder holder) {
@@ -3686,7 +3729,7 @@ public final class GuiService implements Listener {
     private void openQuestionBranchPicker(Player player, QuestionTarget target, int optionIndex, int actionIndex) {
         Inventory inventory = Bukkit.createInventory(new QuestionBranchPickerHolder(target, optionIndex, actionIndex),
                 54, UiText.title("Choose Action"));
-        populateActionPicker(inventory, false, "the question editor");
+        populateActionPicker(inventory, false, false, "the question editor");
         openInventory(player, inventory);
     }
 
@@ -3704,7 +3747,7 @@ public final class GuiService implements Listener {
             return;
         }
         BehaviourActionType type = ACTION_PICKER_ACTIONS.get(event.getRawSlot());
-        if (type == BehaviourActionType.ASK_QUESTION)
+        if (type == BehaviourActionType.ASK_QUESTION || type == BehaviourActionType.PLAYER_TASK)
             return;
         if (type == null)
             return;
@@ -3826,10 +3869,10 @@ public final class GuiService implements Listener {
         if (slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT) {
             routeCreator.create(player, questionOwner(holder.action().target()),
                     slot == RouteGuiService.CREATE_ZONE_SLOT, route -> {
-                setQuestionBranchAction(holder.action(),
-                        new BehaviourAction(BehaviourActionType.SET_ROUTE, route.getKey()));
-                player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
-            }, null);
+                        setQuestionBranchAction(holder.action(),
+                                new BehaviourAction(BehaviourActionType.SET_ROUTE, route.getKey()));
+                        player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
+                    }, null);
             return;
         }
         if (slot == 53) {
@@ -4352,6 +4395,7 @@ public final class GuiService implements Listener {
             case START_SCENE -> Material.BELL;
             case STOP_SCENE -> Material.LIGHTNING_ROD;
             case NEXT_BEAT -> Material.REPEATER;
+            case PLAYER_TASK -> Material.MAP;
             case SIT -> Material.OAK_STAIRS;
             case SLEEP -> Material.RED_BED;
             case SWIM -> Material.WATER_BUCKET;
@@ -4369,6 +4413,9 @@ public final class GuiService implements Listener {
         List<String> lore = new ArrayList<>(List.of(LegacyText.WHITE + actionValueDisplay(action), ""));
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             lore.add(GuiItems.hint("Left-click", "edit question"));
+            lore.add(GuiItems.hint("Shift-left-click", "replace"));
+        } else if (action.type() == BehaviourActionType.PLAYER_TASK) {
+            lore.add(GuiItems.hint("Left-click", "edit task"));
             lore.add(GuiItems.hint("Shift-left-click", "replace"));
         } else {
             lore.add(GuiItems.hint("Left-click", "replace"));
@@ -4418,6 +4465,7 @@ public final class GuiService implements Listener {
             case START_SCENE -> "Starts a scene; skipped if its NPCs are busy";
             case STOP_SCENE -> "Ends a running scene with its wrap-up";
             case NEXT_BEAT -> "In a scene: moves on to its next beat";
+            case PLAYER_TASK -> "Gives the scene's player a task; waits until it is done";
             case SIT -> "Seats the NPC with bent legs";
             case SLEEP -> "Puts the NPC into its sleeping pose";
             case SWIM -> "Puts the NPC into its swimming pose";
@@ -4475,6 +4523,9 @@ public final class GuiService implements Listener {
         }
         if (action.type() == BehaviourActionType.CHANGE_FIGHT_OPTIONS) {
             return FightOptions.fromStored(action.value()).displayName();
+        }
+        if (action.type() == BehaviourActionType.PLAYER_TASK) {
+            return taskEditor == null ? "Player task" : taskEditor.summary(PlayerTask.fromStored(action.value()));
         }
         return action.value();
     }

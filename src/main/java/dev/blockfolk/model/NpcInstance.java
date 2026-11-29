@@ -164,7 +164,9 @@ public final class NpcInstance {
         setResolvedSkin(null, null, null);
     }
 
-    /** This variant's own text for {@code section}; null when it uses the preset's. */
+    /**
+     * This variant's own text for {@code section}; null when it uses the preset's.
+     */
     public String getCharacterOverride(CharacterSection section) {
         return characterOverrides.get(section);
     }
@@ -192,8 +194,8 @@ public final class NpcInstance {
     }
 
     /**
-     * The preset's AI settings with this variant's own Character sections in
-     * place; everything else (on/off, actions, memory) stays the preset's.
+     * The preset's AI settings with this variant's own Character sections in place;
+     * everything else (on/off, actions, memory) stays the preset's.
      */
     public AiControlSettings aiSettings(NpcDefinition definition) {
         AiControlSettings settings = definition.getAiControlSettings();
@@ -203,8 +205,8 @@ public final class NpcInstance {
     }
 
     /**
-     * Drops every override (skin, behaviour rows, AI sections) so the variant
-     * is the preset again; its label, place, and spawn point stay.
+     * Drops every override (skin, behaviour rows, AI sections) so the variant is
+     * the preset again; its label, place, and spawn point stay.
      */
     public void resetToPreset() {
         clearSkin();
@@ -239,7 +241,9 @@ public final class NpcInstance {
         return behaviourOverrides.containsKey(event);
     }
 
-    /** This variant's own actions for {@code event}; null when it uses the preset's. */
+    /**
+     * This variant's own actions for {@code event}; null when it uses the preset's.
+     */
     public java.util.List<BehaviourAction> getBehaviourOverride(BehaviourEvent event) {
         java.util.List<BehaviourAction> actions = behaviourOverrides.get(event);
         return actions == null ? null : new java.util.ArrayList<>(actions);
@@ -263,7 +267,9 @@ public final class NpcInstance {
         return java.util.Collections.unmodifiableSet(events);
     }
 
-    /** The actions this variant runs on {@code event}: its own, else the preset's. */
+    /**
+     * The actions this variant runs on {@code event}: its own, else the preset's.
+     */
     public java.util.List<BehaviourAction> behaviourActions(NpcDefinition definition, BehaviourEvent event) {
         java.util.List<BehaviourAction> own = behaviourOverrides.get(event);
         return own != null ? new java.util.ArrayList<>(own) : definition.getBehaviourActions(event);

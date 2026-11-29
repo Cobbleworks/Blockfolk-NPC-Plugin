@@ -54,7 +54,8 @@ class RouteRepositoryTest {
 
         assertEquals("day-night-guard", detached.getBehaviourActions(BehaviourEvent.MORNING).getFirst().value());
         assertEquals("night-night-guard", detached.getBehaviourActions(BehaviourEvent.EVENING).getFirst().value());
-        // A waypoint in the copied day route that switched to night now switches to the copied night.
+        // A waypoint in the copied day route that switched to night now switches to the
+        // copied night.
         assertEquals("night-night-guard",
                 routes.find("day-night-guard").orElseThrow().getPoints().getFirst().actions().getFirst().value());
         // The preset keeps its own routes untouched.

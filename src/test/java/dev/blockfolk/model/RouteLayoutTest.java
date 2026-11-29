@@ -91,8 +91,8 @@ class RouteLayoutTest {
         assertEquals(1, plain.entryDirection(1));
         assertEquals(-1, plain.entryDirection(2));
 
-        street.set(0, street.get(0).withActions(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION,
-                null))));
+        street.set(0,
+                street.get(0).withActions(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION, null))));
         RouteLayout pausing = RouteLayout.of(street);
         assertEquals(-1, pausing.entryDirection(1));
         assertEquals(-1, pausing.entryDirection(2));

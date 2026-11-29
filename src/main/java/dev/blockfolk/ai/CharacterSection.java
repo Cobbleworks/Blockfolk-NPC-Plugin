@@ -4,11 +4,11 @@ import java.util.Locale;
 
 /** One of the five Character sections that make up an AI NPC's prompt. */
 public enum CharacterSection {
-    IDENTITY("Identity", "Who this NPC is, its name, history, and role"),
-    BEHAVIOUR("Personality & Behaviour", "How it speaks, acts, reacts, and treats others"),
-    GOAL("Goal / Role", "What it should accomplish or prioritize"),
-    INFORMATION("Knowledge / Information", "Facts, lore, rules, and local knowledge it may use"),
-    LIKES_DISLIKES("Likes & Dislikes", "Things it enjoys, avoids, values, or strongly dislikes");
+    IDENTITY("Identity", "Who this NPC is, its name, history, and role"), BEHAVIOUR("Personality & Behaviour",
+            "How it speaks, acts, reacts, and treats others"), GOAL("Goal / Role",
+                    "What it should accomplish or prioritize"), INFORMATION("Knowledge / Information",
+                            "Facts, lore, rules, and local knowledge it may use"), LIKES_DISLIKES("Likes & Dislikes",
+                                    "Things it enjoys, avoids, values, or strongly dislikes");
 
     private final String displayName;
     private final String description;
@@ -62,8 +62,8 @@ public enum CharacterSection {
         String goal = this == GOAL ? value : settings.goal();
         String information = this == INFORMATION ? value : settings.information();
         String likesDislikes = this == LIKES_DISLIKES ? value : settings.likesDislikes();
-        return new AiControlSettings(identity, behaviour, likesDislikes, goal, information,
-                settings.allowedActions(), settings.enabled(), settings.respondToChat(), settings.memoryEnabled(),
-                settings.sharedConversation(), settings.respondToNpc());
+        return new AiControlSettings(identity, behaviour, likesDislikes, goal, information, settings.allowedActions(),
+                settings.enabled(), settings.respondToChat(), settings.memoryEnabled(), settings.sharedConversation(),
+                settings.respondToNpc());
     }
 }

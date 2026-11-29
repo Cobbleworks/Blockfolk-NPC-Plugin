@@ -172,6 +172,7 @@ public final class NpcBehaviourService implements Listener {
     private int itemPickupTick;
     private int entityNearbyTick;
     private SceneService sceneService;
+    private SceneTaskService taskService;
     private static final java.util.function.BooleanSupplier ALWAYS = () -> true;
 
     public NpcBehaviourService(Plugin plugin, NpcDefinitionRepository definitions, NpcInstanceRegistry instances,
@@ -209,6 +210,10 @@ public final class NpcBehaviourService implements Listener {
 
     public void setVehicleService(NpcVehicleService vehicleService) {
         this.vehicleService = vehicleService;
+    }
+
+    public void setTaskService(SceneTaskService taskService) {
+        this.taskService = taskService;
     }
 
     public void setSceneService(SceneService sceneService) {
@@ -366,8 +371,8 @@ public final class NpcBehaviourService implements Listener {
     /**
      * Ends a preset sequence once a scene it did not start in takes the NPC over.
      * Otherwise an idle, waypoint, or event routine that was part-way through (in a
-     * Wait, say) carries on inside the scene, and its Pause Route or Move To
-     * leaves the scene's own Move To waiting until it times out.
+     * Wait, say) carries on inside the scene, and its Pause Route or Move To leaves
+     * the scene's own Move To waiting until it times out.
      */
     private java.util.function.BooleanSupplier yieldingToScenes(NpcInstance instance,
             java.util.function.BooleanSupplier alive) {
@@ -724,8 +729,8 @@ public final class NpcBehaviourService implements Listener {
     }
 
     /**
-     * Returns and clears a pending Turn Around request, which makes the route worker
-     * walk the route in the opposite direction.
+     * Returns and clears a pending Turn Around request, which makes the route
+     * worker walk the route in the opposite direction.
      */
     public boolean consumeRouteReverse(NpcInstance instance) {
         return routeReverseRequests.remove(instance.getId());
@@ -745,6 +750,17 @@ public final class NpcBehaviourService implements Listener {
         BehaviourAction action = actions.get(index);
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             askQuestion(event, actions, index, action, instance, definition, actor, eventDetail, alive, completion);
+            return;
+        }
+        if (action.type() == BehaviourActionType.PLAYER_TASK) {
+            // Waits until the scene's player did the task; later actions address them.
+            java.util.function.Consumer<Player> next = player -> executeSequence(event, actions, index + 1, instance,
+                    definition, player != null ? player : actor, eventDetail, alive, completion);
+            if (taskService == null)
+                next.accept(null);
+            else
+                taskService.assign(instance, dev.blockfolk.model.PlayerTask.fromStored(action.value()), actor, alive,
+                        next);
             return;
         }
         if (action.type() == BehaviourActionType.USE_ABILITY) {
@@ -1211,6 +1227,8 @@ public final class NpcBehaviourService implements Listener {
                 if (sceneService != null)
                     sceneService.nextBeat(instance);
             }
+            case PLAYER_TASK -> {
+                /* Asynchronous and handled by executeSequence. */ }
             case SIT -> instances.sit(instance);
             case SLEEP -> instances.pose(instance, Pose.SLEEPING);
             case SWIM -> instances.pose(instance, Pose.SWIMMING);

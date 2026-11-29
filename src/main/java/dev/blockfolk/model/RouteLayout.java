@@ -15,18 +15,20 @@ import org.bukkit.Location;
  * <p>
  * The line counts as a loop when its two ends lie about as close together as
  * neighbouring points do ({@link #LOOP_GAP_FACTOR}, stricter for three points),
- * i.e. the drawn shape is closed. Otherwise NPCs walk to an end and turn back. A Turn Around action on
- * an end point keeps a closed shape from looping.
+ * i.e. the drawn shape is closed. Otherwise NPCs walk to an end and turn back.
+ * A Turn Around action on an end point keeps a closed shape from looping.
  */
 public final class RouteLayout {
 
-    /** A route loops when its end-to-start gap is at most this many median steps. */
+    /**
+     * A route loops when its end-to-start gap is at most this many median steps.
+     */
     public static final double LOOP_GAP_FACTOR = 2.0;
     /**
-     * With three points the median step is the mean of the two steps, which
-     * by the triangle inequality is always at least half the gap, so every
-     * triangle would loop. Equilateral (gap = step) loops; an L-bend (gap =
-     * 1.41 steps) and anything straighter walks back and forth.
+     * With three points the median step is the mean of the two steps, which by the
+     * triangle inequality is always at least half the gap, so every triangle would
+     * loop. Equilateral (gap = step) loops; an L-bend (gap = 1.41 steps) and
+     * anything straighter walks back and forth.
      */
     public static final double TRIANGLE_GAP_FACTOR = 1.25;
     /** 2-opt passes are cheap for routes of this size and fix most crossings. */
@@ -62,8 +64,8 @@ public final class RouteLayout {
     }
 
     /**
-     * Whether NPCs continue from the last point to the first. False for open
-     * shapes and for closed shapes with Turn Around on an end point.
+     * Whether NPCs continue from the last point to the first. False for open shapes
+     * and for closed shapes with Turn Around on an end point.
      */
     public boolean loops() {
         return closedShape && !hasTurnAround(points.getFirst()) && !hasTurnAround(points.getLast());
@@ -89,9 +91,9 @@ public final class RouteLayout {
 
     /**
      * The direction (+1 or -1) an NPC continues in after joining at this point.
-     * Loops run forward. On a line, an NPC heads for the end that pauses the
-     * route when exactly one end does, and otherwise for the farther end, so
-     * it walks as much of the route as possible before turning.
+     * Loops run forward. On a line, an NPC heads for the end that pauses the route
+     * when exactly one end does, and otherwise for the farther end, so it walks as
+     * much of the route as possible before turning.
      */
     public int entryDirection(int entryIndex) {
         if (loops() || points.size() < 2)
@@ -135,8 +137,8 @@ public final class RouteLayout {
 
     /**
      * Approximates the shortest open path through all points: the best
-     * nearest-neighbour chain from every start, then 2-opt segment reversals.
-     * The result begins at the end that sorts first, so it is deterministic.
+     * nearest-neighbour chain from every start, then 2-opt segment reversals. The
+     * result begins at the end that sorts first, so it is deterministic.
      */
     static List<RoutePoint> order(List<RoutePoint> source) {
         List<RoutePoint> points = new ArrayList<>(source);

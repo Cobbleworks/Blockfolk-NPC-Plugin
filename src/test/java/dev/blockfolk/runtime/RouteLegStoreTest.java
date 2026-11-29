@@ -39,8 +39,8 @@ class RouteLegStoreTest {
     @Test
     void movingPointsDropsResultsButActionsDoNot() {
         store.record("route", points, first, second, true);
-        List<RoutePoint> withAction = List.of(
-                first.withActions(List.of(new BehaviourAction(BehaviourActionType.WAIT, "2"))), second);
+        List<RoutePoint> withAction = List
+                .of(first.withActions(List.of(new BehaviourAction(BehaviourActionType.WAIT, "2"))), second);
         assertEquals(RouteLegStore.Reach.REACHABLE, store.status("route", withAction, first, second));
 
         List<RoutePoint> moved = List.of(first, new RoutePoint("world", 12, 64, 0));

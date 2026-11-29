@@ -220,10 +220,9 @@ public final class NativeNpcNavigationService {
     }
 
     /**
-     * Spawns a navigator for reachability checks (the route editor's leg probe).
-     * It is configured like an NPC's navigator, so its answers match how NPCs
-     * walk, but it is not saved with the world and stays active away from
-     * players.
+     * Spawns a navigator for reachability checks (the route editor's leg probe). It
+     * is configured like an NPC's navigator, so its answers match how NPCs walk,
+     * but it is not saved with the world and stays active away from players.
      */
     public Pig spawnProbe(Location location) {
         return location.getWorld().spawn(location, Pig.class, navigator -> {
@@ -235,7 +234,10 @@ public final class NativeNpcNavigationService {
         });
     }
 
-    /** Whether this navigator could walk all the way to the target from where it stands. */
+    /**
+     * Whether this navigator could walk all the way to the target from where it
+     * stands.
+     */
     public boolean canReach(Pig navigator, Location target) {
         AttributeInstance followRange = navigator.getAttribute(Attribute.FOLLOW_RANGE);
         if (followRange != null) {

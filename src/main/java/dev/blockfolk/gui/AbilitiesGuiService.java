@@ -89,7 +89,10 @@ public final class AbilitiesGuiService implements Listener {
             this(key, tab, back, new HashMap<>());
         }
     }
-    /** {@code cancel} reopens wherever the deletion (or preset reset) was started from. */
+    /**
+     * {@code cancel} reopens wherever the deletion (or preset reset) was started
+     * from.
+     */
     private record DeleteHolder(String key, Consumer<Player> back, Consumer<Player> cancel) implements Holder {
     }
     private record AssignHolder(SpecialAttackOptions options, Consumer<SpecialAttackOptions> save,
@@ -207,12 +210,13 @@ public final class AbilitiesGuiService implements Listener {
             inventory.setItem(i % PAGE_SIZE, on ? glint(item) : item);
         }
         inventory.setItem(46, GuiItems.create("Create Ability", "Start a custom ability from a template"));
-        List<String> intervalLore = new ArrayList<>(List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE
-                + assigned.size(), "Mixes ready attacks with weapon combat",
-                "Each NPC has independent cooldowns", "Abilities whose trigger is met are preferred",
-                "Requires Max Health above 0", hint("Left-click", "Decrease interval by 1 second"),
-                hint("Right-click", "Increase interval by 1 second"),
-                LegacyText.DARK_GRAY + "Shift-click: " + LegacyText.GRAY + "Five seconds"));
+        List<String> intervalLore = new ArrayList<>(
+                List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + assigned.size(),
+                        "Mixes ready attacks with weapon combat", "Each NPC has independent cooldowns",
+                        "Abilities whose trigger is met are preferred", "Requires Max Health above 0",
+                        hint("Left-click", "Decrease interval by 1 second"),
+                        hint("Right-click", "Increase interval by 1 second"),
+                        LegacyText.DARK_GRAY + "Shift-click: " + LegacyText.GRAY + "Five seconds"));
         inventory.setItem(48, item(Material.CLOCK, "Interval: about " + holder.options().intervalSeconds() + " Seconds",
                 intervalLore));
         inventory.setItem(50,
@@ -226,8 +230,7 @@ public final class AbilitiesGuiService implements Listener {
         List<String> rest = new ArrayList<>();
         for (FighterAttack attack : repository.findAll())
             (FighterTemplates.isPreset(attack.key()) ? presets : rest).add(attack.key());
-        options.assignedAttackKeys().stream().filter(key -> repository.find(key).isEmpty()).sorted()
-                .forEach(rest::add);
+        options.assignedAttackKeys().stream().filter(key -> repository.find(key).isEmpty()).sorted().forEach(rest::add);
         List<String> slots = new ArrayList<>(presets);
         if (!rest.isEmpty())
             while (slots.size() % 9 != 0)
@@ -468,10 +471,11 @@ public final class AbilitiesGuiService implements Listener {
         boolean preset = FighterTemplates.isPreset(attack.key());
         Inventory inventory = Bukkit.createInventory(new DeleteHolder(holder.key(), holder.back(), cancel), 27,
                 UiText.title(preset ? "Reset Ability" : "Delete Ability", attack.name()));
-        inventory.setItem(11, GuiItems.confirm(preset
-                ? List.of("Restores the preset's default settings", "Name, icon, and edits are reverted",
-                        "Assigned NPCs keep using it")
-                : List.of("Removes this ability from the library", "Assigned NPCs will stop using it")));
+        inventory.setItem(11,
+                GuiItems.confirm(preset
+                        ? List.of("Restores the preset's default settings", "Name, icon, and edits are reverted",
+                                "Assigned NPCs keep using it")
+                        : List.of("Removes this ability from the library", "Assigned NPCs will stop using it")));
         inventory.setItem(13, abilityItem(attack, attack.name(), summary(attack)));
         inventory.setItem(15, GuiItems.cancel());
         show(player, inventory);
@@ -502,7 +506,8 @@ public final class AbilitiesGuiService implements Listener {
             else if (slot == 49)
                 select.back().accept(player);
             else if (slot == 45 || slot == 53)
-                selector(player, new SelectHolder(select.page() + (slot == 45 ? -1 : 1), select.select(), select.back()));
+                selector(player,
+                        new SelectHolder(select.page() + (slot == 45 ? -1 : 1), select.select(), select.back()));
         } else if (holder instanceof LibraryHolder library) {
             List<FighterAttack> attacks = repository.findAll();
             if (slot < PAGE_SIZE && library.page() * PAGE_SIZE + slot < attacks.size()) {

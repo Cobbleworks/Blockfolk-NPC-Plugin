@@ -5,10 +5,9 @@ import java.util.Locale;
 public enum BehaviourActionType {
     SEND_DIALOG("Send Dialog", true), SHOW_HOLO_DIALOG("Show Holo Dialog", true), ASK_QUESTION("Ask Question",
             false), SET_ROUTE("Set Route", true), RUN_CONSOLE_COMMAND("Run Console Command", true), START_COMBAT(
-                    "Start Combat",
-                    false), CHANGE_FIGHT_OPTIONS("Change Fight Options", true), USE_ABILITY("Use Ability",
-                            true), START_NAVIGATION("Resume Route", false), STOP_NAVIGATION("Pause Route",
-                                    false), SET_WALK_SPEED("Set Walk Speed", true), MOVE_TO("Move To",
+                    "Start Combat", false), CHANGE_FIGHT_OPTIONS("Change Fight Options", true), USE_ABILITY(
+                            "Use Ability", true), START_NAVIGATION("Resume Route", false), STOP_NAVIGATION(
+                                    "Pause Route", false), SET_WALK_SPEED("Set Walk Speed", true), MOVE_TO("Move To",
                                             true), TELEPORT_TO("Teleport To", true), WAIT("Wait", true), AI_TRIGGER(
                                                     "AI Trigger",
                                                     false), INTERACT("Interact", false), MINE_BLOCKS("Mine Blocks",
@@ -44,7 +43,9 @@ public enum BehaviourActionType {
                                                                                                                                                                                                     "Open Shop",
                                                                                                                                                                                                     true), GO_BACK(
                                                                                                                                                                                                             "Turn Around",
-                                                                                                                                                                                                            false);
+                                                                                                                                                                                                            false), PLAYER_TASK(
+                                                                                                                                                                                                                    "Player Task",
+                                                                                                                                                                                                                    true);
 
     private final String displayName;
     private final boolean requiresValue;

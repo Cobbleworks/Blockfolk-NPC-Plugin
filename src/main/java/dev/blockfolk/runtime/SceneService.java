@@ -188,6 +188,80 @@ public final class SceneService {
         return scene == null ? Optional.empty() : Optional.of(scene.scene.getDisplayName());
     }
 
+    /** The id of the role the instance plays, if it plays one. */
+    public Optional<String> roleOf(NpcInstance instance) {
+        ActiveScene scene = castOf.get(instance.getId());
+        Member member = scene == null ? null : scene.members.get(instance.getId());
+        return member == null ? Optional.empty() : Optional.of(member.role.getId());
+    }
+
+    /**
+     * Makes {@code player} the scene's player when nobody started it, so later
+     * beats talk to the player who took up its task.
+     */
+    public void adoptPlayer(NpcInstance instance, Player player) {
+        ActiveScene scene = castOf.get(instance.getId());
+        if (scene != null && player != null && !(scene.actor() instanceof Player))
+            scene.actorId = player.getUniqueId();
+    }
+
+    /** Whether the run behind a {@link #sceneToken} token still plays its beats. */
+    public boolean isRunActive(Object token) {
+        return token instanceof ActiveScene scene && scene.phase == Phase.RUNNING
+                && active.get(scene.scene.getKey()) == scene;
+    }
+
+    /** The display name of the scene behind a {@link #sceneToken} token. */
+    public Optional<String> runName(Object token) {
+        return token instanceof ActiveScene scene ? Optional.of(scene.scene.getDisplayName()) : Optional.empty();
+    }
+
+    /** The key of the scene behind a {@link #sceneToken} token. */
+    public Optional<String> runKey(Object token) {
+        return token instanceof ActiveScene scene ? Optional.of(scene.scene.getKey()) : Optional.empty();
+    }
+
+    /**
+     * Ends the run behind a {@link #sceneToken} token at once, without wrap-up, for
+     * example because its player dismissed its task.
+     */
+    public boolean cancelRun(Object token) {
+        if (!(token instanceof ActiveScene scene) || active.get(scene.scene.getKey()) != scene)
+            return false;
+        forceEnd(scene);
+        return true;
+    }
+
+    /**
+     * How long the run behind a {@link #sceneToken} token, or its current beat,
+     * still has: "2:05", "until evening", or empty when it waits for its actions.
+     */
+    public Optional<String> timeLeft(Object token) {
+        if (!isRunActive(token))
+            return Optional.empty();
+        ActiveScene scene = (ActiveScene) token;
+        Long ticks = null;
+        if (!scene.scriptDone && scene.beat != null && scene.beat.getAdvance() == SceneBeatAdvance.AFTER_TIME)
+            ticks = scene.beat.getSeconds() * 20L - (tick - scene.beatStartTick);
+        if (scene.scene.getEnding() == SceneEnding.DURATION) {
+            long sceneTicks = scene.scene.getDurationSeconds() * 20L - (tick - scene.startTick);
+            ticks = ticks == null ? sceneTicks : Math.min(ticks, sceneTicks);
+        }
+        if (ticks != null)
+            return Optional.of(clock(ticks));
+        if (scene.scene.getEnding() == SceneEnding.TIME_OF_DAY)
+            return Optional.of("until " + scene.scene.getEndPeriod().lowerName());
+        return Optional.empty();
+    }
+
+    private static String clock(long ticks) {
+        long seconds = Math.max(0L, (ticks + 19L) / 20L);
+        long minutes = seconds / 60;
+        return minutes >= 60
+                ? minutes / 60 + ":" + String.format(java.util.Locale.ROOT, "%02d:%02d", minutes % 60, seconds % 60)
+                : minutes + ":" + String.format(java.util.Locale.ROOT, "%02d", seconds % 60);
+    }
+
     /**
      * What an AI-controlled NPC should know about the scene it plays in: its name,
      * description, whether it is ending, who else takes part, and how far the scene
@@ -430,6 +504,7 @@ public final class SceneService {
         SceneBeat beat = scene.scene.getBeats().get(index);
         scene.beatIndex = index;
         scene.beat = beat;
+        scene.beatStartTick = tick;
         scene.beatSerial++;
         int serial = scene.beatSerial;
         String detail = index == 0
@@ -874,13 +949,15 @@ public final class SceneService {
         private final Scene scene;
         private final long startTick;
         private final World world;
-        private final UUID actorId;
+        /** Who started it; a player who takes up its task when nobody did. */
+        private UUID actorId;
         private final Map<UUID, Member> members = new LinkedHashMap<>();
         private Phase phase = Phase.RUNNING;
         private long wrapUpTick;
         /** The beat playing now, and its position when it started. */
         private SceneBeat beat;
         private int beatIndex;
+        private long beatStartTick;
         /** Changes whenever the scene moves on, so late callbacks are ignored. */
         private int beatSerial;
         private boolean startingBeat;

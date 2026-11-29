@@ -52,8 +52,8 @@ class RouteProgressTest {
     @Test
     void lineHeadsForTheEndThatPausesTheRoute() {
         List<RoutePoint> points = new ArrayList<>(street);
-        points.set(0, points.get(0).withActions(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION,
-                null))));
+        points.set(0,
+                points.get(0).withActions(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION, null))));
 
         // The farther end would be x=40; the pausing end wins.
         assertEquals(List.of(10, 0, 10, 20), walk(progress(points, at(9, 0)), 4));
@@ -79,8 +79,7 @@ class RouteProgressTest {
         assertEquals("20,0", xz(progress.targetPoint()));
         assertFalse(progress.onClosingLeg());
         // Back at the first end it turns again instead of retrying the gap.
-        assertEquals(List.of("20,0", "20,10", "20,20", "10,20", "0,20", "0,10", "0,0", "0,10"),
-                walkXz(progress, 8));
+        assertEquals(List.of("20,0", "20,10", "20,20", "10,20", "0,20", "0,10", "0,0", "0,10"), walkXz(progress, 8));
     }
 
     @Test
@@ -167,7 +166,9 @@ class RouteProgressTest {
         return new RouteProgress("route", points, RouteLayout.of(points), start);
     }
 
-    /** Arrives at the next {@code count} targets and returns their x coordinates. */
+    /**
+     * Arrives at the next {@code count} targets and returns their x coordinates.
+     */
     private static List<Integer> walk(RouteProgress progress, int count) {
         List<Integer> visited = new ArrayList<>();
         for (int step = 0; step < count; step++) {

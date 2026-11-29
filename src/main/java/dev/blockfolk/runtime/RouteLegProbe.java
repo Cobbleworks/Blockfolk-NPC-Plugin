@@ -65,7 +65,9 @@ public final class RouteLegProbe {
         removeProbe();
     }
 
-    /** The routes whose legs should be checked now; an empty set pauses the probe. */
+    /**
+     * The routes whose legs should be checked now; an empty set pauses the probe.
+     */
     public void watch(Collection<NpcRoute> routes) {
         watched = List.copyOf(routes);
     }
@@ -158,8 +160,8 @@ public final class RouteLegProbe {
             probe = navigationService.spawnProbe(start);
             return true;
         } catch (RuntimeException exception) {
-            plugin.getLogger().warning("Could not create the route editor's reachability probe: "
-                    + exception.getMessage());
+            plugin.getLogger()
+                    .warning("Could not create the route editor's reachability probe: " + exception.getMessage());
             probe = null;
             return false;
         }

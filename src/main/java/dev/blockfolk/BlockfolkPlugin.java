@@ -73,6 +73,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
     private RouteGuiService routeGuiService;
     private SceneGuiService sceneGuiService;
     private dev.blockfolk.runtime.SceneService sceneService;
+    private dev.blockfolk.runtime.SceneTaskService taskService;
     private RouteMovementService routeMovementService;
     private dev.blockfolk.runtime.NpcVehicleService vehicleService;
     private dev.blockfolk.runtime.NpcChunkLoadService chunkLoadService;
@@ -234,6 +235,14 @@ public final class BlockfolkPlugin extends JavaPlugin {
         conversationService.setQuietFilter(sceneService::suppressesAi);
         aiControlService.setSceneContext(sceneService::aiContext);
         sceneGuiService.setSceneService(sceneService);
+        dev.blockfolk.runtime.PlayerTaskText taskText = new dev.blockfolk.runtime.PlayerTaskText(definitionRepository,
+                sceneRepository, key -> locationRepository.find(key).map(NamedLocation::displayName));
+        taskService = new dev.blockfolk.runtime.SceneTaskService(this, instanceRegistry, definitionRepository,
+                sceneService, taskText);
+        taskService.setLocationResolver(key -> locationRepository.find(key).map(NamedLocation::location));
+        behaviourService.setTaskService(taskService);
+        guiService.setTaskEditor(new dev.blockfolk.gui.PlayerTaskGuiService(this, chatInputService,
+                definitionRepository, sceneRepository, locationRepository, taskText));
         routeMovementService = new RouteMovementService(this, definitionRepository, routeRepository, instanceRegistry,
                 combatService, behaviourService, routeLegStore);
         instanceRegistry.setRelocationListener(routeMovementService::resetProgress);
@@ -295,6 +304,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         BlockfolkCommand executor = new BlockfolkCommand(definitionRepository, instanceRegistry, guiService,
                 routeGuiService, sceneGuiService, sceneService, behaviourService, locationRepository, aiControlService,
                 shopRepository, shopService, shopGuiService, this);
+        executor.setTaskService(taskService);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> event.registrar()
                 .register("blockfolk", "Opens and controls Blockfolk.", java.util.List.of("bf"), executor));
 
@@ -311,6 +321,8 @@ public final class BlockfolkPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(questionService, this);
         getServer().getPluginManager().registerEvents(combatService, this);
         getServer().getPluginManager().registerEvents(behaviourService, this);
+        getServer().getPluginManager().registerEvents(taskService, this);
+        getServer().getPluginManager().registerEvents(guiService.getTaskEditor(), this);
         getServer().getPluginManager().registerEvents(instanceRegistry, this);
         getServer().getPluginManager().registerEvents(vehicleService, this);
         getServer().getPluginManager().registerEvents(chunkLoadService, this);
@@ -325,6 +337,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         behaviourService.start();
         routeMovementService.start();
         sceneService.start();
+        taskService.start();
         vehicleService.start();
         chunkLoadService.start();
         shopService.start();
@@ -345,6 +358,9 @@ public final class BlockfolkPlugin extends JavaPlugin {
         }
         if (sceneService != null) {
             sceneService.stop();
+        }
+        if (taskService != null) {
+            taskService.stop();
         }
         if (behaviourService != null) {
             behaviourService.stop();

@@ -228,9 +228,9 @@ public final class RouteMovementService {
     }
 
     /**
-     * The lowest spot in the column an NPC can stand on: a solid, harmless
-     * floor with two free blocks above. Lowest, so ground floors and streets
-     * win over roofs, and an unloaded chunk yields nothing.
+     * The lowest spot in the column an NPC can stand on: a solid, harmless floor
+     * with two free blocks above. Lowest, so ground floors and streets win over
+     * roofs, and an unloaded chunk yields nothing.
      */
     private static OptionalInt feetY(World world, int x, int z, int minFeetY, int maxFeetY) {
         if (world == null || !world.isChunkLoaded(x >> 4, z >> 4))

@@ -109,8 +109,8 @@ class NpcInstanceTest {
     @Test
     void variantCharacterSectionsReplaceOnlyThoseSectionsOfThePreset() {
         NpcDefinition preset = new NpcDefinition("guard");
-        preset.setAiControlSettings(AiControlSettings.defaults()
-                .withCharacter("You are Bram.", "Gruff.", "Ale.", "Guard the jungle.", "The temple is cursed."));
+        preset.setAiControlSettings(AiControlSettings.defaults().withCharacter("You are Bram.", "Gruff.", "Ale.",
+                "Guard the jungle.", "The temple is cursed."));
         NpcInstance variant = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
 
         variant.setCharacterOverride(CharacterSection.INFORMATION, "The village well is dry.");
@@ -199,7 +199,8 @@ class NpcInstanceTest {
                 java.util.List.of());
         variant.setBehaviourOverride(BehaviourEvent.RIGHT_CLICK,
                 java.util.List.of(new BehaviourAction(BehaviourActionType.SET_ROUTE, "market"),
-                        new BehaviourAction(BehaviourActionType.SEND_DIALOG, "Off I go"), BehaviourAction.ask(question)));
+                        new BehaviourAction(BehaviourActionType.SEND_DIALOG, "Off I go"),
+                        BehaviourAction.ask(question)));
 
         assertTrue(variant.removeRouteReferences("market"));
 

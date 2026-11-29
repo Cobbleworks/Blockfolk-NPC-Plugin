@@ -11,14 +11,12 @@ import dev.blockfolk.model.SceneBeat;
 import dev.blockfolk.model.SceneRole;
 
 /**
- * Points the shared action editor at an action row other than preset
- * behaviour: a scene role's actions in one beat, its wrap-up, or one of its
- * reactions, or a variant's own row for one event. Beats are named by their
- * stable id, so the row stays right when beats are moved. (Preset behaviour
- * rows have no lane.)
+ * Points the shared action editor at an action row other than preset behaviour:
+ * a scene role's actions in one beat, its wrap-up, or one of its reactions, or
+ * a variant's own row for one event. Beats are named by their stable id, so the
+ * row stays right when beats are moved. (Preset behaviour rows have no lane.)
  */
-record ActionLaneRef(String sceneKey, String roleId, Part part, String beatId, BehaviourEvent event,
-        UUID variantId) {
+record ActionLaneRef(String sceneKey, String roleId, Part part, String beatId, BehaviourEvent event, UUID variantId) {
 
     enum Part {
         BEAT, WRAP_UP, REACTION, VARIANT

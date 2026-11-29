@@ -78,7 +78,10 @@ final class AiGuiService {
     private final ChatInputService chatInput;
     private final BiConsumer<Player, NpcDefinition> back;
     private AiControlService aiControl;
-    /** NPC keys with a Quick Setup request in flight, so one NPC is never generated twice at once. */
+    /**
+     * NPC keys with a Quick Setup request in flight, so one NPC is never generated
+     * twice at once.
+     */
     private final Set<String> pendingQuickSetups = new HashSet<>();
 
     AiGuiService(Plugin plugin, NpcDefinitionRepository definitions, ChatInputService chatInput,
@@ -577,10 +580,11 @@ final class AiGuiService {
             definitions.save(definition);
             if (player.isOnline())
                 player.sendMessage(UiText.success("Quick Setup filled " + draft.sectionCount() + " Character "
-                        + (draft.sectionCount() == 1 ? "section" : "sections") + " for "
-                        + definition.getDisplayName() + ". Review them in AI Behaviour."));
+                        + (draft.sectionCount() == 1 ? "section" : "sections") + " for " + definition.getDisplayName()
+                        + ". Review them in AI Behaviour."));
         }
-        if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() instanceof AiControlHolder holder
+        if (player.isOnline()
+                && player.getOpenInventory().getTopInventory().getHolder() instanceof AiControlHolder holder
                 && holder.key().equals(key))
             open(player, definition);
     }

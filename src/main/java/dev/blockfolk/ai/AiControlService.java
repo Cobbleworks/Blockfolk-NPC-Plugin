@@ -253,7 +253,8 @@ public final class AiControlService {
 
     private List<AiRouteOption> routesOf(NpcDefinition definition) {
         try {
-            return assignedRoutes.apply(definition).stream().filter(route -> route.waypoints() >= (route.zone() ? 3 : 1))
+            return assignedRoutes.apply(definition).stream()
+                    .filter(route -> route.waypoints() >= (route.zone() ? 3 : 1))
                     .sorted(Comparator.comparing(AiRouteOption::key)).toList();
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, "Could not list routes for " + definition.getKey(), error);
@@ -550,8 +551,8 @@ public final class AiControlService {
     }
 
     /**
-     * Quick Setup: asks the model to expand free-form notes into the five
-     * Character sections. Completes off the main thread.
+     * Quick Setup: asks the model to expand free-form notes into the five Character
+     * sections. Completes off the main thread.
      */
     public CompletableFuture<AiCharacterDraft> draftCharacter(String npcName, String notes) {
         return client.complete(AiCharacterDraft.SYSTEM_PROMPT, AiCharacterDraft.userPrompt(npcName, notes))
@@ -585,8 +586,8 @@ public final class AiControlService {
     public void invokeChat(String message, List<NpcInstance> candidates, Player player,
             BiConsumer<NpcInstance, AiDecisionResult> resultHandler) {
         List<GroupParticipant> eligibleParticipants = candidates.stream()
-                .map(instance -> definitions.find(instance.getDefinitionKey()).map(
-                        definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
+                .map(instance -> definitions.find(instance.getDefinitionKey())
+                        .map(definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
                 .flatMap(java.util.Optional::stream).filter(participant -> respondsTo(false, participant.settings()))
                 .toList();
         if (eligibleParticipants.isEmpty()) {
@@ -714,8 +715,8 @@ public final class AiControlService {
         }
         List<GroupParticipant> eligibleParticipants = invocation.candidates().stream()
                 .filter(instance -> instances.findById(instance.getId()).isPresent())
-                .map(instance -> definitions.find(instance.getDefinitionKey()).map(
-                        definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
+                .map(instance -> definitions.find(instance.getDefinitionKey())
+                        .map(definition -> new GroupParticipant(instance, definition, instance.aiSettings(definition))))
                 .flatMap(java.util.Optional::stream)
                 .filter(participant -> respondsTo(source.npcConversation(), participant.settings())).toList();
         GroupParticipant primary = eligibleParticipants.stream()
@@ -1141,9 +1142,8 @@ public final class AiControlService {
     public void noteObservation(NpcInstance instance, String mergeKey, String summary) {
         if (instance == null || summary == null || summary.isBlank())
             return;
-        boolean active = definitions.find(instance.getDefinitionKey())
-                .map(definition -> instance.aiSettings(definition).enabled()
-                        && instance.aiSettings(definition).hasContext())
+        boolean active = definitions.find(instance.getDefinitionKey()).map(
+                definition -> instance.aiSettings(definition).enabled() && instance.aiSettings(definition).hasContext())
                 .orElse(false);
         if (active)
             memory.rememberEvent(instance.getId(), mergeKey, summary);

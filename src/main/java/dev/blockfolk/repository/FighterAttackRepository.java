@@ -77,7 +77,10 @@ public final class FighterAttackRepository {
         attacks.put(attack.key(), attack);
         saveAll();
     }
-    /** Removes a custom ability; a preset cannot be removed and is reset to its default instead. */
+    /**
+     * Removes a custom ability; a preset cannot be removed and is reset to its
+     * default instead.
+     */
     public void delete(String key) {
         var preset = FighterTemplates.preset(key);
         if (preset.isPresent()) {

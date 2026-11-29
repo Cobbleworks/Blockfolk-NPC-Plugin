@@ -94,7 +94,7 @@ class ZoneShapeTest {
 
     @Test
     void anyEdgeCanBend() {
-        for (int[] outside : new int[][] { { -4, 5 }, { 14, 5 }, { 5, 14 }, { 5, -4 } }) {
+        for (int[] outside : new int[][]{{-4, 5}, {14, 5}, {5, 14}, {5, -4}}) {
             NpcRoute zone = squareZone();
             zone.addCorner(new RoutePoint("world", outside[0], 64, outside[1]));
 

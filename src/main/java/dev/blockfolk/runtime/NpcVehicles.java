@@ -14,7 +14,10 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class NpcVehicles {
 
-    /** SteelFleet tags its seats with {@code <kind>:<vehicle id>}, for example {@code truck:12}. */
+    /**
+     * SteelFleet tags its seats with {@code <kind>:<vehicle id>}, for example
+     * {@code truck:12}.
+     */
     private static final NamespacedKey STEELFLEET_SEAT = NamespacedKey.fromString("steelfleet:seat");
 
     private NpcVehicles() {

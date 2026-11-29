@@ -57,6 +57,7 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
     private final NpcShopService shopService;
     private final ShopGuiService shopGuiService;
     private final JavaPlugin plugin;
+    private dev.blockfolk.runtime.SceneTaskService taskService;
 
     public BlockfolkCommand(NpcDefinitionRepository definitionRepository, NpcInstanceRegistry instanceRegistry,
             GuiService guiService, RouteGuiService routeGuiService, SceneGuiService sceneGuiService,
@@ -76,6 +77,10 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
         this.shopService = shopService;
         this.shopGuiService = shopGuiService;
         this.plugin = plugin;
+    }
+
+    public void setTaskService(dev.blockfolk.runtime.SceneTaskService taskService) {
+        this.taskService = taskService;
     }
 
     @Override
@@ -105,6 +110,15 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
             }
             behaviourService.setChatMuted(player, muted);
             player.sendMessage(UiText.success("AI chat mute is now " + (muted ? "on" : "off") + "."));
+            return true;
+        }
+        // Scene tasks belong to players, so every player may list or dismiss them.
+        if (args.length >= 1 && (args[0].equalsIgnoreCase("task") || args[0].equalsIgnoreCase("tasks"))) {
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(UiText.error("Only players have tasks."));
+                return true;
+            }
+            handleTask(player, args);
             return true;
         }
         if (!sender.hasPermission("blockfolk.admin")) {
@@ -281,7 +295,7 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
                 return true;
         }
         player.sendMessage(UiText.info(
-                "Usage: /bf [npc [name <edit|set|tp|inventory|memory|events|combat|equipment|delete|spawn|duplicate [new name]>]|shop [create <name>|<shop> [rename <name>|preview|restock]]|shops|abilities|routes|locations|config <chunkloaders|ai <model|mute-me|memory forgetnearby <radius>>>]"));
+                "Usage: /bf [npc [name <edit|set|tp|inventory|memory|events|combat|equipment|delete|spawn|duplicate [new name]>]|shop [create <name>|<shop> [rename <name>|preview|restock]]|shops|abilities|routes|locations|task [dismiss [number]]|config <chunkloaders|ai <model|mute-me|memory forgetnearby <radius>>>]"));
         return true;
     }
 
@@ -531,13 +545,49 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
         };
     }
 
+    /**
+     * {@code /bf task} lists the player's tasks; {@code /bf task dismiss [n]} drops
+     * them.
+     */
+    private void handleTask(Player player, String[] args) {
+        if (taskService == null) {
+            player.sendMessage(UiText.error("Tasks are not available."));
+            return;
+        }
+        if (args.length == 1) {
+            taskService.list(player);
+            return;
+        }
+        if (!args[1].equalsIgnoreCase("dismiss") || args.length > 3) {
+            player.sendMessage(UiText.error("Use /bf task, or /bf task dismiss [number]."));
+            return;
+        }
+        if (!taskService.hasTasks(player)) {
+            player.sendMessage(UiText.info("You have no tasks to dismiss."));
+            return;
+        }
+        Integer number = null;
+        if (args.length == 3) {
+            try {
+                number = Integer.parseInt(args[2]);
+            } catch (NumberFormatException exception) {
+                player.sendMessage(UiText.error("Use the number shown by /bf task."));
+                return;
+            }
+        }
+        if (taskService.dismiss(player, number) == 0)
+            player.sendMessage(UiText.error("There is no task number " + args[2] + "; /bf task lists them."));
+    }
+
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("task") && sender instanceof Player)
+            return filter(List.of("dismiss"), args[1]);
         if (!sender.hasPermission("blockfolk.admin")) {
             if (!(sender instanceof Player))
                 return List.of();
             if (args.length == 1)
-                return filter(List.of("config"), args[0]);
+                return filter(List.of("config", "task"), args[0]);
             if (args.length == 2 && args[0].equalsIgnoreCase("config"))
                 return filter(List.of("ai"), args[1]);
             if (args.length == 3 && args[0].equalsIgnoreCase("config") && args[1].equalsIgnoreCase("ai"))
@@ -559,6 +609,7 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
             suggestions.add("shop");
             suggestions.add("shops");
             suggestions.add("config");
+            suggestions.add("task");
             return filter(suggestions, args[0]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("shop")) {

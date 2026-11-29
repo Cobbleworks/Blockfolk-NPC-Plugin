@@ -139,9 +139,10 @@ public final class VariantGuiService implements Listener {
 
     private static String aiSummary(NpcInstance instance) {
         int own = instance.getCharacterOverrideSections().size();
-        return LegacyText.GRAY + "AI character: " + (own == 0
-                ? LegacyText.WHITE + "From preset"
-                : LegacyText.AQUA + own + " own section" + (own == 1 ? "" : "s"));
+        return LegacyText.GRAY + "AI character: "
+                + (own == 0
+                        ? LegacyText.WHITE + "From preset"
+                        : LegacyText.AQUA + own + " own section" + (own == 1 ? "" : "s"));
     }
 
     private static List<String> behaviourSummary(NpcInstance instance) {
@@ -206,16 +207,16 @@ public final class VariantGuiService implements Listener {
         behaviourLore.add("");
         behaviourLore.add(GuiItems.hint("Click", "edit this variant's behaviour"));
         ItemStack behaviourIcon = GuiItems.item(Material.WRITABLE_BOOK, "Behaviour", behaviourLore);
-        inventory.setItem(BEHAVIOUR_SLOT, instance.getBehaviourOverrideEvents().isEmpty()
-                ? behaviourIcon
-                : GuiItems.glint(behaviourIcon));
+        inventory.setItem(BEHAVIOUR_SLOT,
+                instance.getBehaviourOverrideEvents().isEmpty() ? behaviourIcon : GuiItems.glint(behaviourIcon));
 
-        inventory.setItem(DETACH_SLOT, GuiItems.item(Material.SHEARS, "Detach as New NPC",
-                List.of(LegacyText.GRAY + "Turns this variant into its own NPC",
-                        LegacyText.GRAY + "with its skin, spawn, behaviour, and",
-                        LegacyText.GRAY + "AI character built in. It keeps today's",
-                        LegacyText.GRAY + "memories but stops sharing new ones", "",
-                        GuiItems.danger("Click", "detach (asks for a name)"))));
+        inventory.setItem(DETACH_SLOT,
+                GuiItems.item(Material.SHEARS, "Detach as New NPC",
+                        List.of(LegacyText.GRAY + "Turns this variant into its own NPC",
+                                LegacyText.GRAY + "with its skin, spawn, behaviour, and",
+                                LegacyText.GRAY + "AI character built in. It keeps today's",
+                                LegacyText.GRAY + "memories but stops sharing new ones", "",
+                                GuiItems.danger("Click", "detach (asks for a name)"))));
 
         inventory.setItem(RESET_SLOT, resetItem(instance));
 
@@ -259,8 +260,8 @@ public final class VariantGuiService implements Listener {
             lore.add(LegacyText.AQUA + "• Behaviour (" + instance.getBehaviourOverrideEvents().size() + " event"
                     + (instance.getBehaviourOverrideEvents().size() == 1 ? "" : "s") + ")");
         if (!instance.getCharacterOverrideSections().isEmpty())
-            lore.add(LegacyText.AQUA + "• AI character (" + instance.getCharacterOverrideSections().size()
-                    + " section" + (instance.getCharacterOverrideSections().size() == 1 ? "" : "s") + ")");
+            lore.add(LegacyText.AQUA + "• AI character (" + instance.getCharacterOverrideSections().size() + " section"
+                    + (instance.getCharacterOverrideSections().size() == 1 ? "" : "s") + ")");
         lore.add(LegacyText.DARK_GRAY + "Label and spawn point stay");
         lore.add("");
         lore.add(GuiItems.danger("Click", "reset (asks to confirm)"));
@@ -270,9 +271,10 @@ public final class VariantGuiService implements Listener {
     private void openResetConfirm(Player player, NpcDefinition definition, NpcInstance instance) {
         Inventory inventory = Bukkit.createInventory(new ResetHolder(definition.getKey(), instance.getId()), 27,
                 UiText.title("Reset Variant", definition.getDisplayName()));
-        inventory.setItem(11, GuiItems.item(Material.LIME_CONCRETE, LegacyText.GREEN + "Reset to Preset",
-                List.of(LegacyText.GRAY + "Use the preset's skin, behaviour,",
-                        LegacyText.GRAY + "and AI character again", "", GuiItems.danger("Click", "reset"))));
+        inventory.setItem(11,
+                GuiItems.item(Material.LIME_CONCRETE, LegacyText.GREEN + "Reset to Preset",
+                        List.of(LegacyText.GRAY + "Use the preset's skin, behaviour,",
+                                LegacyText.GRAY + "and AI character again", "", GuiItems.danger("Click", "reset"))));
         inventory.setItem(15, GuiItems.item(Material.RED_CONCRETE, LegacyText.RED + "Cancel",
                 List.of(GuiItems.hint("Click", "keep the variant as it is"))));
         player.openInventory(inventory);
@@ -282,12 +284,13 @@ public final class VariantGuiService implements Listener {
         Inventory inventory = Bukkit.createInventory(new AiHolder(definition.getKey(), instance.getId()), 27,
                 UiText.title("Variant AI", definition.getDisplayName()));
         AiControlSettings preset = definition.getAiControlSettings();
-        inventory.setItem(INFO_SLOT, GuiItems.item(Material.KNOWLEDGE_BOOK, "AI Character",
-                List.of(LegacyText.GRAY + "Sections written here replace the",
-                        LegacyText.GRAY + "preset's for this variant only. Actions,",
-                        LegacyText.GRAY + "memory, and chat settings stay the preset's",
-                        "", LegacyText.DARK_GRAY + "Editing starts from the current text, so",
-                        LegacyText.DARK_GRAY + "you can just add to it")));
+        inventory.setItem(INFO_SLOT,
+                GuiItems.item(Material.KNOWLEDGE_BOOK, "AI Character",
+                        List.of(LegacyText.GRAY + "Sections written here replace the",
+                                LegacyText.GRAY + "preset's for this variant only. Actions,",
+                                LegacyText.GRAY + "memory, and chat settings stay the preset's", "",
+                                LegacyText.DARK_GRAY + "Editing starts from the current text, so",
+                                LegacyText.DARK_GRAY + "you can just add to it")));
         CharacterSection[] sections = CharacterSection.values();
         for (int index = 0; index < sections.length; index++)
             inventory.setItem(AI_FIRST_SECTION_SLOT + index, sectionItem(sections[index], preset, instance));
@@ -301,13 +304,15 @@ public final class VariantGuiService implements Listener {
         List<String> lore = new ArrayList<>();
         lore.add(LegacyText.GRAY + section.description());
         if (own == null) {
-            lore.add(LegacyText.GRAY + "From preset: " + (presetText.isBlank()
-                    ? LegacyText.RED + "Not configured"
-                    : LegacyText.WHITE + TextUtil.abbreviateSingleLine(presetText, 40)));
+            lore.add(LegacyText.GRAY + "From preset: "
+                    + (presetText.isBlank()
+                            ? LegacyText.RED + "Not configured"
+                            : LegacyText.WHITE + TextUtil.abbreviateSingleLine(presetText, 40)));
         } else {
-            lore.add(LegacyText.AQUA + "Own: " + (own.isBlank()
-                    ? LegacyText.RED + "Left out"
-                    : LegacyText.WHITE + TextUtil.abbreviateSingleLine(own, 46)));
+            lore.add(LegacyText.AQUA + "Own: "
+                    + (own.isBlank()
+                            ? LegacyText.RED + "Left out"
+                            : LegacyText.WHITE + TextUtil.abbreviateSingleLine(own, 46)));
         }
         lore.add("");
         lore.add(GuiItems.hint("Click", own == null ? "write this variant's own" : "edit"));
@@ -347,8 +352,7 @@ public final class VariantGuiService implements Listener {
                             return;
                         // Text matching the preset's is no override at all, so later
                         // preset edits keep reaching this variant.
-                        boolean samePreset = text.trim()
-                                .equals(section.of(currentDefinition.getAiControlSettings()));
+                        boolean samePreset = text.trim().equals(section.of(currentDefinition.getAiControlSettings()));
                         current.setCharacterOverride(section, samePreset ? null : text);
                         instances.save(current);
                         submitting.sendMessage(samePreset
@@ -363,8 +367,8 @@ public final class VariantGuiService implements Listener {
                 + "It starts as the current text, so you can add local knowledge or rewrite it. "
                 + "Empty it to leave the section out here."), 400));
         Dialog dialog = Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text(section.displayName() + " (variant)"))
-                        .canCloseWithEscape(true).afterAction(DialogBase.DialogAfterAction.CLOSE).body(body)
+                .base(DialogBase.builder(Component.text(section.displayName() + " (variant)")).canCloseWithEscape(true)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE).body(body)
                         .inputs(List.of(DialogInput.text(CONTEXT_INPUT_KEY, Component.text("AI prompt")).width(400)
                                 .initial(value).maxLength(Math.max(CONTEXT_MAX_LENGTH, value.length()))
                                 .multiline(TextDialogInput.MultilineOptions.create(null, 160)).build()))
@@ -509,8 +513,8 @@ public final class VariantGuiService implements Listener {
             if (hadSkin)
                 instances.refreshInstance(instance);
             GuiItems.click(player);
-            player.sendMessage(UiText.success("This variant uses the preset's skin, behaviour, and AI character"
-                    + " again."));
+            player.sendMessage(
+                    UiText.success("This variant uses the preset's skin, behaviour, and AI character" + " again."));
             open(player, definition, instance);
         } else if (slot == 15) {
             open(player, definition, instance);

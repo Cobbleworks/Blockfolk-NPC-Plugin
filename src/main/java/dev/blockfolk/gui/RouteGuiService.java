@@ -140,15 +140,17 @@ public final class RouteGuiService implements Listener {
     }
 
     /**
-     * Leg reachability shown in the editor preview, and the probe that checks
-     * legs of routes whose editor shard is held.
+     * Leg reachability shown in the editor preview, and the probe that checks legs
+     * of routes whose editor shard is held.
      */
     public void setRouteLegs(RouteLegStore legStore, RouteLegProbe legProbe) {
         this.legStore = legStore;
         this.legProbe = legProbe;
     }
 
-    /** One-line action descriptions for the waypoint labels in the editor preview. */
+    /**
+     * One-line action descriptions for the waypoint labels in the editor preview.
+     */
     public void setActionSummarizer(Function<BehaviourAction, String> actionSummarizer) {
         if (actionSummarizer != null)
             this.actionSummarizer = actionSummarizer;
@@ -192,8 +194,8 @@ public final class RouteGuiService implements Listener {
     }
 
     /**
-     * Asks for a name, creates a route (or a zone) owned by the NPC, and hands
-     * the player the editor shard for it.
+     * Asks for a name, creates a route (or a zone) owned by the NPC, and hands the
+     * player the editor shard for it.
      */
     public void createRoute(Player player, String ownerKey, boolean zone, Consumer<NpcRoute> onCreated,
             Consumer<Player> onFinished) {
@@ -271,7 +273,8 @@ public final class RouteGuiService implements Listener {
                 routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + route.getPoints().size());
             }
             routeLore.add("");
-            routeLore.add(GuiItems.hint("Left-click", route.isZone() ? "edit corners in the world" : "edit points in the world"));
+            routeLore.add(GuiItems.hint("Left-click",
+                    route.isZone() ? "edit corners in the world" : "edit points in the world"));
             routeLore.add(GuiItems.hint("Middle-click", "rename"));
             routeLore.add(GuiItems.danger("Shift-right-click", "delete"));
             inventory.setItem(index - from, routeItem(route, routeLore));
@@ -567,7 +570,10 @@ public final class RouteGuiService implements Listener {
         }
     }
 
-    /** Left-click adds a corner, shift-right-click removes one; corners have no actions. */
+    /**
+     * Left-click adds a corner, shift-right-click removes one; corners have no
+     * actions.
+     */
     private boolean editZoneCorner(Player player, NpcRoute zone, RoutePoint corner, Action action) {
         if (action == Action.LEFT_CLICK_BLOCK) {
             try {
@@ -586,7 +592,8 @@ public final class RouteGuiService implements Listener {
         }
         if (player.isSneaking()) {
             boolean removed = zone.removePoint(corner);
-            player.sendMessage(UiText.info(removed ? "Removed zone corner." : "That block is not a corner of this zone."));
+            player.sendMessage(
+                    UiText.info(removed ? "Removed zone corner." : "That block is not a corner of this zone."));
             return removed;
         }
         player.sendMessage(UiText.info("Zone corners have no actions. NPCs wander anywhere inside the outline."));
@@ -730,8 +737,8 @@ public final class RouteGuiService implements Listener {
             String npcKey = npcKeyForFolder(folder, returnNpcKey);
             if (npcKey != null)
                 createRoute(player, npcKey, event.getRawSlot() == CREATE_ZONE_SLOT,
-                        route -> player.sendMessage(UiText
-                                .success("Created " + route.kindName() + " '" + route.getDisplayName() + "'.")),
+                        route -> player.sendMessage(
+                                UiText.success("Created " + route.kindName() + " '" + route.getDisplayName() + "'.")),
                         p -> openRoutes(p, folder, page, returnNpcKey));
             return;
         }
@@ -987,8 +994,8 @@ public final class RouteGuiService implements Listener {
     private void openDeleteConfirmation(Player player, NpcRoute route, String folder, int page, String returnNpcKey) {
         Inventory inventory = Bukkit.createInventory(new DeleteRouteHolder(route.getKey(), folder, page, returnNpcKey),
                 27, UiText.title(route.isZone() ? "Delete Zone" : "Delete Route", route.getDisplayName()));
-        inventory.setItem(11, GuiItems.confirm(List.of("Permanently deletes this " + route.kindName(),
-                "NPC presets using it will be unassigned")));
+        inventory.setItem(11, GuiItems.confirm(
+                List.of("Permanently deletes this " + route.kindName(), "NPC presets using it will be unassigned")));
         inventory.setItem(15, GuiItems.cancel());
         GuiLayout.fillMainBar(inventory);
         player.openInventory(inventory);
@@ -1066,26 +1073,28 @@ public final class RouteGuiService implements Listener {
         ItemMeta meta = wand.getItemMeta();
         if (route.isZone()) {
             meta.displayName(LegacyText.component(LegacyText.YELLOW + "Zone Editor: " + route.getDisplayName()));
-            meta.lore(LegacyText.components(List.of(
-                    LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
-                    LegacyText.YELLOW + "Left-click a block: add outline corner",
-                    LegacyText.GRAY + "New corners bend the nearest edge",
-                    LegacyText.YELLOW + "Shift-right-click: remove corner",
-                    LegacyText.GOLD + "NPCs wander anywhere inside the outline",
-                    LegacyText.GRAY + "Height follows the corners, " + ZoneShape.VERTICAL_MARGIN + " blocks either way",
-                    LegacyText.GRAY + "The action bar shows if you stand inside",
-                    LegacyText.GREEN + "Drop: save and finish")));
+            meta.lore(LegacyText
+                    .components(List.of(LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
+                            LegacyText.YELLOW + "Left-click a block: add outline corner",
+                            LegacyText.GRAY + "New corners bend the nearest edge",
+                            LegacyText.YELLOW + "Shift-right-click: remove corner",
+                            LegacyText.GOLD + "NPCs wander anywhere inside the outline",
+                            LegacyText.GRAY + "Height follows the corners, " + ZoneShape.VERTICAL_MARGIN
+                                    + " blocks either way",
+                            LegacyText.GRAY + "The action bar shows if you stand inside",
+                            LegacyText.GREEN + "Drop: save and finish")));
         } else {
-        meta.displayName(LegacyText.component(LegacyText.LIGHT_PURPLE + "Route Editor: " + route.getDisplayName()));
-        meta.lore(LegacyText.components(List.of(LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
-                LegacyText.YELLOW + "Left-click a block: add point",
-                LegacyText.GOLD + "Right-click: edit point actions",
-                LegacyText.YELLOW + "Shift-right-click: remove point",
-                LegacyText.LIGHT_PURPLE + "Points and walking order stay highlighted",
-                LegacyText.GRAY + "Closed shapes loop, open ones walk back and forth",
-                LegacyText.GRAY + "The white line shows where an NPC here would join",
-                LegacyText.RED + "Red legs are unreachable (checked while held)",
-                LegacyText.GREEN + "Drop: save and finish")));
+            meta.displayName(LegacyText.component(LegacyText.LIGHT_PURPLE + "Route Editor: " + route.getDisplayName()));
+            meta.lore(LegacyText
+                    .components(List.of(LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
+                            LegacyText.YELLOW + "Left-click a block: add point",
+                            LegacyText.GOLD + "Right-click: edit point actions",
+                            LegacyText.YELLOW + "Shift-right-click: remove point",
+                            LegacyText.LIGHT_PURPLE + "Points and walking order stay highlighted",
+                            LegacyText.GRAY + "Closed shapes loop, open ones walk back and forth",
+                            LegacyText.GRAY + "The white line shows where an NPC here would join",
+                            LegacyText.RED + "Red legs are unreachable (checked while held)",
+                            LegacyText.GREEN + "Drop: save and finish")));
         }
         meta.setEnchantmentGlintOverride(true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
@@ -1281,8 +1290,7 @@ public final class RouteGuiService implements Listener {
         for (int index = 0; index < count; index++) {
             if (locations[index] == null)
                 continue;
-            List<String> lines = waypointLabel(points.get(index), index, layout.isEnd(index) && !loops,
-                    closingBlocked);
+            List<String> lines = waypointLabel(points.get(index), index, layout.isEnd(index) && !loops, closingBlocked);
             if (!lines.isEmpty())
                 labels.put("point:" + index, new LabelSpec(locations[index].clone().add(0.0, 2.0, 0.0), lines));
         }
@@ -1388,8 +1396,8 @@ public final class RouteGuiService implements Listener {
     }
 
     /**
-     * Shows where an NPC standing at the player's position would join the route
-     * and which way it would walk from there.
+     * Shows where an NPC standing at the player's position would join the route and
+     * which way it would walk from there.
      */
     private void showEntry(Player player, RouteLayout layout, Location[] locations, int entry, boolean loops) {
         Location target = locations[entry];
@@ -1422,8 +1430,8 @@ public final class RouteGuiService implements Listener {
         }
         List<BehaviourAction> actions = point.actions();
         for (int action = 0; action < actions.size(); action++) {
-            String summary = dev.blockfolk.util.TextUtil.abbreviateSingleLine(
-                    actionSummarizer.apply(actions.get(action)), LABEL_SUMMARY_LENGTH);
+            String summary = dev.blockfolk.util.TextUtil
+                    .abbreviateSingleLine(actionSummarizer.apply(actions.get(action)), LABEL_SUMMARY_LENGTH);
             lines.add(LegacyText.GRAY + (action + 1) + ". " + LegacyText.WHITE + summary);
         }
         if (!lines.isEmpty())
@@ -1510,7 +1518,10 @@ public final class RouteGuiService implements Listener {
         }
     }
 
-    /** A chevron pointing from {@code from} toward {@code to}, at a fraction of the way. */
+    /**
+     * A chevron pointing from {@code from} toward {@code to}, at a fraction of the
+     * way.
+     */
     private void showChevron(Player player, Location from, Location to, double fraction, Particle.DustOptions dust) {
         Vector direction = to.toVector().subtract(from.toVector());
         double distance = direction.length();
@@ -1526,8 +1537,7 @@ public final class RouteGuiService implements Listener {
         }
         Vector back = unit.clone().multiply(-0.45);
         showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).add(side.clone().multiply(0.25)), dust);
-        showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).subtract(side.clone().multiply(0.25)),
-                dust);
+        showShortParticleLine(player, arrowTip, arrowTip.clone().add(back).subtract(side.clone().multiply(0.25)), dust);
     }
 
     private void showShortParticleLine(Player player, Location from, Location to, Particle.DustOptions dust) {

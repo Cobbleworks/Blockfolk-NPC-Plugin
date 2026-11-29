@@ -396,8 +396,7 @@ public final class NpcConversationService {
     }
 
     private boolean respondsToNpc(NpcInstance instance) {
-        return !quiet.test(instance) && definitions.find(instance.getDefinitionKey())
-                .map(instance::aiSettings)
+        return !quiet.test(instance) && definitions.find(instance.getDefinitionKey()).map(instance::aiSettings)
                 .map(settings -> settings.enabled() && settings.hasContext() && settings.respondToNpc()).orElse(false);
     }
 

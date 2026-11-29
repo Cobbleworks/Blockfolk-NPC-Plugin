@@ -130,8 +130,8 @@ public final class RouteRepository {
 
     /**
      * Gives {@code target} its own copy of every route {@code source} owns and
-     * repoints the target's references, and those inside the copied routes, at
-     * the copies.
+     * repoints the target's references, and those inside the copied routes, at the
+     * copies.
      */
     public void copyOwnedRoutes(NpcDefinition source, NpcDefinition target) {
         Map<String, String> copies = new LinkedHashMap<>();

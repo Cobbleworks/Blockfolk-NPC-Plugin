@@ -15,11 +15,11 @@ import dev.blockfolk.model.RoutePoint;
  * Tracks an NPC's position on a route and decides where it walks next.
  *
  * <p>
- * An NPC joins at the nearest point and walks the {@link RouteLayout} order.
- * At an end of a loop it continues to the other end. At an end of a line, or
- * of a loop whose closing leg turned out to be unwalkable, it turns around and
- * walks the points back. Unreachable points are skipped in favour of the
- * nearest one still reachable.
+ * An NPC joins at the nearest point and walks the {@link RouteLayout} order. At
+ * an end of a loop it continues to the other end. At an end of a line, or of a
+ * loop whose closing leg turned out to be unwalkable, it turns around and walks
+ * the points back. Unreachable points are skipped in favour of the nearest one
+ * still reachable.
  */
 final class RouteProgress {
 
@@ -60,7 +60,9 @@ final class RouteProgress {
         return points.get(targetIndex);
     }
 
-    /** Where the current leg started, or null when the NPC joined from elsewhere. */
+    /**
+     * Where the current leg started, or null when the NPC joined from elsewhere.
+     */
     RoutePoint legStart() {
         return legFromIndex < 0 ? null : points.get(legFromIndex);
     }
@@ -105,10 +107,9 @@ final class RouteProgress {
     }
 
     /**
-     * Turn Around: walk back the way the NPC came. Standing on the point it
-     * last reached, it heads for the point before; part-way along a leg, it
-     * returns to the point it left. Before any point was reached, only the
-     * direction flips.
+     * Turn Around: walk back the way the NPC came. Standing on the point it last
+     * reached, it heads for the point before; part-way along a leg, it returns to
+     * the point it left. Before any point was reached, only the direction flips.
      */
     void reverse(Location current) {
         failedTargets.clear();
@@ -149,7 +150,9 @@ final class RouteProgress {
         return layout.loops() && !closingLegBlocked;
     }
 
-    /** Targets the next point from {@code index}, turning around at a line's end. */
+    /**
+     * Targets the next point from {@code index}, turning around at a line's end.
+     */
     private void advanceFrom(int index) {
         int next = step(index, direction);
         if (next < 0) {

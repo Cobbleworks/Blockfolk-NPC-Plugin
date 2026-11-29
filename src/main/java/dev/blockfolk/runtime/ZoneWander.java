@@ -15,10 +15,10 @@ import dev.blockfolk.model.ZoneShape;
  *
  * <p>
  * Spots are sampled at random, but the pick prefers ones a fair walk away
- * ({@link #MIN_HOP}..{@link #MAX_HOP} blocks) and far from the spots it
- * visited recently. NPCs therefore cross the whole area over time instead of
- * shuffling around in one corner. An NPC outside the zone heads for the
- * nearest sampled spot inside it.
+ * ({@link #MIN_HOP}..{@link #MAX_HOP} blocks) and far from the spots it visited
+ * recently. NPCs therefore cross the whole area over time instead of shuffling
+ * around in one corner. An NPC outside the zone heads for the nearest sampled
+ * spot inside it.
  */
 final class ZoneWander {
 
@@ -70,14 +70,16 @@ final class ZoneWander {
         return routeKey.equals(candidateKey) && corners.equals(candidateCorners);
     }
 
-    /** The spot being walked to, or null while lingering or before the first pick. */
+    /**
+     * The spot being walked to, or null while lingering or before the first pick.
+     */
     Spot target() {
         return target;
     }
 
     /**
-     * Counts down a linger or retry delay. Returns true once the NPC should
-     * walk, i.e. it has a target or should pick one now.
+     * Counts down a linger or retry delay. Returns true once the NPC should walk,
+     * i.e. it has a target or should pick one now.
      */
     boolean ready() {
         if (waitTicks > 0) {

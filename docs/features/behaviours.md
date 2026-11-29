@@ -57,7 +57,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 | World & inventory | Interact, Mine Blocks, Take Item, Show Inventory, Drop Inventory, Harvest, Open Shop |
 | Combat | Start Combat, Change Fight Options |
 | Animation | Sleeping, Swimming, Fall Flying, Standing, Sneaking, Sitting, Wave, Jump |
-| Scenes | Start Scene, Stop Scene, Next Beat |
+| Scenes | Start Scene, Stop Scene, Next Beat, Player Task (in scene beats only) |
 
 **Move To** pauses the rest of its action sequence until the NPC arrives. If it cannot arrive, the sequence continues after 30 seconds.
 

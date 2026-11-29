@@ -1,6 +1,6 @@
 # Commands & permissions
 
-`/bf` and `/blockfolk` open the NPC preset browser. NPC administration requires `blockfolk.admin`, granted to server operators by default. Players can use `/bf config ai mute-me` without that permission.
+`/bf` and `/blockfolk` open the NPC preset browser. NPC administration requires `blockfolk.admin`, granted to server operators by default. Players can use `/bf config ai mute-me` and `/bf task` without that permission.
 
 | Command | Description |
 | --- | --- |
@@ -11,6 +11,8 @@
 | `/bf scene <scene>` | Open a scene's script. |
 | `/bf scene start <scene>` | Start a scene now. Skip reasons are shown to you. Also works from the console. |
 | `/bf scene stop <scene>` | End a running scene with its wrap-up; again to end it at once. Also works from the console. |
+| `/bf task` | List your scene tasks, each scene with a clickable **[Dismiss]**. Any player. |
+| `/bf task dismiss [number]` | Drop your tasks and cancel the scenes that gave them; with a number, only that scene from `/bf task`. Any player. |
 | `/bf abilities` | Open the shared attack library and editor. |
 | `/bf shops` | Open the shared shop library. |
 | `/bf shop` | Open the shared shop library. |

@@ -117,7 +117,7 @@ class ZoneWanderTest {
         ZoneShape shape = ZoneShape.of(SQUARE);
         List<int[]> asked = new ArrayList<>();
         wander(2).chooseTarget(shape, 30.5, 30.5, (x, z, min, max) -> {
-            asked.add(new int[] { min, max });
+            asked.add(new int[]{min, max});
             return OptionalInt.of(64);
         });
         assertFalse(asked.isEmpty());

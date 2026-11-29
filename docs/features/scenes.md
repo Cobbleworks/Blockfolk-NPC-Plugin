@@ -72,6 +72,28 @@ The NPCs stay in the scene from the first beat to the last. Between beats they a
 
 The **Next Beat** action moves the scene on to its next beat. Put it in a **While Active** row, for example **While Active: On Right-Click**, or in a question answer, and set the beat to **Only by Next Beat**: the scene then waits until a player talks to the NPC. Several Next Beat actions in the same beat move the scene on only once. Outside a scene, Next Beat does nothing.
 
+### Player tasks
+
+A **Player Task** action turns a beat into a small quest. The role's row stops at the action until the scene's player has done the task, then goes on with its next action. Because a beat that moves on **When everyone is done** or **When one role is done** waits for that row, the task holds the scene. Player Task is in the **Scenes** group of the action picker and only appears for beat rows.
+
+| Task | Done when the player… |
+| --- | --- |
+| **Go To Location** | stands within the radius (3 blocks by default) of a clicked block, a location marker, where you stood, or a saved location. |
+| **Defeat Mobs or NPCs** | has defeated the amount of a mob type, of an NPC preset, or of any hostile mob. Other NPCs never count. |
+| **Deliver Items** | right-clicks the receiving NPC with the items in their inventory. Each click hands over as many as are still needed; the items are used up. |
+| **Talk to NPC** | right-clicks the NPC. The NPC's own right-click reaction still plays. |
+| **Use Block** | right-clicks the chosen block (a lever, button, door, chest…) or steps on it, for pressure plates. |
+
+Deliveries and talks go to **This NPC** (any NPC playing the role that gives the task), another role of the same scene, or, with shift-click, any NPC preset anywhere. Each task gets an automatic text such as *Bring Wheat to Farmer*; set your own in the **Text** button. Left-click a Player Task in its row to edit it, shift-left-click to replace it.
+
+**Who gets the task.** The scene's player is whoever started it: the player who walked into its area, or who clicked the NPC whose action started it. Scenes started by time or weather have no player; their first task goes to the first player who comes within 8 blocks of the NPC giving it, and that player becomes the scene's player, so later beats talk to them too. When several NPCs play the role, they share one task.
+
+**Sidebar.** Open tasks show in the player's sidebar, grouped by scene, with progress such as *2/5* and the time left when the beat moves on after a set time, or the scene ends after a set time or at a time of day. While the sidebar is shown, the player gets a scoreboard of their own; their previous one comes back when their last task is gone.
+
+**Running out.** A task ends unfinished when its beat moves on without it or the scene ends, so a scene that ends **At a time of day** or **After a set time** turns its tasks into timed ones. The player reads *Task over* in chat.
+
+**Dismissing.** `/bf task` lists a player's tasks; `/bf task dismiss` drops them and cancels the scenes behind them at once, without wrap-up. Every player can use both.
+
 ## Scenes and AI
 
 NPCs with [AI behaviour](./ai-behaviour.md) and **Respond to NPCs** answer what nearby NPCs say, including scripted **Send Dialog** lines. In a scripted conversation this gets in the way: the AI starts replying to the script, and those replies start more replies. (**Show Holo Dialog** never starts AI replies.)
@@ -148,7 +170,7 @@ Set `scenes.notify-skipped: false` in `config.yml` to stop the chat messages for
 
 Both work from a player or the console, so quest plugins and command blocks can use them. **Stop** runs every role's wrap-up; stopping again during the wrap-up ends the scene at once.
 
-NPC actions can do the same: **Start Scene** and **Stop Scene** are in the **Scenes** group of the action picker, along with **Next Beat**. Start Scene runs one tick later, so a scene's last action can start the next scene with the same NPCs. For steps of the same moment, use beats instead of a follow-up scene.
+NPC actions can do the same: **Start Scene** and **Stop Scene** are in the **Scenes** group of the action picker, along with **Next Beat** and **Player Task**. Start Scene runs one tick later, so a scene's last action can start the next scene with the same NPCs. For steps of the same moment, use beats instead of a follow-up scene.
 
 The scene icon's tooltip shows these chains: **Leads to** lists the scenes its Start Scene actions start, and **Follows** lists the scenes that start it.
 

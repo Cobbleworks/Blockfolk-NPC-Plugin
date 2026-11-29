@@ -62,9 +62,8 @@ public record AiCharacterDraft(String identity, String behaviour, String goal, S
     }
 
     /**
-     * Reads the model's answer. Tolerates a fenced code block or text around
-     * the object; throws {@link IllegalStateException} when no usable section
-     * exists.
+     * Reads the model's answer. Tolerates a fenced code block or text around the
+     * object; throws {@link IllegalStateException} when no usable section exists.
      */
     static AiCharacterDraft parse(String response) {
         if (response == null) {

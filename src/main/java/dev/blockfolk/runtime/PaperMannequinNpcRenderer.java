@@ -287,8 +287,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
     /**
      * Whatever the NPC rides other than its own sitting seat: a minecart or boat,
      * but also a seat of another plugin (SteelFleet vehicles mount riders on item
-     * displays). Every ride counts, so the stored position and the navigator
-     * follow the NPC wherever it is carried and get out.
+     * displays). Every ride counts, so the stored position and the navigator follow
+     * the NPC wherever it is carried and get out.
      */
     private Entity transport(Mannequin mannequin) {
         Entity vehicle = mannequin.getVehicle();
