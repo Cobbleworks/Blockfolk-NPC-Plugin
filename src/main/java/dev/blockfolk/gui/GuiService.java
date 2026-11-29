@@ -2523,8 +2523,8 @@ public final class GuiService implements Listener {
                         + " actions, starting as a copy of the preset's."));
             }
             reopen.run();
-        } else if (slot % 9 == 1) {
-            // "Add Action" button in column 1 — always appends at the end
+        } else if (slot % 9 == 1 || (column >= actions.size() && column < 7)) {
+            // "Add Action" button in column 1, or any empty slot in the row — always appends at the end
             if (actions.size() < MAX_ROW_ACTIONS)
                 openActionPicker(player, definition, behaviourEvent, lane, actions.size(), holder.page());
         } else if (column < 0 || column >= 7) {
