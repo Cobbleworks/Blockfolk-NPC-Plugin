@@ -36,8 +36,8 @@ public interface NpcRenderer {
     Optional<LivingEntity> findLivingEntity(NpcInstance instance);
 
     /**
-     * The minecart or boat the NPC is riding, if any. The sitting seat is not a
-     * vehicle.
+     * The vehicle the NPC is riding, if any: a minecart, a boat, or another
+     * plugin's seat. The sitting seat is not a vehicle.
      */
     default Optional<Entity> vehicle(NpcInstance instance) {
         return Optional.empty();

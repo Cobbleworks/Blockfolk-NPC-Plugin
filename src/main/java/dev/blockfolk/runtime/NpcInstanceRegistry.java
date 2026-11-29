@@ -382,7 +382,7 @@ public final class NpcInstanceRegistry implements Listener {
         navigationService.destroy(instance);
     }
 
-    /** The minecart or boat this NPC is riding, if any. */
+    /** The vehicle this NPC is riding, if any: a minecart, a boat, or another plugin's seat. */
     public Optional<Entity> vehicle(NpcInstance instance) {
         if (!instances.containsKey(instance.getId()))
             return Optional.empty();
