@@ -1,6 +1,6 @@
 # Routes
 
-Routes are walking paths owned by individual NPC presets. Depending on the shape you draw, NPCs walk them in a loop or back and forth. Open **Routes** in an NPC's menu to manage its routes, or use `/bf routes` to browse routes across NPCs.
+Routes are walking paths owned by individual NPC presets. Depending on the shape you draw, NPCs walk them in a loop or back and forth. [Zones](#zones) are outlined areas NPCs wander around in instead. Open **Routes** in an NPC's menu to manage its routes, or use `/bf routes` to browse routes across NPCs.
 
 ## Create a route
 
@@ -58,10 +58,26 @@ Use these behaviour actions:
 
 AI can also start or pause the configured route when those capabilities are enabled.
 
+## Zones
+
+A zone is an outlined area instead of a path. NPCs on a zone wander around inside it: they walk to a spot, linger there for a few seconds, then head somewhere else. They prefer spots a fair walk away (about 6 to 28 blocks) and far from where they have just been, so over time they cover the whole area instead of staying in one corner. Use zones to make a village square, a market, or a town feel lived in.
+
+Zones are assigned like routes. Choose **Create Zone** next to **Create Route** in a **Set Route** picker or in an NPC's **Routes** menu, enter a name, and click the zone's corners with the editor shard:
+
+- Left-click blocks to add corners, and shift-right-click a corner to remove it. A zone needs at least three corners.
+- Click corners in any order. A new corner bends the edge of the outline it is closest to, so to widen the zone, click just outside the edge you want to move.
+- The outline is drawn in yellow, with a numbered label on each corner. While you hold the shard, the action bar says whether you are standing inside the zone.
+- The zone's height follows its corners: NPCs may stand from 4 blocks below the lowest corner to 4 blocks above the highest one. Click corners on the ground, and hills inside the zone work without any further setup.
+- Corners have no actions. NPCs wander anywhere inside the outline, picking spots with solid ground and room to stand. They take ground floors over roofs, and they do not walk onto fences, walls, campfires, or magma.
+
+An NPC outside its zone walks in at the nearest side first. **Pause Route** and **Resume Route** work as on routes. **Turn Around** makes the NPC give up its current spot and pick another one.
+
+To fill an area with people, give one preset the zone and add a few variants of it with their own spawn points, skins, and labels. Every variant wanders on its own. A behaviour row such as **At Evening → Set Route** can send them to another zone or route for the night.
+
 ## Route browser tools
 
 The root route browser groups routes under folders named after their owning NPC presets, whether or not an action currently uses them. Legacy routes with no owner remain visible at the root. Older shared routes are copied for each NPC that referenced them when the plugin loads.
 
 NPC folders follow the saved NPC preset order. Deleting an NPC preset also deletes its routes.
 
-Left-click a route to edit its points, middle-click to rename it in chat, or shift-right-click to remove it. Type `cancel` to stop a rename. Deleting a route removes direct and question-branch references and unassigns affected presets. The back button in an NPC's Routes menu returns to that NPC's menu.
+Left-click a route to edit its points (or a zone to edit its corners), middle-click to rename it in chat, or shift-right-click to remove it. Type `cancel` to stop a rename. Deleting a route removes direct and question-branch references and unassigns affected presets. The back button in an NPC's Routes menu returns to that NPC's menu.

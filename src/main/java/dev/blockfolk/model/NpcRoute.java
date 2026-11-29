@@ -7,17 +7,48 @@ import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 
+/**
+ * A route NPCs walk point by point, or a zone ({@link #isZone()}): an outline
+ * whose corners enclose an area NPCs wander around in. Both are assigned the
+ * same way (Set Route, AI route choice); only how they are walked differs.
+ */
 public final class NpcRoute {
 
     private final String key;
+    private final boolean zone;
     private String displayName;
     private String ownerKey;
     private final List<RoutePoint> points = new ArrayList<>();
     private RouteLayout layout;
+    private ZoneShape zoneShape;
 
     public NpcRoute(String key) {
+        this(key, false);
+    }
+
+    public NpcRoute(String key, boolean zone) {
         this.key = normalizeKey(key);
+        this.zone = zone;
         this.displayName = this.key;
+    }
+
+    /** Whether this is a zone, whose points are the corners of its outline. */
+    public boolean isZone() {
+        return zone;
+    }
+
+    /** "zone" or "route", for messages. */
+    public String kindName() {
+        return zone ? "zone" : "route";
+    }
+
+    /** A copy with the same kind, name and points under another key and owner. */
+    public NpcRoute copyAs(String newKey, String newOwnerKey) {
+        NpcRoute copy = new NpcRoute(newKey, zone);
+        copy.setDisplayName(displayName);
+        copy.setOwnerKey(newOwnerKey);
+        copy.points.addAll(points);
+        return copy;
     }
 
     public static NpcRoute create(String displayName) {
@@ -112,7 +143,7 @@ public final class NpcRoute {
             }
         }
         if (changed) {
-            layout = null;
+            clearShapes();
         }
         return changed;
     }
@@ -128,7 +159,7 @@ public final class NpcRoute {
             RoutePoint point = points.get(index);
             points.set(index, point.withActions(replaceRoute(point.actions(), oldKey, newKey)));
         }
-        layout = null;
+        clearShapes();
     }
 
     private static boolean matchesRoute(String value, String key) {
@@ -167,15 +198,48 @@ public final class NpcRoute {
             return false;
         }
         points.add(point);
-        layout = null;
+        clearShapes();
+        return true;
+    }
+
+    /**
+     * Adds a zone corner where it bends the nearest outline edge (see
+     * {@link ZoneShape#insertionIndex}); {@link #addPoint} appends instead,
+     * which loading and copying need to keep the stored order.
+     */
+    public boolean addCorner(RoutePoint corner) {
+        Objects.requireNonNull(corner, "corner");
+        if (!points.isEmpty() && !points.getFirst().worldName().equals(corner.worldName())) {
+            throw new IllegalArgumentException("All zone corners must be in the same world.");
+        }
+        if (findPoint(corner).isPresent()) {
+            return false;
+        }
+        points.add(ZoneShape.insertionIndex(points, corner), corner.withActions(List.of()));
+        clearShapes();
         return true;
     }
 
     public boolean removePoint(RoutePoint point) {
         boolean removed = points.removeIf(existing -> existing.isSameBlock(point));
         if (removed)
-            layout = null;
+            clearShapes();
         return removed;
+    }
+
+    private void clearShapes() {
+        layout = null;
+        zoneShape = null;
+    }
+
+    /** A zone's area, or null for a route or a zone with fewer than three corners. */
+    public ZoneShape zoneShape() {
+        if (!zone)
+            return null;
+        ZoneShape cached = zoneShape;
+        if (cached == null)
+            zoneShape = cached = ZoneShape.of(points);
+        return cached;
     }
 
     public Optional<RoutePoint> findPoint(RoutePoint point) {
@@ -188,7 +252,7 @@ public final class NpcRoute {
             return false;
         }
         points.set(index, replacement);
-        layout = null;
+        clearShapes();
         return true;
     }
 

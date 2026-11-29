@@ -130,7 +130,8 @@ public final class RouteLegProbe {
         List<Leg> legs = new ArrayList<>();
         for (NpcRoute route : watched) {
             List<RoutePoint> source = route.getPoints();
-            if (source.size() < 2)
+            // Zones have no legs; NPCs wander anywhere inside the outline.
+            if (route.isZone() || source.size() < 2)
                 continue;
             RouteLayout layout = route.layout();
             List<RoutePoint> points = layout.points();

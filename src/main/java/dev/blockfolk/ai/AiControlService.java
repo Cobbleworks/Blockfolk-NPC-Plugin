@@ -253,7 +253,7 @@ public final class AiControlService {
 
     private List<AiRouteOption> routesOf(NpcDefinition definition) {
         try {
-            return assignedRoutes.apply(definition).stream().filter(route -> route.waypoints() > 0)
+            return assignedRoutes.apply(definition).stream().filter(route -> route.waypoints() >= (route.zone() ? 3 : 1))
                     .sorted(Comparator.comparing(AiRouteOption::key)).toList();
         } catch (RuntimeException error) {
             plugin.getLogger().log(Level.WARNING, "Could not list routes for " + definition.getKey(), error);
@@ -1767,7 +1767,9 @@ public final class AiControlService {
             targets.bindRoute(route.key(), route.displayName());
             String name = route.displayName() == null ? "" : route.displayName().trim();
             entries.add(route.key() + " (" + (name.isEmpty() || name.equalsIgnoreCase(route.key()) ? "" : name + ", ")
-                    + route.waypoints() + (route.waypoints() == 1 ? " waypoint" : " waypoints")
+                    + (route.zone()
+                            ? "area to wander around in"
+                            : route.waypoints() + (route.waypoints() == 1 ? " waypoint" : " waypoints"))
                     + (route.key().equals(current) ? ", current" : "") + ")");
         }
         out.append(String.join("; ", entries))

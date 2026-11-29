@@ -51,6 +51,7 @@ import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.RouteLayout;
 import dev.blockfolk.model.RoutePoint;
+import dev.blockfolk.model.ZoneShape;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.LocationRepository;
 import dev.blockfolk.repository.RouteRepository;
@@ -76,6 +77,11 @@ public final class RouteGuiService implements Listener {
     private static final Color BLOCKED_COLOR = Color.fromRGB(255, 55, 55);
     /** From the editing player to the point an NPC standing there would join at. */
     private static final Color ENTRY_COLOR = Color.fromRGB(240, 240, 240);
+    /** A zone's outline and corners. */
+    private static final Color ZONE_EDGE_COLOR = Color.fromRGB(255, 215, 70);
+    private static final Color ZONE_CORNER_COLOR = Color.fromRGB(255, 140, 20);
+    /** The slot next to Create Route in browsers and pickers. */
+    public static final int CREATE_ZONE_SLOT = 52;
     private static final double ENTRY_PARTICLE_SPACING = 1.2;
     private static final int LABEL_SUMMARY_LENGTH = 34;
     private final JavaPlugin plugin;
@@ -185,7 +191,12 @@ public final class RouteGuiService implements Listener {
         openRoutes(player, "", requestedPage, null);
     }
 
-    public void createRoute(Player player, String ownerKey, Consumer<NpcRoute> onCreated, Consumer<Player> onFinished) {
+    /**
+     * Asks for a name, creates a route (or a zone) owned by the NPC, and hands
+     * the player the editor shard for it.
+     */
+    public void createRoute(Player player, String ownerKey, boolean zone, Consumer<NpcRoute> onCreated,
+            Consumer<Player> onFinished) {
         if (ownerKey == null || definitionRepository.find(ownerKey).isEmpty()) {
             player.sendMessage(UiText.error("That NPC no longer exists."));
             return;
@@ -196,16 +207,17 @@ public final class RouteGuiService implements Listener {
             else
                 openNpcRoutes(player, ownerKey);
         };
-        chatInputService.request(player, "Enter the route name:", value -> {
+        String kind = zone ? "zone" : "route";
+        chatInputService.request(player, "Enter the " + kind + " name:", value -> {
             if (definitionRepository.find(ownerKey).isEmpty()) {
                 player.sendMessage(UiText.error("That NPC no longer exists."));
                 return;
             }
             try {
-                NpcRoute route = new NpcRoute(ownerKey + "/" + NpcRoute.normalizeKey(value));
+                NpcRoute route = new NpcRoute(ownerKey + "/" + NpcRoute.normalizeKey(value), zone);
                 route.setDisplayName(value);
                 if (routeRepository.find(route.getKey()).isPresent()) {
-                    player.sendMessage(UiText.error("A route with that key already exists."));
+                    player.sendMessage(UiText.error("A route or zone with that key already exists."));
                     reopen.run();
                     return;
                 }
@@ -249,11 +261,20 @@ public final class RouteGuiService implements Listener {
                 continue;
             }
             NpcRoute route = entry.route();
-            inventory.setItem(index - from,
-                    routeItem(route, List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
-                            LegacyText.GRAY + "Points: " + LegacyText.WHITE + route.getPoints().size(), "",
-                            GuiItems.hint("Left-click", "edit points in the world"),
-                            GuiItems.hint("Middle-click", "rename"), GuiItems.danger("Shift-right-click", "delete"))));
+            List<String> routeLore = new ArrayList<>();
+            routeLore.add(LegacyText.DARK_GRAY + "Key: " + route.getKey());
+            if (route.isZone()) {
+                routeLore.add(LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- NPCs wander around inside");
+                routeLore.add(LegacyText.GRAY + "Corners: " + LegacyText.WHITE + route.getPoints().size()
+                        + (route.zoneShape() == null ? LegacyText.RED + " (needs at least 3)" : ""));
+            } else {
+                routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + route.getPoints().size());
+            }
+            routeLore.add("");
+            routeLore.add(GuiItems.hint("Left-click", route.isZone() ? "edit corners in the world" : "edit points in the world"));
+            routeLore.add(GuiItems.hint("Middle-click", "rename"));
+            routeLore.add(GuiItems.danger("Shift-right-click", "delete"));
+            inventory.setItem(index - from, routeItem(route, routeLore));
         }
         String npcKey = npcKeyForFolder(folder, returnNpcKey);
         if (entries.isEmpty())
@@ -270,14 +291,17 @@ public final class RouteGuiService implements Listener {
                         List.of(LegacyText.GRAY + "Routes: " + LegacyText.WHITE + routeRepository.findAll().size(),
                                 LegacyText.GRAY + "View: " + LegacyText.WHITE + routeBrowserLabel(folder),
                                 LegacyText.DARK_GRAY + "NPCs join at their nearest point. Closed",
-                                LegacyText.DARK_GRAY + "shapes loop, open ones walk back and forth")));
+                                LegacyText.DARK_GRAY + "shapes loop, open ones walk back and forth",
+                                LegacyText.DARK_GRAY + "In a zone, NPCs wander around the outlined area")));
         inventory.setItem(GuiItems.BACK_SLOT,
                 GuiItems.back(returnNpcKey != null && folder.equals("npc:" + returnNpcKey)
                         ? "the NPC menu"
                         : folder.isEmpty() ? "the main menu" : "all routes"));
-        if (npcKey != null)
+        if (npcKey != null) {
             inventory.setItem(GuiItems.CREATE_SLOT, GuiItems.create("Create Route",
                     "Owned by " + routeBrowserLabel("npc:" + npcKey), "Then place its points in the world"));
+            inventory.setItem(CREATE_ZONE_SLOT, createZoneItem("Owned by " + routeBrowserLabel("npc:" + npcKey)));
+        }
         if (page + 1 < pages)
             inventory.setItem(GuiItems.NEXT_SLOT, GuiItems.nextPage(page, pages));
         GuiLayout.fillMainBar(inventory);
@@ -502,7 +526,9 @@ public final class RouteGuiService implements Listener {
 
         RoutePoint point = RoutePoint.fromBlock(event.getClickedBlock());
         boolean changed = false;
-        if (action == Action.LEFT_CLICK_BLOCK) {
+        if (route.isZone()) {
+            changed = editZoneCorner(player, route, point, action);
+        } else if (action == Action.LEFT_CLICK_BLOCK) {
             try {
                 changed = route.addPoint(point);
                 if (changed) {
@@ -539,6 +565,32 @@ public final class RouteGuiService implements Listener {
             player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.7f,
                     action == Action.RIGHT_CLICK_BLOCK ? 0.7f : 1.2f);
         }
+    }
+
+    /** Left-click adds a corner, shift-right-click removes one; corners have no actions. */
+    private boolean editZoneCorner(Player player, NpcRoute zone, RoutePoint corner, Action action) {
+        if (action == Action.LEFT_CLICK_BLOCK) {
+            try {
+                if (!zone.addCorner(corner)) {
+                    player.sendMessage(UiText.warning("That block is already a corner of this zone."));
+                    return false;
+                }
+            } catch (IllegalArgumentException exception) {
+                player.sendMessage(UiText.error("A zone cannot have corners in different worlds."));
+                return false;
+            }
+            int missing = ZoneShape.MIN_CORNERS - zone.getPoints().size();
+            player.sendMessage(UiText.success("Added zone corner " + zone.getPoints().size() + "."
+                    + (missing > 0 ? " Add " + missing + " more to enclose an area." : "")));
+            return true;
+        }
+        if (player.isSneaking()) {
+            boolean removed = zone.removePoint(corner);
+            player.sendMessage(UiText.info(removed ? "Removed zone corner." : "That block is not a corner of this zone."));
+            return removed;
+        }
+        player.sendMessage(UiText.info("Zone corners have no actions. NPCs wander anywhere inside the outline."));
+        return false;
     }
 
     @EventHandler
@@ -638,7 +690,8 @@ public final class RouteGuiService implements Listener {
         event.getItemDrop().remove();
         editSessions.remove(player.getUniqueId());
         removeRouteLabels(player.getUniqueId());
-        player.sendMessage(UiText.success("Finished editing the route."));
+        boolean zone = routeRepository.find(session.routeKey()).map(NpcRoute::isZone).orElse(false);
+        player.sendMessage(UiText.success("Finished editing the " + (zone ? "zone" : "route") + "."));
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
                 if (session.onFinished() == null)
@@ -673,11 +726,12 @@ public final class RouteGuiService implements Listener {
             openLocations(player, "", 0, folder, page, returnNpcKey);
             return;
         }
-        if (event.getRawSlot() == GuiItems.CREATE_SLOT) {
+        if (event.getRawSlot() == GuiItems.CREATE_SLOT || event.getRawSlot() == CREATE_ZONE_SLOT) {
             String npcKey = npcKeyForFolder(folder, returnNpcKey);
             if (npcKey != null)
-                createRoute(player, npcKey,
-                        route -> player.sendMessage(UiText.success("Created route '" + route.getDisplayName() + "'.")),
+                createRoute(player, npcKey, event.getRawSlot() == CREATE_ZONE_SLOT,
+                        route -> player.sendMessage(UiText
+                                .success("Created " + route.kindName() + " '" + route.getDisplayName() + "'.")),
                         p -> openRoutes(p, folder, page, returnNpcKey));
             return;
         }
@@ -703,16 +757,17 @@ public final class RouteGuiService implements Listener {
         NpcRoute route = entry.route();
         if (event.getClick() == ClickType.MIDDLE) {
             String routeKey = route.getKey();
-            chatInputService.request(player, "Enter a new route name:", value -> {
+            chatInputService.request(player, "Enter a new " + route.kindName() + " name:", value -> {
                 NpcRoute current = routeRepository.find(routeKey).orElse(null);
                 if (current == null) {
-                    player.sendMessage(UiText.error("That route no longer exists."));
+                    player.sendMessage(UiText.error("That " + route.kindName() + " no longer exists."));
                 } else if (value.isBlank()) {
-                    player.sendMessage(UiText.error("Route names cannot be blank."));
+                    player.sendMessage(UiText.error("Names cannot be blank."));
                 } else {
                     current.setDisplayName(value);
                     routeRepository.save(current);
-                    player.sendMessage(UiText.success("Route renamed to '" + current.getDisplayName() + "'."));
+                    player.sendMessage(UiText.success(
+                            (current.isZone() ? "Zone" : "Route") + " renamed to '" + current.getDisplayName() + "'."));
                 }
                 openRoutes(player, folder, page, returnNpcKey);
             }, () -> openRoutes(player, folder, page, returnNpcKey));
@@ -924,16 +979,16 @@ public final class RouteGuiService implements Listener {
         if (behaviourService != null)
             behaviourService.removeRoute(route.getKey());
         routeRepository.delete(route);
-        player.sendMessage(UiText
-                .success("Deleted route '" + route.getDisplayName() + "' and unassigned " + affected + " preset(s)."));
+        player.sendMessage(UiText.success("Deleted " + route.kindName() + " '" + route.getDisplayName()
+                + "' and unassigned " + affected + " preset(s)."));
         openRoutes(player, holder.folder(), holder.page(), holder.returnNpcKey());
     }
 
     private void openDeleteConfirmation(Player player, NpcRoute route, String folder, int page, String returnNpcKey) {
         Inventory inventory = Bukkit.createInventory(new DeleteRouteHolder(route.getKey(), folder, page, returnNpcKey),
-                27, UiText.title("Delete Route", route.getDisplayName()));
-        inventory.setItem(11,
-                GuiItems.confirm(List.of("Permanently deletes this route", "NPC presets using it will be unassigned")));
+                27, UiText.title(route.isZone() ? "Delete Zone" : "Delete Route", route.getDisplayName()));
+        inventory.setItem(11, GuiItems.confirm(List.of("Permanently deletes this " + route.kindName(),
+                "NPC presets using it will be unassigned")));
         inventory.setItem(15, GuiItems.cancel());
         GuiLayout.fillMainBar(inventory);
         player.openInventory(inventory);
@@ -999,15 +1054,28 @@ public final class RouteGuiService implements Listener {
                     .forEach(leftover -> player.getWorld().dropItemNaturally(player.getLocation(), leftover));
         }
         player.closeInventory();
-        player.sendMessage(UiText.info("Editing route '" + route.getDisplayName() + "'."));
-        player.sendMessage(UiText.prompt(
-                "Left-click blocks to add, right-click to edit waypoint actions, shift-right-click to remove, and drop the shard to save and finish."));
+        player.sendMessage(UiText.info("Editing " + route.kindName() + " '" + route.getDisplayName() + "'."));
+        player.sendMessage(UiText.prompt(route.isZone()
+                ? "Left-click blocks to add outline corners, shift-right-click to remove one, and drop the shard to save and finish."
+                : "Left-click blocks to add, right-click to edit waypoint actions, shift-right-click to remove, and drop the shard to save and finish."));
         showRoutePoints(player, route);
     }
 
     private ItemStack createWand(NpcRoute route, UUID token) {
         ItemStack wand = new ItemStack(Material.AMETHYST_SHARD);
         ItemMeta meta = wand.getItemMeta();
+        if (route.isZone()) {
+            meta.displayName(LegacyText.component(LegacyText.YELLOW + "Zone Editor: " + route.getDisplayName()));
+            meta.lore(LegacyText.components(List.of(
+                    LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
+                    LegacyText.YELLOW + "Left-click a block: add outline corner",
+                    LegacyText.GRAY + "New corners bend the nearest edge",
+                    LegacyText.YELLOW + "Shift-right-click: remove corner",
+                    LegacyText.GOLD + "NPCs wander anywhere inside the outline",
+                    LegacyText.GRAY + "Height follows the corners, " + ZoneShape.VERTICAL_MARGIN + " blocks either way",
+                    LegacyText.GRAY + "The action bar shows if you stand inside",
+                    LegacyText.GREEN + "Drop: save and finish")));
+        } else {
         meta.displayName(LegacyText.component(LegacyText.LIGHT_PURPLE + "Route Editor: " + route.getDisplayName()));
         meta.lore(LegacyText.components(List.of(LegacyText.GRAY + "Unique editor: " + token.toString().substring(0, 8),
                 LegacyText.YELLOW + "Left-click a block: add point",
@@ -1018,6 +1086,7 @@ public final class RouteGuiService implements Listener {
                 LegacyText.GRAY + "The white line shows where an NPC here would join",
                 LegacyText.RED + "Red legs are unreachable (checked while held)",
                 LegacyText.GREEN + "Drop: save and finish")));
+        }
         meta.setEnchantmentGlintOverride(true);
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         meta.getPersistentDataContainer().set(wandRouteKey, PersistentDataType.STRING, route.getKey());
@@ -1084,7 +1153,7 @@ public final class RouteGuiService implements Listener {
             NpcRoute route = routeRepository.find(entry.getValue().routeKey()).orElse(null);
             if (player != null && player.isOnline() && route != null) {
                 showRoutePoints(player, route);
-                if (validSession(player, player.getInventory().getItemInMainHand()) != null)
+                if (!route.isZone() && validSession(player, player.getInventory().getItemInMainHand()) != null)
                     probed.add(route);
             }
         }
@@ -1174,6 +1243,10 @@ public final class RouteGuiService implements Listener {
             removeRouteLabels(player.getUniqueId());
             return;
         }
+        if (route.isZone()) {
+            showZone(player, route);
+            return;
+        }
         RouteLayout layout = route.layout();
         List<RoutePoint> points = layout.points();
         List<RoutePoint> source = route.getPoints();
@@ -1214,6 +1287,64 @@ public final class RouteGuiService implements Listener {
                 labels.put("point:" + index, new LabelSpec(locations[index].clone().add(0.0, 2.0, 0.0), lines));
         }
         syncRouteLabels(player, labels);
+    }
+
+    /**
+     * A zone's outline at walking height, a number on each corner, and on the
+     * action bar whether the player stands inside (only with the shard held).
+     */
+    private void showZone(Player player, NpcRoute zone) {
+        List<RoutePoint> corners = zone.getPoints();
+        int count = corners.size();
+        Location[] locations = new Location[count];
+        Particle.DustOptions cornerDust = new Particle.DustOptions(ZONE_CORNER_COLOR, 1.6f);
+        for (int index = 0; index < count; index++) {
+            Location location = corners.get(index).toWalkingLocation();
+            if (location == null || location.getWorld() != player.getWorld())
+                continue;
+            location.add(0.0, 0.1, 0.0);
+            locations[index] = location;
+            player.spawnParticle(Particle.DUST, location, 5, 0.22, 0.08, 0.22, 0.0, cornerDust);
+        }
+        Particle.DustOptions edgeDust = new Particle.DustOptions(ZONE_EDGE_COLOR, 0.9f);
+        for (int index = 0; index + 1 < count; index++)
+            showZoneEdge(player, locations[index], locations[index + 1], edgeDust);
+        if (count >= ZoneShape.MIN_CORNERS)
+            showZoneEdge(player, locations[count - 1], locations[0], edgeDust);
+
+        ZoneShape shape = zone.zoneShape();
+        Map<String, LabelSpec> labels = new HashMap<>();
+        for (int index = 0; index < count; index++) {
+            if (locations[index] == null)
+                continue;
+            List<String> lines = new ArrayList<>();
+            lines.add(LegacyText.GOLD + "Corner " + (index + 1));
+            if (shape == null && index == count - 1)
+                lines.add(LegacyText.GRAY + "Add " + (ZoneShape.MIN_CORNERS - count) + " more to enclose an area");
+            labels.put("corner:" + index, new LabelSpec(locations[index].clone().add(0.0, 1.6, 0.0), lines));
+        }
+        syncRouteLabels(player, labels);
+
+        if (validSession(player, player.getInventory().getItemInMainHand()) == null)
+            return;
+        Location feet = player.getLocation();
+        String status;
+        if (shape == null)
+            status = LegacyText.GRAY + "Zone needs " + (ZoneShape.MIN_CORNERS - count) + " more corner(s)";
+        else if (!corners.getFirst().worldName().equals(player.getWorld().getName()))
+            status = LegacyText.GRAY + "This zone is in another world";
+        else if (!shape.contains(feet.getX(), feet.getZ()))
+            status = LegacyText.RED + "Outside the zone";
+        else if (!shape.allowsFeetY(feet.getBlockY()))
+            status = LegacyText.GOLD + "Inside the outline, but out of the zone's height range";
+        else
+            status = LegacyText.GREEN + "Inside the zone";
+        player.sendActionBar(LegacyText.component(status));
+    }
+
+    private void showZoneEdge(Player player, Location from, Location to, Particle.DustOptions dust) {
+        if (from != null && to != null)
+            showParticleLine(player, from, to, dust, PATH_PARTICLE_SPACING);
     }
 
     private enum LegReach {
@@ -1423,7 +1554,24 @@ public final class RouteGuiService implements Listener {
     }
 
     private ItemStack routeItem(NpcRoute route, List<String> lore) {
-        return GuiItems.item(new ItemStack(Material.RAIL), LegacyText.GOLD + route.getDisplayName(), lore);
+        return GuiItems.item(new ItemStack(routeMaterial(route)), LegacyText.GOLD + route.getDisplayName(), lore);
+    }
+
+    /** Rails for routes, a map for zones, wherever routes are listed. */
+    public static Material routeMaterial(NpcRoute route) {
+        return route.isZone() ? Material.MAP : Material.RAIL;
+    }
+
+    /** The Create Zone button shown next to Create Route. */
+    public static ItemStack createZoneItem(String detail) {
+        List<String> lore = new ArrayList<>();
+        lore.add(LegacyText.GRAY + "An outlined area NPCs wander around in");
+        if (detail != null)
+            lore.add(LegacyText.GRAY + detail);
+        lore.add(LegacyText.DARK_GRAY + "Then click its corners in the world");
+        lore.add("");
+        lore.add(GuiItems.hint("Click", "enter its name"));
+        return GuiItems.item(Material.MAP, "Create Zone", lore);
     }
 
     private ItemStack locationItem(NamedLocation location, String label, List<String> lore) {

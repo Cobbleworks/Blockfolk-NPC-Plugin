@@ -424,7 +424,7 @@ public final class GuiService implements Listener {
             List<String> lore = new ArrayList<>(option.lore());
             lore.add(option.folder() ? GuiItems.hint("Click", "open") : GuiItems.hint("Left-click", "select"));
             if (pickerType == BehaviourValuePickerType.ROUTE && !option.folder())
-                lore.add(GuiItems.hint("Right-click", "edit route"));
+                lore.add(GuiItems.hint("Right-click", "edit in the world"));
             inventory.setItem(index - from, item(option.icon(), option.label(), lore));
         }
         if (options.isEmpty()) {
@@ -438,6 +438,7 @@ public final class GuiService implements Listener {
         if (pickerType == BehaviourValuePickerType.ROUTE) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
+            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
         } else if (pickerType == BehaviourValuePickerType.SCENE_START) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Scene", List.of(LegacyText.GRAY + "Creates and selects a new scene",
@@ -1470,7 +1471,7 @@ public final class GuiService implements Listener {
             List<String> lore = new ArrayList<>(option.lore());
             lore.add(option.folder() ? GuiItems.hint("Click", "open") : GuiItems.hint("Left-click", "select"));
             if (pickerType == BehaviourValuePickerType.ROUTE && !option.folder())
-                lore.add(GuiItems.hint("Right-click", "edit route"));
+                lore.add(GuiItems.hint("Right-click", "edit in the world"));
             inventory.setItem(index - from, item(option.icon(), option.label(), lore));
         }
         if (options.isEmpty()) {
@@ -1484,6 +1485,7 @@ public final class GuiService implements Listener {
         if (pickerType == BehaviourValuePickerType.ROUTE) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
+            inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
         } else if (pickerType == BehaviourValuePickerType.SCENE_START) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Scene", List.of(LegacyText.GRAY + "Creates and selects a new scene",
@@ -1528,7 +1530,11 @@ public final class GuiService implements Listener {
                 .findAll().stream().filter(route -> ownerKey != null && route.isOwnedBy(ownerKey)).map(
                         route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
                                 List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
-                                        LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)"),
+                                        route.isZone()
+                                                ? LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- wanders inside, "
+                                                        + route.getPoints().size() + " corner(s)"
+                                                : LegacyText.GRAY + "" + route.getPoints().size()
+                                                        + " route point(s)"),
                                 false))
                 .toList();
     }
@@ -2720,8 +2726,10 @@ public final class GuiService implements Listener {
             openRoutePointValuePicker(player, action, holder.pickerType(), holder.folder(), holder.page() + 1);
             return;
         }
-        if (slot == 51 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
-            routeCreator.create(player, routeOwner(action.routeKey()), route -> {
+        if ((slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT)
+                && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
+            routeCreator.create(player, routeOwner(action.routeKey()), slot == RouteGuiService.CREATE_ZONE_SLOT,
+                    route -> {
                 RoutePoint updated = setRoutePointAction(action, BehaviourActionType.SET_ROUTE, route.getKey());
                 if (updated != null)
                     player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
@@ -3486,8 +3494,9 @@ public final class GuiService implements Listener {
                     holder.valuePage() + 1);
             return;
         }
-        if (slot == 51 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
-            routeCreator.create(player, definition.getKey(), route -> {
+        if ((slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT)
+                && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
+            routeCreator.create(player, definition.getKey(), slot == RouteGuiService.CREATE_ZONE_SLOT, route -> {
                 setAction(definition, action, BehaviourActionType.SET_ROUTE, route.getKey());
                 player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
             }, returningPlayer -> definitionRepository.find(action.key()).ifPresentOrElse(
@@ -3781,18 +3790,19 @@ public final class GuiService implements Listener {
             BehaviourPickerOption option = options.get(index);
             List<String> lore = new ArrayList<>(option.lore());
             lore.add(GuiItems.hint("Left-click", "select"));
-            lore.add(GuiItems.hint("Right-click", "edit route"));
+            lore.add(GuiItems.hint("Right-click", "edit in the world"));
             inventory.setItem(index - from, item(option.icon(), option.label(), lore));
         }
         if (options.isEmpty()) {
             inventory.setItem(22, item(Material.BARRIER, "No Routes Available",
-                    List.of(LegacyText.GRAY + "Create a route with the button below")));
+                    List.of(LegacyText.GRAY + "Create a route or zone with the buttons below")));
         }
         if (page > 0)
             inventory.setItem(45, GuiItems.previousPage(page, pages));
         inventory.setItem(49, GuiItems.back("the action picker"));
         inventory.setItem(51,
                 item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
+        inventory.setItem(RouteGuiService.CREATE_ZONE_SLOT, RouteGuiService.createZoneItem(null));
         if (page + 1 < pages)
             inventory.setItem(53, GuiItems.nextPage(page, pages));
         openInventory(player, inventory);
@@ -3813,8 +3823,9 @@ public final class GuiService implements Listener {
                     holder.action().actionIndex());
             return;
         }
-        if (slot == 51) {
-            routeCreator.create(player, questionOwner(holder.action().target()), route -> {
+        if (slot == 51 || slot == RouteGuiService.CREATE_ZONE_SLOT) {
+            routeCreator.create(player, questionOwner(holder.action().target()),
+                    slot == RouteGuiService.CREATE_ZONE_SLOT, route -> {
                 setQuestionBranchAction(holder.action(),
                         new BehaviourAction(BehaviourActionType.SET_ROUTE, route.getKey()));
                 player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
@@ -4202,7 +4213,7 @@ public final class GuiService implements Listener {
     }
 
     private ItemStack routeIcon(NpcRoute route) {
-        return new ItemStack(Material.RAIL);
+        return new ItemStack(RouteGuiService.routeMaterial(route));
     }
 
     private ItemStack sceneIcon(Scene scene) {
@@ -4384,7 +4395,7 @@ public final class GuiService implements Listener {
             case SEND_DIALOG -> "Sends a configured message in chat";
             case SHOW_HOLO_DIALOG -> "Shows a configured message above the NPC";
             case ASK_QUESTION -> "Asks a question with configurable answer branches";
-            case SET_ROUTE -> "Assigns a route and starts following it";
+            case SET_ROUTE -> "Assigns a route or zone and starts walking it";
             case RUN_CONSOLE_COMMAND -> "Runs a configured command as the server";
             case START_COMBAT -> "Starts combat with the triggering entity";
             case USE_ABILITY -> "Casts a selected ability or charges it for the next hit";
@@ -4665,7 +4676,8 @@ public final class GuiService implements Listener {
 
     @FunctionalInterface
     public interface RouteCreator {
-        void create(Player player, String folder, Consumer<NpcRoute> onCreated, Consumer<Player> onFinished);
+        void create(Player player, String folder, boolean zone, Consumer<NpcRoute> onCreated,
+                Consumer<Player> onFinished);
     }
 
     /** Links the action editor with the scene menus. */
@@ -4685,7 +4697,7 @@ public final class GuiService implements Listener {
 
     private enum BehaviourValuePickerType {
         ROUTE(BehaviourActionType.SET_ROUTE, "Select Route",
-                "Create a route from the main preset menu first"), WALK_SPEED(BehaviourActionType.SET_WALK_SPEED,
+                "Create a route or zone with the buttons below"), WALK_SPEED(BehaviourActionType.SET_WALK_SPEED,
                         "Select Walk Speed", "No walking speeds are available"), SCENE_START(
                                 BehaviourActionType.START_SCENE, "Select Scene to Start",
                                 "Create a scene first"), SCENE_STOP(BehaviourActionType.STOP_SCENE,

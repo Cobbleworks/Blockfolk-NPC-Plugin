@@ -43,7 +43,7 @@ public final class RouteRepository {
             }
             NpcRoute route;
             try {
-                route = new NpcRoute(storedKey);
+                route = new NpcRoute(storedKey, "zone".equalsIgnoreCase(section.getString("kind", "route")));
             } catch (IllegalArgumentException ignored) {
                 continue;
             }
@@ -108,10 +108,7 @@ public final class RouteRepository {
                 int suffix = 2;
                 while (find(key).isPresent())
                     key = base + "-" + suffix++;
-                NpcRoute copy = new NpcRoute(key);
-                copy.setDisplayName(route.getDisplayName());
-                copy.setOwnerKey(definition.getKey());
-                route.getPoints().forEach(copy::addPoint);
+                NpcRoute copy = route.copyAs(key, definition.getKey());
                 save(copy);
                 replacements.computeIfAbsent(definition.getKey(), ignored -> new LinkedHashMap<>()).put(route.getKey(),
                         copy.getKey());
@@ -146,10 +143,7 @@ public final class RouteRepository {
             int suffix = 2;
             while (find(key).isPresent())
                 key = base + "-" + suffix++;
-            NpcRoute copy = new NpcRoute(key);
-            copy.setDisplayName(route.getDisplayName());
-            copy.setOwnerKey(target.getKey());
-            route.getPoints().forEach(copy::addPoint);
+            NpcRoute copy = route.copyAs(key, target.getKey());
             save(copy);
             copies.put(route.getKey(), copy.getKey());
         }
@@ -200,6 +194,8 @@ public final class RouteRepository {
         for (NpcRoute route : findAll()) {
             ConfigurationSection section = root.createSection(route.getKey());
             section.set("display-name", route.getDisplayName());
+            if (route.isZone())
+                section.set("kind", "zone");
             section.set("owner", route.getOwnerKey());
             ConfigurationSection points = section.createSection("points");
             for (int index = 0; index < route.getPoints().size(); index++) {

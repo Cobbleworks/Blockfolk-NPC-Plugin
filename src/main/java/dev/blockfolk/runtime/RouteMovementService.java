@@ -4,10 +4,16 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -17,6 +23,7 @@ import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.RouteLayout;
 import dev.blockfolk.model.RoutePoint;
+import dev.blockfolk.model.ZoneShape;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.RouteRepository;
 
@@ -30,6 +37,7 @@ public final class RouteMovementService {
     private final NpcBehaviourService behaviourService;
     private final RouteLegStore legStore;
     private final Map<UUID, RouteProgress> progressByInstance = new HashMap<>();
+    private final Map<UUID, ZoneWander> wanderByInstance = new HashMap<>();
     private BukkitTask task;
 
     public RouteMovementService(JavaPlugin plugin, NpcDefinitionRepository definitionRepository,
@@ -55,10 +63,12 @@ public final class RouteMovementService {
             task = null;
         }
         progressByInstance.clear();
+        wanderByInstance.clear();
     }
 
     public void resetProgress(NpcInstance instance) {
         progressByInstance.remove(instance.getId());
+        wanderByInstance.remove(instance.getId());
         instanceRegistry.stopNavigating(instance);
     }
 
@@ -69,6 +79,7 @@ public final class RouteMovementService {
             move(instance);
         }
         progressByInstance.keySet().retainAll(activeInstances);
+        wanderByInstance.keySet().retainAll(activeInstances);
     }
 
     private void move(NpcInstance instance) {
@@ -112,6 +123,12 @@ public final class RouteMovementService {
             stop(instance);
             return;
         }
+        if (route.isZone()) {
+            progressByInstance.remove(instance.getId());
+            wander(instance, route, movement, current);
+            return;
+        }
+        wanderByInstance.remove(instance.getId());
 
         RouteProgress progress = progressByInstance.get(instance.getId());
         List<RoutePoint> sourcePoints = route.getPoints();
@@ -170,10 +187,85 @@ public final class RouteMovementService {
         }
     }
 
+    private void wander(NpcInstance instance, NpcRoute route, MovementProfile movement, Location current) {
+        ZoneShape shape = route.zoneShape();
+        if (shape == null) {
+            // Fewer than three corners enclose nothing to wander in yet.
+            stop(instance);
+            return;
+        }
+        List<RoutePoint> corners = route.getPoints();
+        ZoneWander wander = wanderByInstance.get(instance.getId());
+        if (wander == null || !wander.matches(route.getKey(), corners)) {
+            instanceRegistry.stopNavigating(instance);
+            wander = new ZoneWander(route.getKey(), corners, ThreadLocalRandom.current());
+            wanderByInstance.put(instance.getId(), wander);
+        }
+        if (behaviourService.consumeRouteReverse(instance)) {
+            instanceRegistry.stopNavigating(instance);
+            wander.retarget();
+        }
+        if (!wander.ready())
+            return;
+        World world = current.getWorld();
+        ZoneWander.Spot spot = wander.target();
+        if (spot == null) {
+            spot = wander.chooseTarget(shape, current.getX(), current.getZ(),
+                    (x, z, minFeetY, maxFeetY) -> feetY(world, x, z, minFeetY, maxFeetY));
+            if (spot == null)
+                return;
+        }
+        Location target = new Location(world, spot.x() + 0.5, spot.y(), spot.z() + 0.5);
+        NativeNpcNavigationService.NavigationStatus status = instanceRegistry.navigate(instance, target,
+                movement.walkingSpeed());
+        if (status == NativeNpcNavigationService.NavigationStatus.ARRIVED) {
+            instanceRegistry.stopNavigating(instance);
+            wander.arrived();
+        } else if (status == NativeNpcNavigationService.NavigationStatus.STALLED) {
+            instanceRegistry.stopNavigating(instance);
+            wander.stalled();
+        }
+    }
+
+    /**
+     * The lowest spot in the column an NPC can stand on: a solid, harmless
+     * floor with two free blocks above. Lowest, so ground floors and streets
+     * win over roofs, and an unloaded chunk yields nothing.
+     */
+    private static OptionalInt feetY(World world, int x, int z, int minFeetY, int maxFeetY) {
+        if (world == null || !world.isChunkLoaded(x >> 4, z >> 4))
+            return OptionalInt.empty();
+        int low = Math.max(minFeetY, world.getMinHeight() + 1);
+        int high = Math.min(maxFeetY, world.getMaxHeight() - 2);
+        for (int feet = low; feet <= high; feet++) {
+            Block floor = world.getBlockAt(x, feet - 1, z);
+            if (!standable(floor.getType()))
+                continue;
+            Block body = world.getBlockAt(x, feet, z);
+            Block head = world.getBlockAt(x, feet + 1, z);
+            if (free(body) && free(head))
+                return OptionalInt.of(feet);
+        }
+        return OptionalInt.empty();
+    }
+
+    private static boolean standable(Material floor) {
+        return floor.isSolid() && floor != Material.MAGMA_BLOCK && floor != Material.CACTUS
+                && floor != Material.CAMPFIRE && floor != Material.SOUL_CAMPFIRE && !Tag.FENCES.isTagged(floor)
+                && !Tag.WALLS.isTagged(floor) && !Tag.FENCE_GATES.isTagged(floor);
+    }
+
+    private static boolean free(Block block) {
+        return block.isPassable() && !block.isLiquid() && block.getType() != Material.FIRE
+                && block.getType() != Material.SOUL_FIRE && block.getType() != Material.COBWEB
+                && block.getType() != Material.POWDER_SNOW;
+    }
+
     private void stop(NpcInstance instance) {
         // A Turn Around without an active route has nothing to reverse.
         behaviourService.consumeRouteReverse(instance);
-        if (progressByInstance.remove(instance.getId()) != null) {
+        boolean hadRoute = progressByInstance.remove(instance.getId()) != null;
+        if (wanderByInstance.remove(instance.getId()) != null || hadRoute) {
             instanceRegistry.stopNavigating(instance);
         }
     }

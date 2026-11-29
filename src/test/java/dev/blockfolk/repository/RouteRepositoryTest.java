@@ -74,4 +74,26 @@ class RouteRepositoryTest {
 
         assertEquals("patrol-guard-two", copy.getBehaviourActions(BehaviourEvent.SPAWN).getFirst().value());
     }
+
+    @Test
+    void zonesKeepTheirKindAndCornerOrderAcrossReloads() {
+        RouteRepository routes = repository();
+        NpcRoute zone = new NpcRoute("villager/square", true);
+        zone.setOwnerKey("villager");
+        zone.addPoint(new RoutePoint("world", 0, 64, 0));
+        zone.addPoint(new RoutePoint("world", 10, 64, 0));
+        zone.addPoint(new RoutePoint("world", 10, 64, 10));
+        zone.addPoint(new RoutePoint("world", 0, 64, 10));
+        routes.save(zone);
+        routes.save(route("villager/street", "villager", List.of()));
+        routes.flush();
+
+        RouteRepository reloaded = repository();
+        reloaded.loadAll();
+
+        NpcRoute loaded = reloaded.find("villager/square").orElseThrow();
+        assertEquals(true, loaded.isZone());
+        assertEquals(zone.getPoints(), loaded.getPoints());
+        assertEquals(false, reloaded.find("villager/street").orElseThrow().isZone());
+    }
 }
