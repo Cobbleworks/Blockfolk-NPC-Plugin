@@ -14,10 +14,11 @@ import java.util.Optional;
  * <p>
  * {@code target} depends on the kind: a location value for Go To, a mob type
  * key or {@code npc:<preset>} for Defeat (empty means any hostile mob), an item
- * type key for Deliver, and {@code world|x|y|z} for Use Block. {@code npc}
- * names who receives a delivery or must be talked to: {@code role:<id>} for a
- * role of the same scene, {@code npc:<preset>} for any NPC of that preset, or
- * null for the NPC that gave the task.
+ * type key or {@code item:<data>} (one exact item) for Deliver, and
+ * {@code world|x|y|z} for Use Block. {@code npc} names who receives a delivery
+ * or must be talked to: {@code role:<id>} for a role of the same scene,
+ * {@code npc:<preset>} for any NPC of that preset, or null for the NPC that
+ * gave the task.
  */
 public record PlayerTask(Kind kind, String target, String npc, int amount, int radius, String text) {
 
@@ -28,6 +29,7 @@ public record PlayerTask(Kind kind, String target, String npc, int amount, int r
     public static final int MAX_TEXT_LENGTH = 48;
     public static final String NPC_PREFIX = "npc:";
     public static final String ROLE_PREFIX = SceneRole.REFERENCE_PREFIX;
+    public static final String EXACT_ITEM_PREFIX = "item:";
 
     public enum Kind {
         GO_TO("Go To Location", "Reach a block or saved location"), KILL("Defeat Mobs or NPCs",
@@ -126,6 +128,14 @@ public record PlayerTask(Kind kind, String target, String npc, int amount, int r
 
     public PlayerTask withText(String updated) {
         return new PlayerTask(kind, target, npc, amount, radius, updated);
+    }
+
+    /**
+     * The encoded item when a Deliver target is {@code item:<data>}: one exact item
+     * rather than any item of a type.
+     */
+    public static Optional<String> exactItemData(String value) {
+        return prefixed(value, EXACT_ITEM_PREFIX);
     }
 
     /** The preset key when {@code value} is {@code npc:<preset>}. */

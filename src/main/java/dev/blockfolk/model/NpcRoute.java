@@ -64,7 +64,10 @@ public final class NpcRoute {
         return zone ? "zone" : "route";
     }
 
-    /** A copy with the same kind, name and points under another key and owner (none for a zone). */
+    /**
+     * A copy with the same kind, name and points under another key and owner (none
+     * for a zone).
+     */
     public NpcRoute copyAs(String newKey, String newOwnerKey) {
         NpcRoute copy = new NpcRoute(newKey, zone);
         copy.setDisplayName(displayName);
@@ -121,7 +124,9 @@ public final class NpcRoute {
         return zone || isOwnedBy(npcKey);
     }
 
-    /** A zone's group in the route browser, or empty for ungrouped zones and routes. */
+    /**
+     * A zone's group in the route browser, or empty for ungrouped zones and routes.
+     */
     public String getFolder() {
         return folder;
     }

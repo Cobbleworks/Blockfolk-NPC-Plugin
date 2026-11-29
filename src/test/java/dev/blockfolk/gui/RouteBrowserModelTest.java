@@ -84,9 +84,8 @@ class RouteBrowserModelTest {
         assertEquals(5, RouteBrowserModel.entries(routes, List.of(), "").getFirst().childCount());
 
         String city = zones.get(0).path();
-        assertEquals(List.of("harbour", "zones/city/marktplatz-zone", "zones/city/street-entry"),
-                RouteBrowserModel.entries(routes, List.of(), city).stream().map(RouteBrowserModel.Entry::label)
-                        .toList());
+        assertEquals(List.of("harbour", "zones/city/marktplatz-zone", "zones/city/street-entry"), RouteBrowserModel
+                .entries(routes, List.of(), city).stream().map(RouteBrowserModel.Entry::label).toList());
         assertEquals("Zones/city", "Zones/" + RouteBrowserModel.zoneGroup(city));
         assertEquals(RouteBrowserModel.ZONES_FOLDER, RouteBrowserModel.parent(city));
         assertEquals(city, RouteBrowserModel.parent(RouteBrowserModel.zoneGroupFolder("city/harbour")));

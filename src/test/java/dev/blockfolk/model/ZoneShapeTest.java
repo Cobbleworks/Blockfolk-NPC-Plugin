@@ -82,8 +82,8 @@ class ZoneShapeTest {
     void tracingAStreetKeepsTheClickOrder() {
         // Down one curb of a long, slightly crooked street, then back up the
         // other: each click continues the outline from the corner before it.
-        List<RoutePoint> clicks = corners(0, 0, 4, 1, 9, 0, 13, 1, 18, 0, 22, 0, 27, 1, 31, 0, 36, 1, 40, 0,
-                40, 8, 36, 9, 31, 8, 27, 8, 22, 9, 18, 8, 13, 9, 9, 8, 4, 9, 0, 8);
+        List<RoutePoint> clicks = corners(0, 0, 4, 1, 9, 0, 13, 1, 18, 0, 22, 0, 27, 1, 31, 0, 36, 1, 40, 0, 40, 8, 36,
+                9, 31, 8, 27, 8, 22, 9, 18, 8, 13, 9, 9, 8, 4, 9, 0, 8);
         NpcRoute zone = new NpcRoute("street", true);
         for (RoutePoint corner : clicks)
             zone.addCorner(corner);

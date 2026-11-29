@@ -47,7 +47,10 @@ final class RouteBrowserModel {
         return List.of();
     }
 
-    /** Groups first, each counting the zones inside it, then the zones in this group itself. */
+    /**
+     * Groups first, each counting the zones inside it, then the zones in this group
+     * itself.
+     */
     private static List<Entry> zoneEntries(List<NpcRoute> routes, String group) {
         String prefix = group.isEmpty() ? "" : group + "/";
         Map<String, Integer> childCounts = new TreeMap<>();
@@ -87,7 +90,9 @@ final class RouteBrowserModel {
         return ZONES_FOLDER + group;
     }
 
-    /** The folder above a zone group, or the browser root above the Zones folder. */
+    /**
+     * The folder above a zone group, or the browser root above the Zones folder.
+     */
     static String parent(String folder) {
         if (!isZonesFolder(folder) || ZONES_FOLDER.equals(folder))
             return "";

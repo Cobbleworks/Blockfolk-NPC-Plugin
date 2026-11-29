@@ -41,7 +41,9 @@ final class ZoneWander {
     static final double ENTRY_STEP = 48.0;
     /** Spots closer than this to the NPC are not worth walking to. */
     private static final double MIN_MOVE = 2.0;
-    /** Random positions tried per pick; checking them against the outline is cheap. */
+    /**
+     * Random positions tried per pick; checking them against the outline is cheap.
+     */
     private static final int ATTEMPTS = 64;
     /** Positions inside the outline whose ground is looked up per pick. */
     private static final int GROUND_CHECKS = 12;
@@ -99,7 +101,9 @@ final class ZoneWander {
         return routeKey.equals(candidateKey) && corners.equals(candidateCorners);
     }
 
-    /** The spot being walked to, or null while lingering or before the first pick. */
+    /**
+     * The spot being walked to, or null while lingering or before the first pick.
+     */
     Spot target() {
         return target;
     }
@@ -110,8 +114,8 @@ final class ZoneWander {
     }
 
     /**
-     * Counts down a linger or retry delay. Returns true once the NPC should
-     * walk, i.e. it has a target or should pick one now.
+     * Counts down a linger or retry delay. Returns true once the NPC should walk,
+     * i.e. it has a target or should pick one now.
      */
     boolean ready() {
         if (waitTicks > 0) {
@@ -122,8 +126,8 @@ final class ZoneWander {
     }
 
     /**
-     * Picks the next target for an NPC standing at (x, feetY, z), or waits a
-     * moment when no spot was found.
+     * Picks the next target for an NPC standing at (x, feetY, z), or waits a moment
+     * when no spot was found.
      */
     Spot chooseTarget(ZoneShape shape, double x, int feetY, double z, Ground ground) {
         stepping = false;
@@ -240,8 +244,8 @@ final class ZoneWander {
 
     /**
      * Toward the nearest part of the zone: a spot just inside it when close,
-     * otherwise a step of {@link #ENTRY_STEP} blocks in its direction. After
-     * failed steps the step swerves sideways to find a way around.
+     * otherwise a step of {@link #ENTRY_STEP} blocks in its direction. After failed
+     * steps the step swerves sideways to find a way around.
      */
     private Spot enter(ZoneShape shape, double x, int feetY, double z, Ground ground) {
         double[] edge = shape.nearestOutlinePoint(x, z);

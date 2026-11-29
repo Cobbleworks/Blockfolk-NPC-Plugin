@@ -123,7 +123,7 @@ public final class ZoneShape {
                 bestZ = pz;
             }
         }
-        return new double[] { bestX, bestZ };
+        return new double[]{bestX, bestZ};
     }
 
     /**

@@ -80,4 +80,17 @@ class PlayerTaskTest {
         assertTrue(PlayerTaskText.blockTarget("world|1|x|3").isEmpty());
         assertEquals("Zombie Villager", PlayerTaskText.pretty("minecraft:zombie_villager"));
     }
+
+    @Test
+    void exactDeliveryItemsKeepTheirEncodedItem() {
+        String target = PlayerTask.EXACT_ITEM_PREFIX + "AbC-_09xyz";
+        PlayerTask task = new PlayerTask(PlayerTask.Kind.DELIVER, target, null, 2, 3, null);
+
+        PlayerTask loaded = PlayerTask.fromStored(task.storedValue());
+
+        assertEquals(target, loaded.target());
+        assertEquals("AbC-_09xyz", PlayerTask.exactItemData(loaded.target()).orElseThrow());
+        assertTrue(PlayerTask.exactItemData("wheat").isEmpty());
+        assertTrue(loaded.isComplete());
+    }
 }

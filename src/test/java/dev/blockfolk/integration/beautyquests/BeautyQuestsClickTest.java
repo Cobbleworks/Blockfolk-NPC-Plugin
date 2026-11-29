@@ -54,6 +54,7 @@ class BeautyQuestsClickTest {
     private NpcBehaviourService behaviours;
     private GuiService gui;
     private boolean consumeClick;
+    private BeautyQuestsIntegration integration;
 
     @BeforeEach
     void setUp() {
@@ -75,8 +76,7 @@ class BeautyQuestsClickTest {
         gui.setBehaviourService(behaviours);
         doNothing().when(gui).openEditor(eq(player), any(NpcDefinition.class));
 
-        BeautyQuestsIntegration integration = spy(
-                new BeautyQuestsIntegration(plugin, definitions, instances, behaviours));
+        integration = spy(new BeautyQuestsIntegration(plugin, definitions, instances, behaviours));
         // Model the BeautyQuests API contract: cancelled source events are ignored,
         // and consuming a quest interaction cancels the original event synchronously.
         doAnswer(call -> {
@@ -121,6 +121,17 @@ class BeautyQuestsClickTest {
         assertEquals(List.of(NpcClickType.RIGHT), questClicks);
         verify(behaviours).trigger(BehaviourEvent.RIGHT_CLICK, instance, player);
         assertTrue(event.isCancelled(), "Vanilla mannequin interaction remains suppressed");
+    }
+
+    @Test
+    void rightClickClaimedBySceneTaskSkipsQuests() throws Exception {
+        consumeClick = true;
+        integration.setClickClaim((clicker, clicked) -> clicker == player && clicked == instance);
+
+        dispatch(rightClick(EquipmentSlot.HAND));
+
+        assertTrue(questClicks.isEmpty(), "A Talk or Deliver task gets the click, not a quest start");
+        verify(behaviours).trigger(BehaviourEvent.RIGHT_CLICK, instance, player);
     }
 
     @Test

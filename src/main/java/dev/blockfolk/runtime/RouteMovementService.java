@@ -287,9 +287,8 @@ public final class RouteMovementService {
         World world = current.getWorld();
         ZoneWander.Spot spot = wander.target();
         if (spot == null) {
-            spot = wander.chooseTarget(shape, current.getX(), current.getBlockY(), current.getBlockZ(),
-                    (x, z, minFeetY, maxFeetY, preferredFeetY) -> feetY(world, x, z, minFeetY, maxFeetY,
-                            preferredFeetY));
+            spot = wander.chooseTarget(shape, current.getX(), current.getBlockY(), current.getBlockZ(), (x, z, minFeetY,
+                    maxFeetY, preferredFeetY) -> feetY(world, x, z, minFeetY, maxFeetY, preferredFeetY));
             if (spot == null)
                 return;
         }
@@ -306,10 +305,10 @@ public final class RouteMovementService {
     }
 
     /**
-     * The spot in the column an NPC can stand on (a solid, harmless floor with
-     * two free blocks above) closest to {@code preferredFeetY}. Zones prefer
-     * their lowest height, so ground floors and streets win over roofs; steps
-     * toward a zone prefer the NPC's own height. Unloaded chunks yield nothing.
+     * The spot in the column an NPC can stand on (a solid, harmless floor with two
+     * free blocks above) closest to {@code preferredFeetY}. Zones prefer their
+     * lowest height, so ground floors and streets win over roofs; steps toward a
+     * zone prefer the NPC's own height. Unloaded chunks yield nothing.
      */
     private static OptionalInt feetY(World world, int x, int z, int minFeetY, int maxFeetY, int preferredFeetY) {
         if (world == null || !world.isChunkLoaded(x >> 4, z >> 4))

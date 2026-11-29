@@ -72,8 +72,7 @@ public final class PlayerTaskText {
     }
 
     public String itemName(String target) {
-        Material material = target == null ? null : Material.matchMaterial(target);
-        return material == null ? "items" : pretty(material.getKey().getKey());
+        return DeliveryItem.name(target);
     }
 
     public String blockName(String target) {

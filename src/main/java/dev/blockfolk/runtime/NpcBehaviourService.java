@@ -359,9 +359,9 @@ public final class NpcBehaviourService implements Listener {
     private final Map<UUID, SceneReturn> sceneReturns = new HashMap<>();
 
     /**
-     * Sends an NPC a scene let go back to {@code origin}, where the scene found
-     * it. It walks there, or is teleported when it is in another world, farther
-     * than {@code teleportDistance} blocks, gets stuck, or takes too long.
+     * Sends an NPC a scene let go back to {@code origin}, where the scene found it.
+     * It walks there, or is teleported when it is in another world, farther than
+     * {@code teleportDistance} blocks, gets stuck, or takes too long.
      * {@code instantly} teleports it right away, for shutdowns. Its route and
      * routines carry on from there.
      */
@@ -398,8 +398,8 @@ public final class NpcBehaviourService implements Listener {
 
     /**
      * Ends the walks back of NPCs that made it, and teleports the ones that got
-     * stuck or took too long. A scene, fight, booking, or other walk that takes
-     * the NPC over meanwhile ends the walk back where it is.
+     * stuck or took too long. A scene, fight, booking, or other walk that takes the
+     * NPC over meanwhile ends the walk back where it is.
      */
     private void tickSceneReturns() {
         sceneReturns.entrySet().removeIf(entry -> {

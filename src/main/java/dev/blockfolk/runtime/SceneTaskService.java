@@ -13,11 +13,11 @@ import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Enemy;
@@ -343,8 +343,12 @@ public final class SceneTaskService implements Listener {
             }
             if (delivered)
                 continue;
-            Material material = Material.matchMaterial(task.task.target());
-            int taken = material == null ? 0 : takeItems(player, material, task.task.amount() - task.progress);
+            String target = task.task.target();
+            ItemStack sample = DeliveryItem.sample(target);
+            int taken = sample == null
+                    ? 0
+                    : takeItems(player, item -> DeliveryItem.matches(target, sample, item),
+                            task.task.amount() - task.progress);
             if (taken > 0) {
                 delivered = true;
                 progress(task, player, taken);
@@ -358,6 +362,15 @@ public final class SceneTaskService implements Listener {
             event.setCancelled(true);
     }
 
+    /**
+     * Whether right-clicking {@code clicked} is for one of the player's open Talk
+     * or Deliver tasks. Other plugins' click actions, such as BeautyQuests quest
+     * starts, stand back so the task gets the click.
+     */
+    public boolean claimsClick(Player player, NpcInstance clicked) {
+        return tasksOf(player).stream().anyMatch(task -> task.task.namesNpc() && isTargetNpc(task, clicked));
+    }
+
     private boolean isTargetNpc(ActiveTask task, NpcInstance clicked) {
         Optional<String> preset = PlayerTask.presetKey(task.task.npc());
         if (preset.isPresent())
@@ -369,7 +382,7 @@ public final class SceneTaskService implements Listener {
     /**
      * Takes up to {@code wanted} items, from the main hand first; returns how many.
      */
-    private static int takeItems(Player player, Material material, int wanted) {
+    private static int takeItems(Player player, Predicate<ItemStack> counts, int wanted) {
         PlayerInventory inventory = player.getInventory();
         List<Integer> slots = new ArrayList<>();
         slots.add(inventory.getHeldItemSlot());
@@ -383,7 +396,7 @@ public final class SceneTaskService implements Listener {
             if (taken >= wanted)
                 break;
             ItemStack item = inventory.getItem(slot);
-            if (item == null || item.getType() != material)
+            if (item == null || !counts.test(item))
                 continue;
             int amount = Math.min(item.getAmount(), wanted - taken);
             taken += amount;

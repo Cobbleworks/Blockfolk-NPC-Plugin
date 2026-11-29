@@ -41,6 +41,7 @@ import dev.blockfolk.model.SceneRole;
 import dev.blockfolk.repository.LocationRepository;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.SceneRepository;
+import dev.blockfolk.runtime.DeliveryItem;
 import dev.blockfolk.runtime.PlayerTaskText;
 import dev.blockfolk.util.LegacyText;
 import dev.blockfolk.util.UiText;
@@ -62,6 +63,10 @@ public final class PlayerTaskGuiService implements Listener {
     private static final int AMOUNT_SLOT = 14;
     private static final int TEXT_SLOT = 16;
     private static final int BACK_SLOT = 22;
+    private static final int PICKER_INFO_SLOT = 4;
+    private static final int PICKER_MATCH_SLOT = 11;
+    private static final int PICKER_ITEM_SLOT = 13;
+    private static final int PICKER_TYPE_SLOT = 15;
     private static final long BLOCK_PICK_TIMEOUT_TICKS = 60L * 20L;
     private static final List<String> COMMON_MOBS = List.of("zombie", "skeleton", "spider", "creeper", "pillager",
             "any");
@@ -201,15 +206,13 @@ public final class PlayerTaskGuiService implements Listener {
                             GuiItems.hint("Left-click", "type a mob or NPC name"),
                             GuiItems.hint("Right-click", "any hostile mob")));
             case DELIVER -> {
-                Material material = task.target() == null ? null : Material.matchMaterial(task.target());
-                ItemStack icon = material == null || !material.isItem()
-                        ? new ItemStack(Material.BUNDLE)
-                        : new ItemStack(material);
-                yield GuiItems.item(icon, LegacyText.GOLD + "Item",
-                        List.of(material == null ? unset : LegacyText.WHITE + text.itemName(task.target()), "",
-                                LegacyText.GRAY + "Any item of this type counts",
-                                GuiItems.hint("Click with an item", "use that item"),
-                                GuiItems.hint("Click", "use the item in your hand"),
+                ItemStack sample = DeliveryItem.sample(task.target());
+                yield GuiItems.item(sample == null ? new ItemStack(Material.BUNDLE) : sample, LegacyText.GOLD + "Item",
+                        List.of(sample == null ? unset : LegacyText.WHITE + text.itemName(task.target()), "",
+                                sample == null
+                                        ? LegacyText.GRAY + "Pick the item the player brings"
+                                        : matchLine(task.target()),
+                                GuiItems.hint("Click", "choose from your inventory"),
                                 GuiItems.hint("Shift-click", "type an item name")));
             }
             case USE_BLOCK -> GuiItems.item(Material.LEVER, "Block",
@@ -303,8 +306,15 @@ public final class PlayerTaskGuiService implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-        if (!(event.getView().getTopInventory().getHolder() instanceof EditorHolder holder)
-                || !(event.getWhoClicked() instanceof Player player))
+        if (!(event.getWhoClicked() instanceof Player player))
+            return;
+        if (event.getView().getTopInventory().getHolder() instanceof PickerHolder picker) {
+            // Nothing moves: picking an item only reads it.
+            event.setCancelled(true);
+            handlePickerClick(event, player, picker);
+            return;
+        }
+        if (!(event.getView().getTopInventory().getHolder() instanceof EditorHolder holder))
             return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
@@ -380,19 +390,10 @@ public final class PlayerTaskGuiService implements Listener {
                     requestEnemy(player, holder);
             }
             case DELIVER -> {
-                if (event.isShiftClick()) {
-                    requestItem(player, holder);
-                    return;
-                }
-                ItemStack cursor = event.getCursor();
-                ItemStack held = cursor != null && !cursor.getType().isAir()
-                        ? cursor
-                        : player.getInventory().getItemInMainHand();
-                if (held.getType().isAir()) {
-                    requestItem(player, holder);
-                    return;
-                }
-                update(player, holder, task.withTarget(held.getType().getKey().getKey()));
+                if (event.isShiftClick())
+                    requestItem(player, holder, () -> open(player, holder), updated -> update(player, holder, updated));
+                else
+                    openPicker(player, new PickerHolder(holder, DeliveryItem.sample(task.target())));
             }
             case USE_BLOCK -> pickBlock(player, "Right-click the block the player has to use.",
                     block -> update(player, holder, task.withTarget(PlayerTaskText.blockValue(block))),
@@ -410,7 +411,8 @@ public final class PlayerTaskGuiService implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof EditorHolder)
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof EditorHolder || holder instanceof PickerHolder)
             event.setCancelled(true);
     }
 
@@ -442,16 +444,109 @@ public final class PlayerTaskGuiService implements Listener {
         }, () -> open(player, holder));
     }
 
-    private void requestItem(Player player, EditorHolder holder) {
+    /** Asks for an item type; {@code picked} receives the task with it. */
+    private void requestItem(Player player, EditorHolder holder, Runnable reopen, Consumer<PlayerTask> picked) {
         input.request(player, "Type the item to deliver (such as wheat):", value -> {
             Material material = Material.matchMaterial(value.trim().replace(' ', '_'));
             if (material == null || !material.isItem() || material.isAir()) {
                 player.sendMessage(UiText.error("There is no item called '" + value + "'."));
-                open(player, holder);
+                reopen.run();
                 return;
             }
-            update(player, holder, holder.task().withTarget(material.getKey().getKey()));
-        }, () -> open(player, holder));
+            picked.accept(holder.task().withTarget(DeliveryItem.typeValue(material)));
+        }, reopen);
+    }
+
+    // ---------------------------------------------------------- item picker
+
+    /**
+     * The small menu for a Deliver task's item: click an item in your own inventory
+     * to choose it (it stays yours), then choose whether only that exact item
+     * counts or any item of its type. {@code sample} is the last item picked, so
+     * switching to "any of this type" and back keeps its name and enchantments.
+     */
+    private record PickerHolder(EditorHolder editor, ItemStack sample) implements InventoryHolder {
+
+        @Override
+        public Inventory getInventory() {
+            return null;
+        }
+    }
+
+    private void openPicker(Player player, PickerHolder holder) {
+        String target = holder.editor().task().target();
+        ItemStack sample = holder.sample();
+        boolean exact = DeliveryItem.isExact(target);
+        Inventory inventory = Bukkit.createInventory(holder, 27, UiText.title("Delivery Item"));
+        inventory.setItem(PICKER_INFO_SLOT,
+                GuiItems.item(Material.BOOK, "Choose the Item",
+                        List.of(LegacyText.GRAY + "Click an item in your inventory below.",
+                                LegacyText.GRAY + "It stays in your inventory; the task",
+                                LegacyText.GRAY + "only remembers what it looks like.")));
+        inventory.setItem(PICKER_ITEM_SLOT, sample == null
+                ? GuiItems.item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, "No item yet",
+                        List.of(LegacyText.GRAY + "Click an item in your inventory"))
+                : GuiItems.item(sample, LegacyText.GOLD + text.itemName(target), List.of(matchLine(target), "",
+                        LegacyText.GRAY + "Click another item in your", LegacyText.GRAY + "inventory to change it")));
+        if (sample != null)
+            inventory.setItem(PICKER_MATCH_SLOT, GuiItems.cycle("Counts", List.of(
+                    new GuiItems.Option(Material.NAME_TAG, "This exact item", "same name, enchantments and data"),
+                    new GuiItems.Option(Material.CHEST,
+                            "Any " + PlayerTaskText.pretty(sample.getType().getKey().getKey()),
+                            "only the type matters")),
+                    exact ? 0 : 1, List.of("Only the amount may differ")));
+        inventory.setItem(PICKER_TYPE_SLOT,
+                GuiItems.item(Material.OAK_SIGN, "Type a Name",
+                        List.of(LegacyText.GRAY + "For an item you do not have,", LegacyText.GRAY + "such as wheat", "",
+                                GuiItems.hint("Click", "type an item name"))));
+        inventory.setItem(BACK_SLOT, GuiItems.back("the Player Task"));
+        player.openInventory(inventory);
+    }
+
+    private void handlePickerClick(InventoryClickEvent event, Player player, PickerHolder holder) {
+        int topSize = event.getView().getTopInventory().getSize();
+        int slot = event.getRawSlot();
+        EditorHolder editor = holder.editor();
+        if (slot >= topSize || slot == PICKER_ITEM_SLOT) {
+            ItemStack clicked = slot >= topSize ? event.getCurrentItem() : event.getCursor();
+            if (clicked == null || clicked.getType().isAir())
+                return;
+            ItemStack sample = clicked.clone();
+            sample.setAmount(1);
+            String target = DeliveryItem.isSpecial(sample)
+                    ? DeliveryItem.exactValue(sample)
+                    : DeliveryItem.typeValue(sample.getType());
+            savePicked(player, holder, editor.task().withTarget(target), sample);
+            return;
+        }
+        switch (slot) {
+            case PICKER_MATCH_SLOT -> {
+                ItemStack sample = holder.sample();
+                if (sample == null || GuiItems.cycleDirection(event.getClick()) == 0)
+                    return;
+                String target = DeliveryItem.isExact(editor.task().target())
+                        ? DeliveryItem.typeValue(sample.getType())
+                        : DeliveryItem.exactValue(sample);
+                savePicked(player, holder, editor.task().withTarget(target), sample);
+            }
+            case PICKER_TYPE_SLOT -> requestItem(player, editor, () -> openPicker(player, holder),
+                    updated -> savePicked(player, holder, updated, DeliveryItem.sample(updated.target())));
+            case BACK_SLOT -> open(player, editor);
+            default -> {
+            }
+        }
+    }
+
+    private void savePicked(Player player, PickerHolder holder, PlayerTask task, ItemStack sample) {
+        holder.editor().save().accept(task);
+        GuiItems.click(player);
+        openPicker(player, new PickerHolder(holder.editor().with(task), sample));
+    }
+
+    private static String matchLine(String target) {
+        return DeliveryItem.isExact(target)
+                ? LegacyText.GRAY + "Only this exact item counts"
+                : LegacyText.GRAY + "Any item of this type counts";
     }
 
     private void requestPreset(Player player, EditorHolder holder) {

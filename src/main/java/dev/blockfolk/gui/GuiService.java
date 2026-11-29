@@ -1553,7 +1553,8 @@ public final class GuiService implements Listener {
         options.add(new BehaviourPickerOption(null, "Triggering Entity", new ItemStack(Material.DIAMOND_SWORD),
                 List.of(LegacyText.GRAY + "Whoever started the scene or", LegacyText.GRAY + "triggered this row"),
                 false));
-        Scene scene = lane == null || lane.sceneKey() == null ? null
+        Scene scene = lane == null || lane.sceneKey() == null
+                ? null
                 : sceneRepository.find(lane.sceneKey()).orElse(null);
         if (scene == null)
             return options;
@@ -1575,13 +1576,12 @@ public final class GuiService implements Listener {
     private List<BehaviourPickerOption> routePickerOptions(String ownerKey) {
         java.util.stream.Stream<NpcRoute> owned = routeRepository.findAll().stream()
                 .filter(route -> !route.isZone() && ownerKey != null && route.isOwnedBy(ownerKey));
-        // Grouped zones stay together, ungrouped ones first, like in the route browser's Zones folder.
+        // Grouped zones stay together, ungrouped ones first, like in the route
+        // browser's Zones folder.
         java.util.stream.Stream<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone)
                 .sorted(java.util.Comparator.comparing(NpcRoute::getFolder));
-        return java.util.stream.Stream.concat(owned, zones)
-                .map(route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
-                        routePickerLore(route), false))
-                .toList();
+        return java.util.stream.Stream.concat(owned, zones).map(route -> new BehaviourPickerOption(route.getKey(),
+                route.getDisplayName(), routeIcon(route), routePickerLore(route), false)).toList();
     }
 
     private static List<String> routePickerLore(NpcRoute route) {
@@ -1591,8 +1591,8 @@ public final class GuiService implements Listener {
             lore.add(LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)");
             return lore;
         }
-        lore.add(LegacyText.YELLOW + "Shared zone " + LegacyText.GRAY + "- wanders inside, "
-                + route.getPoints().size() + " corner(s)");
+        lore.add(LegacyText.YELLOW + "Shared zone " + LegacyText.GRAY + "- wanders inside, " + route.getPoints().size()
+                + " corner(s)");
         if (!route.getFolder().isEmpty())
             lore.add(LegacyText.GRAY + "Group: " + LegacyText.WHITE + route.getFolder());
         return lore;
@@ -1960,7 +1960,8 @@ public final class GuiService implements Listener {
                 } else if (instances.size() == 1 && event.getClick() == ClickType.MIDDLE) {
                     NpcInstance instance = instances.getFirst();
                     switch (instanceRegistry.relocate(instance, player.getLocation())) {
-                        case MOVED -> player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
+                        case MOVED ->
+                            player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
                         case RESPAWNED -> player.sendMessage(UiText.success(
                                 definition.getDisplayName() + " was dead, so they were respawned at your location."));
                         case FAILED -> player.sendMessage(UiText.error("Could not move the NPC instance."));
@@ -2400,9 +2401,10 @@ public final class GuiService implements Listener {
                     case RIGHT -> teleportToInstance(player, instance, VariantGuiService.variantName(instance, index));
                     case MIDDLE -> {
                         switch (instanceRegistry.relocate(instance, player.getLocation())) {
-                            case MOVED -> player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
-                            case RESPAWNED -> player.sendMessage(UiText.success(
-                                    "The variant was dead, so it was respawned at your location."));
+                            case MOVED ->
+                                player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                            case RESPAWNED -> player.sendMessage(
+                                    UiText.success("The variant was dead, so it was respawned at your location."));
                             case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
                         }
                         openInstances(player, definition, holder.page());
@@ -4556,7 +4558,9 @@ public final class GuiService implements Listener {
         return actionValueDisplay(action, null);
     }
 
-    /** {@code scene} names the roles a scene row's actions refer to; null elsewhere. */
+    /**
+     * {@code scene} names the roles a scene row's actions refer to; null elsewhere.
+     */
     private String actionValueDisplay(BehaviourAction action, Scene scene) {
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             return action.question().prompt() + " (" + action.question().configuredOptions().size() + " answers)";
@@ -4825,12 +4829,12 @@ public final class GuiService implements Listener {
     private enum BehaviourValuePickerType {
         ROUTE(BehaviourActionType.SET_ROUTE, "Select Route",
                 "Create a route or zone with the buttons below"), WALK_SPEED(BehaviourActionType.SET_WALK_SPEED,
-                        "Select Walk Speed", "No walking speeds are available"), SCENE_START(
-                                BehaviourActionType.START_SCENE, "Select Scene to Start",
-                                "Create a scene first"), SCENE_STOP(BehaviourActionType.STOP_SCENE,
-                                        "Select Scene to Stop", "Create a scene first"), COMBAT_TARGET(
-                                                BehaviourActionType.START_COMBAT, "Choose Combat Target",
-                                                "No other roles in this scene");
+                        "Select Walk Speed",
+                        "No walking speeds are available"), SCENE_START(BehaviourActionType.START_SCENE,
+                                "Select Scene to Start", "Create a scene first"), SCENE_STOP(
+                                        BehaviourActionType.STOP_SCENE, "Select Scene to Stop",
+                                        "Create a scene first"), COMBAT_TARGET(BehaviourActionType.START_COMBAT,
+                                                "Choose Combat Target", "No other roles in this scene");
 
         private final BehaviourActionType actionType;
         private final String title;

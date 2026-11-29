@@ -222,8 +222,8 @@ public final class SceneService {
     }
 
     /**
-     * The NPC playing {@code roleId} in the same scene as {@code instance}, if
-     * both are cast in it.
+     * The NPC playing {@code roleId} in the same scene as {@code instance}, if both
+     * are cast in it.
      */
     public Optional<NpcInstance> castmate(NpcInstance instance, String roleId) {
         ActiveScene scene = castOf.get(instance.getId());

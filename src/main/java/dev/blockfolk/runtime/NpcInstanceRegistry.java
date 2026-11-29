@@ -339,7 +339,8 @@ public final class NpcInstanceRegistry implements Listener {
         NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
         if (definition == null)
             return Relocation.FAILED;
-        // Respawning starts at the spawn point, so moving that first brings it back here.
+        // Respawning starts at the spawn point, so moving that first brings it back
+        // here.
         instance.setSpawnLocation(location);
         relocationListener.accept(instance);
         return respawn(instance, definition) ? Relocation.RESPAWNED : Relocation.FAILED;

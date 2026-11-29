@@ -3,6 +3,7 @@ package dev.blockfolk.integration.beautyquests;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +49,8 @@ public final class BeautyQuestsIntegration implements BqInternalNpcFactory {
     private final NpcDefinitionRepository definitions;
     private final NpcInstanceRegistry instances;
     private final NpcBehaviourService behaviours;
+    /** Right-clicks Blockfolk needs for itself, such as handing in a scene task. */
+    private BiPredicate<Player, NpcInstance> clickClaim = (player, instance) -> false;
 
     public BeautyQuestsIntegration(JavaPlugin plugin, NpcDefinitionRepository definitions,
             NpcInstanceRegistry instances, NpcBehaviourService behaviours) {
@@ -55,6 +58,14 @@ public final class BeautyQuestsIntegration implements BqInternalNpcFactory {
         this.definitions = definitions;
         this.instances = instances;
         this.behaviours = behaviours;
+    }
+
+    /**
+     * Right-clicks this claims never reach BeautyQuests, so a scene's Talk or
+     * Deliver task is not overridden by a quest starting on the same NPC.
+     */
+    public void setClickClaim(BiPredicate<Player, NpcInstance> clickClaim) {
+        this.clickClaim = clickClaim == null ? (player, instance) -> false : clickClaim;
     }
 
     public void register() {
@@ -109,6 +120,9 @@ public final class BeautyQuestsIntegration implements BqInternalNpcFactory {
             }
             // Shift-right-click is reserved for Blockfolk's admin editor.
             if (event.getPlayer().isSneaking() && event.getPlayer().hasPermission("blockfolk.admin")) {
+                return;
+            }
+            if (clickClaim.test(event.getPlayer(), instance)) {
                 return;
             }
             npcClicked(event, instance.getId().toString(), event.getPlayer(),

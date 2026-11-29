@@ -294,6 +294,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
             try {
                 beautyQuestsIntegration = new BeautyQuestsIntegration(this, definitionRepository, instanceRegistry,
                         behaviourService);
+                beautyQuestsIntegration.setClickClaim(taskService::claimsClick);
                 beautyQuestsIntegration.register();
                 instanceRegistry.setRemovalListener(instance -> {
                     behaviourService.forget(instance);
