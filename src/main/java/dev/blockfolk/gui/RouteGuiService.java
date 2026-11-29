@@ -80,8 +80,6 @@ public final class RouteGuiService implements Listener {
     /** A zone's outline and corners. */
     private static final Color ZONE_EDGE_COLOR = Color.fromRGB(255, 215, 70);
     private static final Color ZONE_CORNER_COLOR = Color.fromRGB(255, 140, 20);
-    /** Keys of zones, which are global and carry no owning NPC. */
-    private static final String ZONE_KEY_PREFIX = "zones/";
     /** The slot next to Create Route in browsers and pickers. */
     public static final int CREATE_ZONE_SLOT = 52;
     private static final double ENTRY_PARTICLE_SPACING = 1.2;
@@ -202,6 +200,12 @@ public final class RouteGuiService implements Listener {
      */
     public void createRoute(Player player, String ownerKey, boolean zone, Consumer<NpcRoute> onCreated,
             Consumer<Player> onFinished) {
+        createRoute(player, ownerKey, zone, "", onCreated, onFinished);
+    }
+
+    /** As above; a zone named without a group lands in {@code zoneGroup}. */
+    private void createRoute(Player player, String ownerKey, boolean zone, String zoneGroup,
+            Consumer<NpcRoute> onCreated, Consumer<Player> onFinished) {
         if (!zone && (ownerKey == null || definitionRepository.find(ownerKey).isEmpty())) {
             player.sendMessage(UiText.error("That NPC no longer exists."));
             return;
@@ -210,20 +214,27 @@ public final class RouteGuiService implements Listener {
             if (onFinished != null)
                 onFinished.accept(player);
             else if (zone)
-                openRoutes(player, RouteBrowserModel.ZONES_FOLDER, 0, null);
+                openRoutes(player, RouteBrowserModel.zoneGroupFolder(zoneGroup), 0, null);
             else
                 openNpcRoutes(player, ownerKey);
         };
         String kind = zone ? "zone" : "route";
-        chatInputService.request(player, "Enter the " + kind + " name:", value -> {
+        String prompt = zone ? "Enter the zone name (use / for groups, e.g. city/market-square):"
+                : "Enter the route name:";
+        chatInputService.request(player, prompt, value -> {
             if (!zone && definitionRepository.find(ownerKey).isEmpty()) {
                 player.sendMessage(UiText.error("That NPC no longer exists."));
                 return;
             }
             try {
-                String prefix = zone ? ZONE_KEY_PREFIX : ownerKey + "/";
-                NpcRoute route = new NpcRoute(prefix + NpcRoute.normalizeKey(value), zone);
-                route.setDisplayName(value);
+                NpcRoute route;
+                if (zone) {
+                    route = NpcRoute.createZone(
+                            zoneGroup.isEmpty() || value.contains("/") ? value : zoneGroup + "/" + value);
+                } else {
+                    route = new NpcRoute(ownerKey + "/" + NpcRoute.normalizeKey(value));
+                    route.setDisplayName(value);
+                }
                 if (routeRepository.find(route.getKey()).isPresent()) {
                     player.sendMessage(UiText.error("A " + kind + " with that name already exists."));
                     reopen.run();
@@ -254,14 +265,16 @@ public final class RouteGuiService implements Listener {
             RouteBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
                 List<String> folderLore = new ArrayList<>();
-                folderLore.add(
-                        LegacyText.GRAY + "" + entry.childCount() + (entry.zonesFolder() ? " zone(s)" : " route(s)"));
+                boolean zoneFolder = entry.zonesFolder() || entry.zoneGroup();
+                folderLore.add(LegacyText.GRAY + "" + entry.childCount() + (zoneFolder ? " zone(s)" : " route(s)"));
                 if (entry.npcFolder())
                     folderLore.add(LegacyText.DARK_GRAY + "Routes owned by this NPC");
                 if (entry.zonesFolder()) {
                     folderLore.add(LegacyText.DARK_GRAY + "Areas NPCs wander around in,");
                     folderLore.add(LegacyText.DARK_GRAY + "shared by every NPC");
                 }
+                if (entry.zoneGroup())
+                    folderLore.add(LegacyText.DARK_GRAY + "Zone group " + RouteBrowserModel.zoneGroup(entry.path()));
                 folderLore.add("");
                 folderLore.add(GuiItems.hint("Click", "open"));
                 ItemStack folderIcon = item(
@@ -288,14 +301,14 @@ public final class RouteGuiService implements Listener {
             routeLore.add("");
             routeLore.add(GuiItems.hint("Left-click",
                     route.isZone() ? "edit corners in the world" : "edit points in the world"));
-            routeLore.add(GuiItems.hint("Middle-click", "rename"));
+            routeLore.add(GuiItems.hint("Middle-click", route.isZone() ? "rename or move to a group" : "rename"));
             routeLore.add(GuiItems.danger("Shift-right-click", "delete"));
             inventory.setItem(index - from, routeItem(route, routeLore));
         }
         String npcKey = npcKeyForFolder(folder, returnNpcKey);
         if (entries.isEmpty())
             inventory.setItem(22, RouteBrowserModel.isZonesFolder(folder)
-                    ? GuiItems.empty("No Zones Yet", "Use Create Zone below to add one")
+                    ? GuiItems.empty("No Zones Yet", "Use Create Zone below; / in a name makes groups")
                     : GuiItems.empty("No Routes Yet",
                             npcKey != null ? "Use Create Route below to add one" : "Open an NPC's routes to create one"));
         if (page > 0)
@@ -315,11 +328,15 @@ public final class RouteGuiService implements Listener {
         inventory.setItem(GuiItems.BACK_SLOT,
                 GuiItems.back(returnNpcKey != null && folder.equals("npc:" + returnNpcKey)
                         ? "the NPC menu"
-                        : folder.isEmpty() ? "the main menu" : "all routes"));
+                        : folder.isEmpty() ? "the main menu"
+                                : RouteBrowserModel.parent(folder).isEmpty() ? "all routes"
+                                        : routeBrowserLabel(RouteBrowserModel.parent(folder))));
         if (npcKey != null)
             inventory.setItem(GuiItems.CREATE_SLOT, GuiItems.create("Create Route",
                     "Owned by " + routeBrowserLabel("npc:" + npcKey), "Then place its points in the world"));
-        inventory.setItem(CREATE_ZONE_SLOT, createZoneItem("Shared by every NPC"));
+        String zoneGroup = RouteBrowserModel.zoneGroup(folder);
+        inventory.setItem(CREATE_ZONE_SLOT, createZoneItem(zoneGroup.isEmpty() ? "Shared by every NPC"
+                : "In the group " + zoneGroup + ", shared by every NPC"));
         if (page + 1 < pages)
             inventory.setItem(GuiItems.NEXT_SLOT, GuiItems.nextPage(page, pages));
         GuiLayout.fillMainBar(inventory);
@@ -743,7 +760,7 @@ public final class RouteGuiService implements Listener {
             } else if (folder.isEmpty())
                 mainGuiOpener.accept(player);
             else
-                openRoutes(player, "", 0, null);
+                openRoutes(player, RouteBrowserModel.parent(folder), 0, null);
             return;
         }
         if (event.getRawSlot() == 46) {
@@ -759,10 +776,14 @@ public final class RouteGuiService implements Listener {
             return;
         }
         if (event.getRawSlot() == CREATE_ZONE_SLOT) {
-            // Zones are listed in the Zones folder, wherever they were created.
-            createRoute(player, null, true,
-                    route -> player.sendMessage(UiText.success("Created zone '" + route.getDisplayName() + "'.")),
-                    p -> openRoutes(p, RouteBrowserModel.ZONES_FOLDER, 0, returnNpcKey));
+            // Zones are listed in the Zones folder, wherever they were created. A name
+            // without a group lands in the group being browsed.
+            String[] created = { RouteBrowserModel.zoneGroup(folder) };
+            createRoute(player, null, true, created[0], route -> {
+                created[0] = route.getFolder();
+                player.sendMessage(UiText.success("Created zone '" + route.getDisplayName() + "'"
+                        + (route.getFolder().isEmpty() ? "." : " in the group " + route.getFolder() + ".")));
+            }, p -> openRoutes(p, RouteBrowserModel.zoneGroupFolder(created[0]), 0, returnNpcKey));
             return;
         }
         if (event.getRawSlot() == GuiItems.PREVIOUS_SLOT) {
@@ -787,19 +808,31 @@ public final class RouteGuiService implements Listener {
         NpcRoute route = entry.route();
         if (event.getClick() == ClickType.MIDDLE) {
             String routeKey = route.getKey();
-            chatInputService.request(player, "Enter a new " + route.kindName() + " name:", value -> {
+            String prompt = route.isZone()
+                    ? "Enter a new zone name, a group/name to move it, or /name to take it out of its group:"
+                    : "Enter a new route name:";
+            chatInputService.request(player, prompt, value -> {
                 NpcRoute current = routeRepository.find(routeKey).orElse(null);
                 if (current == null) {
                     player.sendMessage(UiText.error("That " + route.kindName() + " no longer exists."));
-                } else if (value.isBlank()) {
-                    player.sendMessage(UiText.error("Names cannot be blank."));
-                } else {
-                    current.setDisplayName(value);
-                    routeRepository.save(current);
-                    player.sendMessage(UiText.success(
-                            (current.isZone() ? "Zone" : "Route") + " renamed to '" + current.getDisplayName() + "'."));
+                    openRoutes(player, folder, page, returnNpcKey);
+                    return;
                 }
-                openRoutes(player, folder, page, returnNpcKey);
+                String oldFolder = current.getFolder();
+                try {
+                    current.rename(value);
+                    routeRepository.save(current);
+                    player.sendMessage(UiText.success((current.isZone() ? "Zone" : "Route") + " renamed to '"
+                            + current.getDisplayName() + "'" + (current.getFolder().equals(oldFolder) ? "."
+                                    : current.getFolder().isEmpty() ? " and moved out of its group."
+                                            : " and moved to the group " + current.getFolder() + ".")));
+                } catch (IllegalArgumentException exception) {
+                    player.sendMessage(UiText.error(exception.getMessage()));
+                }
+                // Follow a zone into its new group.
+                boolean moved = current.isZone() && !current.getFolder().equals(oldFolder);
+                openRoutes(player, moved ? RouteBrowserModel.zoneGroupFolder(current.getFolder()) : folder,
+                        moved ? 0 : page, returnNpcKey);
             }, () -> openRoutes(player, folder, page, returnNpcKey));
         } else if (event.isRightClick() && event.isShiftClick()) {
             openDeleteConfirmation(player, route, folder, page, returnNpcKey);
@@ -1073,8 +1106,10 @@ public final class RouteGuiService implements Listener {
     }
 
     private String routeBrowserLabel(String folder) {
-        if (RouteBrowserModel.isZonesFolder(folder))
-            return "Zones";
+        if (RouteBrowserModel.isZonesFolder(folder)) {
+            String group = RouteBrowserModel.zoneGroup(folder);
+            return group.isEmpty() ? "Zones" : "Zones/" + group;
+        }
         if (!RouteBrowserModel.isNpcFolder(folder)) {
             return folder.isEmpty() ? "Root" : folder;
         }

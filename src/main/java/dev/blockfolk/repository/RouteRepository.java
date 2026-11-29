@@ -48,6 +48,17 @@ public final class RouteRepository {
                 continue;
             }
             route.setDisplayName(section.getString("display-name", route.getKey()));
+            if (route.isZone()) {
+                if (section.isString("folder")) {
+                    route.setFolder(section.getString("folder"));
+                } else if (route.getDisplayName().contains("/")) {
+                    // Zones made before groups kept the typed group in their name.
+                    try {
+                        route.rename(route.getDisplayName());
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
             if (section.isString("owner")) {
                 route.setOwnerKey(section.getString("owner"));
             }
@@ -195,8 +206,10 @@ public final class RouteRepository {
         for (NpcRoute route : findAll()) {
             ConfigurationSection section = root.createSection(route.getKey());
             section.set("display-name", route.getDisplayName());
-            if (route.isZone())
+            if (route.isZone()) {
                 section.set("kind", "zone");
+                section.set("folder", route.getFolder().isEmpty() ? null : route.getFolder());
+            }
             section.set("owner", route.getOwnerKey());
             ConfigurationSection points = section.createSection("points");
             for (int index = 0; index < route.getPoints().size(); index++) {

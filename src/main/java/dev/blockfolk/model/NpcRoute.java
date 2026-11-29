@@ -16,10 +16,15 @@ import java.util.Optional;
  */
 public final class NpcRoute {
 
+    /** Key prefix of zones, which are global and carry no owning NPC. */
+    public static final String ZONE_KEY_PREFIX = "zones/";
+
     private final String key;
     private final boolean zone;
     private String displayName;
     private String ownerKey;
+    /** A zone's browser group, like scene folders; always empty for routes. */
+    private String folder = "";
     private final List<RoutePoint> points = new ArrayList<>();
     private RouteLayout layout;
     private ZoneShape zoneShape;
@@ -32,6 +37,21 @@ public final class NpcRoute {
         this.key = normalizeKey(key);
         this.zone = zone;
         this.displayName = this.key;
+        if (zone && this.key.startsWith(ZONE_KEY_PREFIX)) {
+            String rest = this.key.substring(ZONE_KEY_PREFIX.length());
+            int slash = rest.lastIndexOf('/');
+            this.folder = slash < 0 ? "" : rest.substring(0, slash);
+        }
+    }
+
+    /**
+     * A new zone named like a scene: {@code group/name} puts it in a group, and the
+     * name after the final slash becomes its display name.
+     */
+    public static NpcRoute createZone(String name) {
+        NpcRoute zone = new NpcRoute(ZONE_KEY_PREFIX + normalizeKey(name), true);
+        zone.rename(name);
+        return zone;
     }
 
     /** Whether this is a zone, whose points are the corners of its outline. */
@@ -49,6 +69,7 @@ public final class NpcRoute {
         NpcRoute copy = new NpcRoute(newKey, zone);
         copy.setDisplayName(displayName);
         copy.setOwnerKey(newOwnerKey);
+        copy.setFolder(folder);
         copy.points.addAll(points);
         return copy;
     }
@@ -98,6 +119,37 @@ public final class NpcRoute {
     /** Whether the NPC may walk this: its own routes, and every zone. */
     public boolean isUsableBy(String npcKey) {
         return zone || isOwnedBy(npcKey);
+    }
+
+    /** A zone's group in the route browser, or empty for ungrouped zones and routes. */
+    public String getFolder() {
+        return folder;
+    }
+
+    /** Moves a zone into a group (empty for none); ignored for routes. */
+    public void setFolder(String folder) {
+        this.folder = !zone || folder == null || folder.isBlank() ? "" : normalizeKey(folder);
+    }
+
+    /**
+     * Renames a zone like a scene: a bare name keeps its group, {@code group/name}
+     * moves it, {@code /name} takes it out of every group. Routes are grouped by
+     * their NPC, so their whole input becomes the display name.
+     */
+    public void rename(String name) {
+        String path = Objects.requireNonNull(name, "name").trim();
+        int slash = path.lastIndexOf('/');
+        if (!zone || slash < 0) {
+            if (path.isBlank())
+                throw new IllegalArgumentException("Names cannot be blank.");
+            setDisplayName(path);
+            return;
+        }
+        String title = path.substring(slash + 1).trim();
+        if (title.isEmpty())
+            throw new IllegalArgumentException("Enter a zone name after the final /.");
+        setFolder(path.substring(0, slash));
+        setDisplayName(title);
     }
 
     public String getDisplayName() {

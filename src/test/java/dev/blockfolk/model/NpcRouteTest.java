@@ -97,4 +97,34 @@ class NpcRouteTest {
         assertThrows(IllegalArgumentException.class, () -> NpcRoute.create("village//patrol"));
         assertThrows(IllegalArgumentException.class, () -> NpcRoute.create("../patrol"));
     }
+
+    @Test
+    void zonesGroupWithSlashesAndMoveOnRenameWhileTheKeyStays() {
+        NpcRoute zone = NpcRoute.createZone("City/Marktplatz-Zone");
+        assertEquals("zones/city/marktplatz-zone", zone.getKey());
+        assertEquals("city", zone.getFolder());
+        assertEquals("Marktplatz-Zone", zone.getDisplayName());
+
+        zone.rename("Market");
+        assertEquals("city", zone.getFolder());
+        assertEquals("Market", zone.getDisplayName());
+
+        zone.rename("Harbour/Docks/Market");
+        assertEquals("harbour/docks", zone.getFolder());
+
+        zone.rename("/Market");
+        assertEquals("", zone.getFolder());
+        assertEquals("zones/city/marktplatz-zone", zone.getKey());
+        assertThrows(IllegalArgumentException.class, () -> zone.rename("city/"));
+        assertEquals("", NpcRoute.createZone("Square").getFolder());
+    }
+
+    @Test
+    void routesHaveNoGroupAndKeepSlashesInTheirName() {
+        NpcRoute route = NpcRoute.create("Patrol");
+        route.setFolder("city");
+        route.rename("Night/Patrol");
+        assertEquals("", route.getFolder());
+        assertEquals("Night/Patrol", route.getDisplayName());
+    }
 }

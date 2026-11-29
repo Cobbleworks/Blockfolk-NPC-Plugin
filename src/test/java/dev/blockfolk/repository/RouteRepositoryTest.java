@@ -99,6 +99,29 @@ class RouteRepositoryTest {
     }
 
     @Test
+    void zoneGroupsSurviveReloadsAndOldSlashNamesBecomeGroups() throws Exception {
+        java.nio.file.Files.writeString(new File(dataFolder, "routes.yml").toPath(), """
+                routes:
+                  zones/city/market:
+                    display-name: city/Market
+                    kind: zone
+                    points: {}
+                """);
+        RouteRepository routes = repository();
+        routes.loadAll();
+        NpcRoute legacy = routes.find("zones/city/market").orElseThrow();
+        assertEquals("city", legacy.getFolder());
+        assertEquals("Market", legacy.getDisplayName());
+
+        legacy.rename("harbour/Market");
+        routes.save(legacy);
+        routes.flush();
+        RouteRepository reloaded = repository();
+        reloaded.loadAll();
+        assertEquals("harbour", reloaded.find("zones/city/market").orElseThrow().getFolder());
+    }
+
+    @Test
     void zonesFromBeforeTheyWereGlobalLoseTheirOwner() throws Exception {
         java.nio.file.Files.writeString(new File(dataFolder, "routes.yml").toPath(), """
                 routes:

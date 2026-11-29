@@ -3,6 +3,8 @@ package dev.blockfolk.gui;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcRoute;
@@ -37,7 +39,7 @@ final class RouteBrowserModel {
             return result;
         }
         if (isZonesFolder(folder))
-            return orderedRoutes.stream().filter(NpcRoute::isZone).map(Entry::route).toList();
+            return zoneEntries(orderedRoutes, zoneGroup(folder));
         if (isNpcFolder(folder)) {
             String npcKey = npcKey(folder);
             return orderedRoutes.stream().filter(route -> route.isOwnedBy(npcKey)).map(Entry::route).toList();
@@ -45,8 +47,53 @@ final class RouteBrowserModel {
         return List.of();
     }
 
+    /** Groups first, each counting the zones inside it, then the zones in this group itself. */
+    private static List<Entry> zoneEntries(List<NpcRoute> routes, String group) {
+        String prefix = group.isEmpty() ? "" : group + "/";
+        Map<String, Integer> childCounts = new TreeMap<>();
+        List<Entry> localZones = new ArrayList<>();
+        for (NpcRoute zone : routes) {
+            if (!zone.isZone())
+                continue;
+            String zoneFolder = zone.getFolder();
+            if (zoneFolder.equals(group)) {
+                localZones.add(Entry.route(zone));
+                continue;
+            }
+            if (!zoneFolder.startsWith(prefix))
+                continue;
+            String rest = zoneFolder.substring(prefix.length());
+            int slash = rest.indexOf('/');
+            childCounts.merge(slash < 0 ? rest : rest.substring(0, slash), 1, Integer::sum);
+        }
+        List<Entry> entries = new ArrayList<>(childCounts.size() + localZones.size());
+        childCounts.forEach((label, count) -> entries.add(Entry.zoneGroup(prefix + label, label, count)));
+        entries.addAll(localZones);
+        return entries;
+    }
+
+    /** The Zones folder and every zone group inside it. */
     static boolean isZonesFolder(String folder) {
-        return ZONES_FOLDER.equals(folder);
+        return folder.startsWith(ZONES_FOLDER);
+    }
+
+    /** The zone group a Zones folder shows: empty for the Zones folder itself. */
+    static String zoneGroup(String folder) {
+        return isZonesFolder(folder) ? folder.substring(ZONES_FOLDER.length()) : "";
+    }
+
+    /** The browser folder showing a zone group. */
+    static String zoneGroupFolder(String group) {
+        return ZONES_FOLDER + group;
+    }
+
+    /** The folder above a zone group, or the browser root above the Zones folder. */
+    static String parent(String folder) {
+        if (!isZonesFolder(folder) || ZONES_FOLDER.equals(folder))
+            return "";
+        String group = zoneGroup(folder);
+        int slash = group.lastIndexOf('/');
+        return zoneGroupFolder(slash < 0 ? "" : group.substring(0, slash));
     }
 
     static boolean isNpcFolder(String folder) {
@@ -68,6 +115,15 @@ final class RouteBrowserModel {
 
         boolean zonesFolder() {
             return folder && ZONES_FOLDER.equals(path);
+        }
+
+        /** A group inside the Zones folder; {@code group} is its full path. */
+        static Entry zoneGroup(String group, String label, int childCount) {
+            return new Entry(true, false, zoneGroupFolder(group), label, childCount, null);
+        }
+
+        boolean zoneGroup() {
+            return folder && !npcFolder && isZonesFolder(path) && !ZONES_FOLDER.equals(path);
         }
 
         static Entry npcFolder(String path, String label, int childCount) {

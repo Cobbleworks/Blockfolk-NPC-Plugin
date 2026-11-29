@@ -1575,16 +1575,27 @@ public final class GuiService implements Listener {
     private List<BehaviourPickerOption> routePickerOptions(String ownerKey) {
         java.util.stream.Stream<NpcRoute> owned = routeRepository.findAll().stream()
                 .filter(route -> !route.isZone() && ownerKey != null && route.isOwnedBy(ownerKey));
-        java.util.stream.Stream<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone);
+        // Grouped zones stay together, ungrouped ones first, like in the route browser's Zones folder.
+        java.util.stream.Stream<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone)
+                .sorted(java.util.Comparator.comparing(NpcRoute::getFolder));
         return java.util.stream.Stream.concat(owned, zones)
                 .map(route -> new BehaviourPickerOption(route.getKey(), route.getDisplayName(), routeIcon(route),
-                        List.of(LegacyText.DARK_GRAY + "Key: " + route.getKey(),
-                                route.isZone()
-                                        ? LegacyText.YELLOW + "Shared zone " + LegacyText.GRAY + "- wanders inside, "
-                                                + route.getPoints().size() + " corner(s)"
-                                        : LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)"),
-                        false))
+                        routePickerLore(route), false))
                 .toList();
+    }
+
+    private static List<String> routePickerLore(NpcRoute route) {
+        List<String> lore = new ArrayList<>();
+        lore.add(LegacyText.DARK_GRAY + "Key: " + route.getKey());
+        if (!route.isZone()) {
+            lore.add(LegacyText.GRAY + "" + route.getPoints().size() + " route point(s)");
+            return lore;
+        }
+        lore.add(LegacyText.YELLOW + "Shared zone " + LegacyText.GRAY + "- wanders inside, "
+                + route.getPoints().size() + " corner(s)");
+        if (!route.getFolder().isEmpty())
+            lore.add(LegacyText.GRAY + "Group: " + LegacyText.WHITE + route.getFolder());
+        return lore;
     }
 
     public void openInstances(Player player, NpcDefinition definition, int requestedPage) {
