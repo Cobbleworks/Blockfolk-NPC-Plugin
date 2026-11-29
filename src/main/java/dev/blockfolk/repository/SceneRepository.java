@@ -130,6 +130,8 @@ public final class SceneRepository {
             stored.put("id", role.getId());
             if (role.getPresetKey() != null)
                 stored.put("preset", role.getPresetKey());
+            if (!role.getSetUp().isEmpty())
+                stored.put("set-up", BehaviourActionCodec.encodeList(role.getSetUp()));
             stored.put("wrap-up", BehaviourActionCodec.encodeList(role.getWrapUp()));
             Map<String, Object> reactions = new LinkedHashMap<>();
             role.getReactions().forEach((event, actions) -> reactions.put(event.name().toLowerCase(Locale.ROOT),
@@ -190,6 +192,7 @@ public final class SceneRepository {
             // themselves and every free instance takes part, so both are ignored.
             Object preset = stored.get("preset");
             SceneRole role = new SceneRole(id.toString(), preset == null ? null : preset.toString());
+            role.setSetUp(BehaviourActionCodec.decodeList(stored.get("set-up")));
             role.setWrapUp(BehaviourActionCodec.decodeList(stored.get("wrap-up")));
             if (stored.get("reactions") instanceof Map<?, ?> reactions) {
                 for (Map.Entry<?, ?> entry : reactions.entrySet()) {

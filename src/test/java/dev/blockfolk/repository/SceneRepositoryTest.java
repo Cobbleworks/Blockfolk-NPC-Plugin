@@ -60,6 +60,7 @@ class SceneRepositoryTest {
         greet.setAdvance(SceneBeatAdvance.AFTER_TIME);
         greet.setSeconds(45);
         wago.setWrapUp(List.of(new BehaviourAction(BehaviourActionType.GO_BACK, null)));
+        wago.setSetUp(List.of(new BehaviourAction(BehaviourActionType.WAVE, null)));
         wago.setReaction(BehaviourEvent.PLAYER_APPROACH,
                 List.of(new BehaviourAction(BehaviourActionType.OPEN_SHOP, "wago")));
 
@@ -84,6 +85,7 @@ class SceneRepositoryTest {
         SceneRole role = read.findRole(wago.getId()).orElseThrow();
         assertEquals("wago", role.getPresetKey());
         assertEquals(wago.getWrapUp(), role.getWrapUp());
+        assertEquals(wago.getSetUp(), role.getSetUp());
         assertEquals(wago.getReactions(), role.getReactions());
         List<SceneBeat> beats = read.getBeats();
         assertEquals(2, beats.size());

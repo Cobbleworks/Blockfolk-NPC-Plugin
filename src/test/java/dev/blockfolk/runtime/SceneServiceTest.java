@@ -384,6 +384,88 @@ class SceneServiceTest {
         assertFalse(service.isRunning("train"));
     }
 
+    @Test
+    void firstBeatWaitsUntilEveryRoleIsSetUp() {
+        NpcInstance watcher = spawn("watcher");
+        NpcInstance luigi = spawn("luigi");
+        Scene train = scene("train", "watcher", "luigi");
+        train.getRoles().getFirst().setSetUp(List.of(wave()));
+        train.getRoles().get(1).setSetUp(List.of(wave()));
+
+        service.startManually("train", null, null);
+
+        // Only the set-up rows run; beat 1 has not started.
+        assertEquals(List.of(watcher, luigi), laneOwners);
+        assertTrue(service.currentBeat("train").isEmpty());
+        assertTrue(service.status("train").startsWith("Setting up"), service.status("train"));
+        assertNull(service.reaction(watcher, BehaviourEvent.IDLE), "Idle reactions wait for the beats");
+
+        runningLanes.get(0).run();
+        assertEquals(2, runningLanes.size(), "Still waiting for Luigi to get into place");
+        runningLanes.get(1).run();
+
+        assertEquals(List.of(watcher, luigi, watcher, luigi), laneOwners);
+        assertEquals(Optional.of(train.getBeats().getFirst().getId()), service.currentBeat("train"));
+    }
+
+    @Test
+    void rolesWithoutSetUpWaitForTheOthers() {
+        NpcInstance watcher = spawn("watcher");
+        NpcInstance luigi = spawn("luigi");
+        Scene train = scene("train", "watcher", "luigi");
+        train.getRoles().get(1).setSetUp(List.of(wave()));
+
+        service.startManually("train", null, null);
+
+        assertEquals(List.of(luigi), laneOwners);
+        runningLanes.getFirst().run();
+        assertEquals(List.of(luigi, watcher, luigi), laneOwners);
+    }
+
+    @Test
+    void nextBeatDuringTheSetUpStartsTheFirstBeat() {
+        NpcInstance watcher = spawn("watcher");
+        Scene train = scene("train", "watcher");
+        train.getRoles().getFirst().setSetUp(List.of(wave()));
+        service.startManually("train", null, null);
+
+        List<Runnable> scheduled = new ArrayList<>();
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            BukkitScheduler scheduler = mock(BukkitScheduler.class);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            when(scheduler.runTask(any(Plugin.class), any(Runnable.class))).thenAnswer(call -> {
+                scheduled.add(call.getArgument(1));
+                return null;
+            });
+            service.nextBeat(watcher);
+        }
+        scheduled.forEach(Runnable::run);
+
+        assertFalse(laneAlive.getFirst().getAsBoolean(), "The set-up is cut off");
+        assertEquals(2, runningLanes.size());
+        assertEquals(Optional.of(train.getBeats().getFirst().getId()), service.currentBeat("train"));
+    }
+
+    @Test
+    void stoppingDuringTheSetUpRunsTheWrapUp() {
+        NpcInstance watcher = spawn("watcher");
+        Scene train = scene("train", "watcher");
+        train.getRoles().getFirst().setSetUp(List.of(wave()));
+        train.getRoles().getFirst().setWrapUp(List.of(new BehaviourAction(BehaviourActionType.GO_BACK, null)));
+        service.startManually("train", null, null);
+
+        service.stop("train", null);
+
+        assertFalse(laneAlive.getFirst().getAsBoolean());
+        assertEquals(2, runningLanes.size());
+        // A late set-up callback must not start beat 1 during the wrap-up.
+        runningLanes.getFirst().run();
+        assertEquals(2, runningLanes.size());
+        runningLanes.get(1).run();
+        assertFalse(service.isCast(watcher));
+        assertFalse(service.isRunning("train"));
+    }
+
     private void preset(String presetKey) {
         presets.computeIfAbsent(presetKey, key -> {
             NpcDefinition definition = new NpcDefinition(key);

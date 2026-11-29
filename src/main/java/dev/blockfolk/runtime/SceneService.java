@@ -56,6 +56,8 @@ public final class SceneService {
     private static final long BEATS_FINISHED_LIMIT_TICKS = 30L * 60L * 20L;
     /** Wrap-up actions that never finish are cut off after this long. */
     private static final long WRAP_UP_LIMIT_TICKS = 5L * 60L * 20L;
+    /** Set-up actions that never finish are cut off after this long. */
+    private static final long SET_UP_LIMIT_TICKS = 5L * 60L * 20L;
     /** The same skip reason is announced at most once per this many ticks. */
     private static final long SKIP_NOTICE_THROTTLE_TICKS = 60L * 20L;
     private static final double SNOW_TEMPERATURE = 0.15;
@@ -170,7 +172,9 @@ public final class SceneService {
         }
         String phase = scene.phase == Phase.WRAPPING_UP
                 ? "Wrapping up"
-                : scene.scriptDone ? "Running, every beat done," : "Running beat " + beatLabel(scene) + ",";
+                : scene.settingUp
+                        ? "Setting up"
+                        : scene.scriptDone ? "Running, every beat done," : "Running beat " + beatLabel(scene) + ",";
         return phase + " for " + duration(tick - scene.startTick) + " (" + scene.members.size()
                 + (scene.members.size() == 1 ? " NPC)" : " NPCs)");
     }
@@ -311,7 +315,11 @@ public final class SceneService {
             return Optional.empty();
         StringBuilder out = new StringBuilder();
         out.append("Name: ").append(scene.scene.getDisplayName()).append('\n');
-        out.append("Phase: ").append(scene.phase == Phase.RUNNING ? "playing" : "ending (wrapping up)").append('\n');
+        out.append("Phase: ")
+                .append(scene.phase != Phase.RUNNING
+                        ? "ending (wrapping up)"
+                        : scene.settingUp ? "starting (getting into place)" : "playing")
+                .append('\n');
         if (!scene.scene.getDescription().isBlank())
             out.append("Description:\n").append(scene.scene.getDescription()).append('\n');
         Map<String, Integer> others = new LinkedHashMap<>();
@@ -330,7 +338,7 @@ public final class SceneService {
                     entry -> entry.getValue() == 1 ? entry.getKey() : entry.getKey() + " (" + entry.getValue() + ")")
                     .toList()));
         out.append('\n');
-        if (scene.phase == Phase.RUNNING && scene.scene.getBeats().size() > 1)
+        if (scene.phase == Phase.RUNNING && !scene.settingUp && scene.scene.getBeats().size() > 1)
             out.append("Progress: ")
                     .append(scene.scriptDone
                             ? "every beat is done"
@@ -529,7 +537,71 @@ public final class SceneService {
             });
             behaviour.interruptMovement(member.instance);
         }
-        startBeat(running, 0);
+        startSetUp(running);
+    }
+
+    // ---------------------------------------------------------------- set-up
+
+    /**
+     * Runs every role's set-up at once; the first beat starts when all of them are
+     * done. Without any set-up actions the first beat starts right away.
+     */
+    private void startSetUp(ActiveScene scene) {
+        if (scene.members.values().stream().allMatch(member -> member.role.getSetUp().isEmpty())) {
+            startBeat(scene, 0);
+            return;
+        }
+        scene.settingUp = true;
+        scene.setUpTick = tick;
+        scene.beatSerial++;
+        int serial = scene.beatSerial;
+        String detail = "The scene '" + scene.scene.getDisplayName() + "' is starting.";
+        // A set-up that finishes at once must not start the first beat while the
+        // other roles are still being started.
+        scene.startingBeat = true;
+        for (Member member : List.copyOf(scene.members.values())) {
+            List<BehaviourAction> actions = member.role.getSetUp();
+            member.beatDone = actions.isEmpty();
+            if (actions.isEmpty())
+                continue;
+            Run run = new Run();
+            member.run = run;
+            behaviour.runSceneSequence(actions, member.instance, scene.actor(), detail,
+                    () -> isLive(scene, member, run), () -> setUpFinished(scene, member, run));
+            if (scene.beatSerial != serial || active.get(scene.scene.getKey()) != scene) {
+                scene.startingBeat = false;
+                return;
+            }
+        }
+        scene.startingBeat = false;
+        checkSetUpDone(scene);
+    }
+
+    private void setUpFinished(ActiveScene scene, Member member, Run run) {
+        if (run.cancelled || member.run != run)
+            return;
+        member.run = null;
+        member.beatDone = true;
+        checkSetUpDone(scene);
+    }
+
+    private void checkSetUpDone(ActiveScene scene) {
+        if (!isSettingUp(scene) || scene.startingBeat)
+            return;
+        if (scene.members.values().stream().allMatch(member -> member.beatDone))
+            finishSetUp(scene);
+    }
+
+    /** Ends the set-up, cutting off what still runs, and starts the first beat. */
+    private void finishSetUp(ActiveScene scene) {
+        if (!isSettingUp(scene))
+            return;
+        scene.settingUp = false;
+        startBeat(scene, 0);
+    }
+
+    private boolean isSettingUp(ActiveScene scene) {
+        return scene.settingUp && scene.phase == Phase.RUNNING && active.get(scene.scene.getKey()) == scene;
     }
 
     private boolean isLive(ActiveScene scene, Member member, Run run) {
@@ -651,11 +723,16 @@ public final class SceneService {
      */
     public void nextBeat(NpcInstance instance) {
         ActiveScene scene = castOf.get(instance.getId());
-        if (scene == null || !isPlaying(scene))
+        if (scene == null || !isPlaying(scene) && !isSettingUp(scene))
             return;
         int serial = scene.beatSerial;
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (scene.beatSerial == serial)
+            if (scene.beatSerial != serial)
+                return;
+            // During the set-up, Next Beat starts the first beat.
+            if (scene.settingUp)
+                finishSetUp(scene);
+            else
                 advance(scene);
         });
     }
@@ -667,6 +744,8 @@ public final class SceneService {
     private static boolean partDone(ActiveScene scene, Member member) {
         if (scene.scriptDone)
             return true;
+        if (scene.settingUp)
+            return false;
         if (!member.beatDone)
             return false;
         List<SceneBeat> beats = scene.scene.getBeats();
@@ -681,6 +760,7 @@ public final class SceneService {
         if (scene.phase != Phase.RUNNING)
             return;
         scene.phase = Phase.WRAPPING_UP;
+        scene.settingUp = false;
         scene.wrapUpTick = tick;
         scene.beatSerial++;
         String detail = "The scene '" + scene.scene.getDisplayName() + "' ended.";
@@ -855,7 +935,13 @@ public final class SceneService {
         }
         if (active.get(scene.scene.getKey()) != scene)
             return;
+        checkSetUpDone(scene);
         checkBeatDone(scene);
+        if (isSettingUp(scene) && tick - scene.setUpTick >= SET_UP_LIMIT_TICKS) {
+            plugin.getLogger().warning(() -> "The set-up of scene '" + scene.scene.getKey()
+                    + "' took longer than five minutes and was cut off.");
+            finishSetUp(scene);
+        }
         if (scene.phase == Phase.WRAPPING_UP && tick - scene.wrapUpTick >= WRAP_UP_LIMIT_TICKS) {
             plugin.getLogger().warning(() -> "The wrap-up of scene '" + scene.scene.getKey()
                     + "' took longer than five minutes and was cut off.");
@@ -1042,6 +1128,9 @@ public final class SceneService {
         private final Map<UUID, Member> members = new LinkedHashMap<>();
         private Phase phase = Phase.RUNNING;
         private long wrapUpTick;
+        /** Roles still run their set-up; the first beat has not started. */
+        private boolean settingUp;
+        private long setUpTick;
         /** The beat playing now, and its position when it started. */
         private SceneBeat beat;
         private int beatIndex;
@@ -1068,7 +1157,7 @@ public final class SceneService {
         private final NpcInstance instance;
         private final SceneRole role;
         private Run run;
-        /** Finished its actions in the current beat, or has none in it. */
+        /** Finished its actions in the current beat or the set-up, or has none. */
         private boolean beatDone;
 
         private Member(NpcInstance instance, SceneRole role) {

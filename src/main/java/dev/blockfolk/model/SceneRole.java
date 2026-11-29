@@ -11,8 +11,9 @@ import java.util.Objects;
  * One part in a scene, played by every free instance of an NPC preset. NPCs
  * play themselves, so a role has no name of its own. What a role does in each
  * step lives in the scene's {@link SceneBeat beats}; the role itself holds what
- * it does when the scene ends (its wrap-up) and reactions that replace the
- * preset's own behaviour while the scene runs.
+ * it does before the first beat (its set-up), what it does when the scene ends
+ * (its wrap-up), and reactions that replace the preset's own behaviour while
+ * the scene runs.
  */
 public final class SceneRole {
 
@@ -24,6 +25,7 @@ public final class SceneRole {
 
     private final String id;
     private String presetKey;
+    private List<BehaviourAction> setUp = new ArrayList<>();
     private List<BehaviourAction> wrapUp = new ArrayList<>();
     private final Map<BehaviourEvent, List<BehaviourAction>> reactions = new EnumMap<>(BehaviourEvent.class);
 
@@ -67,6 +69,18 @@ public final class SceneRole {
         this.presetKey = presetKey == null || presetKey.isBlank() ? null : NpcDefinition.toKey(presetKey);
     }
 
+    /**
+     * What the role does when the scene starts, such as walking to its place. The
+     * first beat waits until every role has finished its set-up.
+     */
+    public List<BehaviourAction> getSetUp() {
+        return new ArrayList<>(setUp);
+    }
+
+    public void setSetUp(List<BehaviourAction> actions) {
+        setUp = limited(actions);
+    }
+
     public List<BehaviourAction> getWrapUp() {
         return new ArrayList<>(wrapUp);
     }
@@ -97,6 +111,11 @@ public final class SceneRole {
     /** Rewrites every action, including question branches. */
     public boolean mapActions(java.util.function.UnaryOperator<BehaviourAction> mapper) {
         boolean changed = false;
+        List<BehaviourAction> mappedSetUp = BehaviourActions.map(setUp, mapper);
+        if (!mappedSetUp.equals(setUp)) {
+            setUp = new ArrayList<>(mappedSetUp);
+            changed = true;
+        }
         List<BehaviourAction> mappedWrapUp = BehaviourActions.map(wrapUp, mapper);
         if (!mappedWrapUp.equals(wrapUp)) {
             wrapUp = new ArrayList<>(mappedWrapUp);
@@ -115,6 +134,7 @@ public final class SceneRole {
     /** Drops every matching action, including inside question branches. */
     public boolean removeActions(java.util.function.Predicate<BehaviourAction> filter) {
         int before = countAll();
+        setUp = new ArrayList<>(BehaviourActions.removeIf(setUp, filter));
         wrapUp = new ArrayList<>(BehaviourActions.removeIf(wrapUp, filter));
         reactions.replaceAll((event, actions) -> new ArrayList<>(BehaviourActions.removeIf(actions, filter)));
         reactions.values().removeIf(List::isEmpty);
@@ -129,6 +149,7 @@ public final class SceneRole {
 
     /** Visits every action, including question branches. */
     public void forEachAction(java.util.function.Consumer<BehaviourAction> visitor) {
+        BehaviourActions.forEach(setUp, visitor);
         BehaviourActions.forEach(wrapUp, visitor);
         reactions.values().forEach(actions -> BehaviourActions.forEach(actions, visitor));
     }

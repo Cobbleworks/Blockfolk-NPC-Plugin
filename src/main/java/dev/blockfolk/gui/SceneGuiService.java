@@ -412,7 +412,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
                         List.of(LegacyText.GRAY + "When off, NPCs in this scene do not",
                                 LegacyText.GRAY + "answer other NPCs, and their lines start",
                                 LegacyText.GRAY + "no AI replies. AI Trigger actions in",
-                                LegacyText.GRAY + "beats, wrap-up, and While Active rows",
+                                LegacyText.GRAY + "beats, set-up, wrap-up and While Active",
                                 LegacyText.GRAY + "still run; the preset's own wait.",
                                 LegacyText.GRAY + "Replies to player chat still work.")));
         inventory.setItem(ENABLED_SLOT, GuiItems.toggle(Material.LIME_DYE, Material.GRAY_DYE, "Triggers",
@@ -928,6 +928,8 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         lore.add(LegacyText.GRAY + "Every role plays its actions of a beat at");
         lore.add(LegacyText.GRAY + "the same time; then the next beat starts.");
         lore.add(LegacyText.GRAY + "A role without actions in a beat holds still.");
+        lore.add(LegacyText.GRAY + "Before beat 1, every role runs its set-up");
+        lore.add(LegacyText.GRAY + "(click a role's head to edit it).");
         lore.add("");
         lore.add(LegacyText.GRAY + "Columns are the roles. Click a cell to edit");
         lore.add(LegacyText.GRAY + "what that NPC does in that beat.");
@@ -949,12 +951,13 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         }
         lore.add(LegacyText.GRAY + "Acts in: " + LegacyText.WHITE + scene.beatsActedIn(role.getId()) + " of "
                 + scene.getBeats().size() + " beats");
+        lore.add(LegacyText.GRAY + "Set-up actions: " + LegacyText.WHITE + role.getSetUp().size());
         lore.add(LegacyText.GRAY + "Wrap-up actions: " + LegacyText.WHITE + role.getWrapUp().size());
         List<String> reactions = role.getReactions().keySet().stream().map(BehaviourEvent::displayName).toList();
         lore.add(LegacyText.GRAY + "While active: " + LegacyText.WHITE
                 + (reactions.isEmpty() ? "normal behaviour" : String.join(", ", reactions)));
         lore.add("");
-        lore.add(GuiItems.hint("Click", "edit its wrap-up and While Active reactions"));
+        lore.add(GuiItems.hint("Click", "edit its set-up, wrap-up and While Active"));
         lore.add(GuiItems.danger("Shift-right-click", "remove role"));
         return roleHead(role, LegacyText.GOLD + presetName(role), lore);
     }

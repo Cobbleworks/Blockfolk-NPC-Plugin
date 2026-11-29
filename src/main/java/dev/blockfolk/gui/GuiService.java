@@ -1176,9 +1176,10 @@ public final class GuiService implements Listener {
     }
 
     /**
-     * Edits what one scene role does across the whole scene: its wrap-up and its
-     * reactions, with the same action rows as preset behaviour. Its actions per
-     * beat are edited from the script, one beat at a time ({@link #openSceneBeat}).
+     * Edits what one scene role does across the whole scene: its set-up, wrap-up
+     * and its reactions, with the same action rows as preset behaviour. Its actions
+     * per beat are edited from the script, one beat at a time
+     * ({@link #openSceneBeat}).
      */
     public void openSceneRole(Player player, String sceneKey, String roleId, int requestedPage) {
         Scene scene = sceneRepository.find(sceneKey).orElse(null);
@@ -1315,6 +1316,7 @@ public final class GuiService implements Listener {
     private Material sceneRowMaterial(ActionLaneRef lane) {
         return switch (lane.part()) {
             case BEAT -> Material.MAP;
+            case SET_UP -> Material.SCAFFOLDING;
             case WRAP_UP -> Material.RED_BED;
             case REACTION, VARIANT -> eventMaterial(lane.event());
         };
@@ -1323,6 +1325,7 @@ public final class GuiService implements Listener {
     private String sceneRowName(Scene scene, ActionLaneRef lane) {
         return switch (lane.part()) {
             case BEAT -> "Beat " + (scene.beatIndex(lane.beatId()) + 1);
+            case SET_UP -> "Set-Up";
             case WRAP_UP -> "Wrap-Up";
             case REACTION -> "While Active: " + lane.event().displayName();
             case VARIANT -> lane.event().displayName();
@@ -1337,6 +1340,11 @@ public final class GuiService implements Listener {
                 lore.add(LegacyText.GRAY + "at the same time as the other roles");
                 scene.findBeat(lane.beatId()).ifPresent(beat -> lore.add(LegacyText.GRAY + "Next beat: "
                         + LegacyText.WHITE + SceneBeatText.advance(scene, beat, this::sceneRoleName)));
+            }
+            case SET_UP -> {
+                lore.add(LegacyText.GRAY + "Runs when the scene starts, such as");
+                lore.add(LegacyText.GRAY + "walking to its place. Beat 1 waits");
+                lore.add(LegacyText.GRAY + "until every role is set up");
             }
             case WRAP_UP -> {
                 lore.add(LegacyText.GRAY + "Runs when the scene ends, before the NPC");

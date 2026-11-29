@@ -413,7 +413,8 @@ public final class Scene {
     }
 
     /**
-     * Visits every beat, wrap-up, and reaction action, including question branches.
+     * Visits every beat, set-up, wrap-up, and reaction action, including question
+     * branches.
      */
     public void forEachAction(java.util.function.Consumer<BehaviourAction> visitor) {
         beats.forEach(beat -> beat.forEachAction(visitor));
