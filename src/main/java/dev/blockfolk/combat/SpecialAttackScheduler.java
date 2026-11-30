@@ -14,6 +14,7 @@ public final class SpecialAttackScheduler {
     private final Map<String, Long> readyAt = new HashMap<>();
     private long nextAttemptAt;
     private int intervalSeconds;
+    private String lastAutomaticKey;
 
     public SpecialAttackScheduler(long tick, SpecialAttackOptions options) {
         intervalSeconds = options.intervalSeconds();
@@ -38,7 +39,8 @@ public final class SpecialAttackScheduler {
     }
     /**
      * Picks a ready ability. Abilities whose trigger condition is currently met
-     * take precedence over unconditional ones.
+     * take precedence over unconditional ones. Avoids repeating the last automatic
+     * selection when another ability of the same priority is ready.
      */
     public FighterAttack select(long tick, SpecialAttackOptions options, List<FighterAttack> definitions,
             CastContext context, RandomGenerator random) {
@@ -61,7 +63,14 @@ public final class SpecialAttackScheduler {
                 .filter(attack -> attack.condition() != FighterAttack.Condition.ALWAYS).toList();
         if (!reactive.isEmpty())
             available = reactive;
+        if (lastAutomaticKey != null && available.size() > 1) {
+            List<FighterAttack> alternatives = available.stream()
+                    .filter(attack -> !attack.key().equals(lastAutomaticKey)).toList();
+            if (!alternatives.isEmpty())
+                available = alternatives;
+        }
         FighterAttack selected = available.get(random.nextInt(available.size()));
+        lastAutomaticKey = selected.key();
         markUsed(selected, tick);
         int intervalTicks = intervalSeconds * 20;
         nextAttemptAt = tick + selected.delayTicks() + Math.max(SpecialAttackOptions.MIN_INTERVAL_SECONDS * 20,

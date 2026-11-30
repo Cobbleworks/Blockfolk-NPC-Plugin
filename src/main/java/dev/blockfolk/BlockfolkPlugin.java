@@ -128,7 +128,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
         guiService.setSceneNavigation(sceneGuiService);
         sceneGuiService.setGuiService(guiService);
         routeGuiService.setSceneRepository(sceneRepository);
-        abilitiesGuiService = new dev.blockfolk.gui.AbilitiesGuiService(fighterAttackRepository, chatInputService,
+        abilitiesGuiService = new dev.blockfolk.gui.AbilitiesGuiService(this, fighterAttackRepository, chatInputService,
                 this::openMainGui);
         guiService.setAbilitiesGuiService(abilitiesGuiService);
         shopService = new dev.blockfolk.runtime.NpcShopService(this, shopRepository, shopStateRepository,

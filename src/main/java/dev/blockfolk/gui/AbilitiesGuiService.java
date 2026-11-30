@@ -1,5 +1,6 @@
 package dev.blockfolk.gui;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -9,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
-import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -24,10 +24,11 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
 import dev.blockfolk.combat.NpcSpecialAttackService;
-import dev.blockfolk.fighters.FighterAttack;
 import dev.blockfolk.fighters.AbilityVisuals;
+import dev.blockfolk.fighters.FighterAttack;
 import dev.blockfolk.fighters.FighterAttack.*;
 import dev.blockfolk.fighters.FighterTemplates;
 import dev.blockfolk.input.ChatInputService;
@@ -35,35 +36,42 @@ import dev.blockfolk.model.SpecialAttackOptions;
 import dev.blockfolk.repository.FighterAttackRepository;
 import dev.blockfolk.util.LegacyText;
 import dev.blockfolk.util.UiText;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 
 /** Shared ability library, template editor, and per-NPC assignment menus. */
 public final class AbilitiesGuiService implements Listener {
     private static final int PAGE_SIZE = 45;
     private static final int PREVIEW_SLOT = 7;
     private static final String CLICK_SOUND = "minecraft:ui.button.click";
+    private final Plugin plugin;
     private final FighterAttackRepository repository;
     private final ChatInputService input;
     private final Consumer<Player> mainMenu;
 
-    private enum Tab {
-        OVERVIEW(Material.BOOK, "Overview", "Name, icon, duplicate, and delete"), SHAPE(Material.COMPASS,
-                "Shape & Range", "Where the ability strikes and how far it reaches"), TIMING(Material.CLOCK,
-                        "Timing & Triggers", "Cast mode, cooldown, pulses, and when NPCs use it"), EFFECTS(
-                                Material.IRON_SWORD, "Damage & Effects",
-                                "Damage, afflictions, crowd control, and caster buffs"), VISUALS(Material.FIREWORK_STAR,
-                                        "Visuals", "Particle theme and ability sounds");
+    private enum EditorPage {
+        DASHBOARD("Ability", Material.GRAY_STAINED_GLASS_PANE, LegacyText.GRAY), SHAPE("Shape",
+                Material.LIGHT_BLUE_STAINED_GLASS_PANE,
+                LegacyText.AQUA), EFFECTS("Effects", Material.RED_STAINED_GLASS_PANE, LegacyText.RED), EFFECT_PICKER(
+                        "Add Effects", Material.RED_STAINED_GLASS_PANE, LegacyText.RED), LOOK_AND_SOUND("Look & Sound",
+                                Material.PURPLE_STAINED_GLASS_PANE, LegacyText.LIGHT_PURPLE), CASTING("Casting",
+                                        Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN);
 
-        private final Material icon;
         private final String title;
-        private final String description;
+        private final Material pane;
+        private final String color;
 
-        Tab(Material icon, String title, String description) {
-            this.icon = icon;
+        EditorPage(String title, Material pane, String color) {
             this.title = title;
-            this.description = description;
+            this.pane = pane;
+            this.color = color;
         }
-        int slot() {
-            return ordinal() + 1;
+
+        ItemStack header(String name, String description) {
+            return GuiItems.sectionHeader(pane, color, name, description);
         }
     }
     private interface Holder extends InventoryHolder {
@@ -83,10 +91,13 @@ public final class AbilitiesGuiService implements Listener {
     }
     private record TemplateHolder(Consumer<Player> back) implements Holder {
     }
-    private record EditHolder(String key, Tab tab, Consumer<Player> back,
+    private record EditHolder(String key, EditorPage page, Consumer<Player> back,
             Map<Integer, Action> actions) implements Holder {
-        EditHolder(String key, Tab tab, Consumer<Player> back) {
-            this(key, tab, back, new HashMap<>());
+        EditHolder(String key, EditorPage page, Consumer<Player> back) {
+            this(key, page, back, new HashMap<>());
+        }
+        EditHolder onPage(EditorPage target) {
+            return new EditHolder(key, target, back);
         }
     }
     /**
@@ -100,6 +111,12 @@ public final class AbilitiesGuiService implements Listener {
     }
     private record Screen(Inventory inventory, Map<Integer, Action> actions) {
         void button(int slot, ItemStack item, Action action) {
+            control(slot, item, (event, player) -> {
+                if (event.isLeftClick() || event.isRightClick())
+                    action.run(event, player);
+            });
+        }
+        void control(int slot, ItemStack item, Action action) {
             inventory.setItem(slot, item);
             actions.put(slot, action);
         }
@@ -108,7 +125,9 @@ public final class AbilitiesGuiService implements Listener {
         }
     }
 
-    public AbilitiesGuiService(FighterAttackRepository repository, ChatInputService input, Consumer<Player> mainMenu) {
+    public AbilitiesGuiService(Plugin plugin, FighterAttackRepository repository, ChatInputService input,
+            Consumer<Player> mainMenu) {
+        this.plugin = plugin;
         this.repository = repository;
         this.input = input;
         this.mainMenu = mainMenu;
@@ -207,13 +226,14 @@ public final class AbilitiesGuiService implements Listener {
             lore.add(hint("Right-click", "Edit shared ability"));
             lore.addAll(iconHints());
             ItemStack item = abilityItem(attack, on ? LegacyText.GREEN + attack.name() : attack.name(), lore);
-            inventory.setItem(i % PAGE_SIZE, on ? glint(item) : item);
+            inventory.setItem(i % PAGE_SIZE, on ? GuiItems.glint(item) : item);
         }
         inventory.setItem(46, GuiItems.create("Create Ability", "Start a custom ability from a template"));
         List<String> intervalLore = new ArrayList<>(
                 List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + assigned.size(),
                         "Mixes ready attacks with weapon combat", "Each NPC has independent cooldowns",
-                        "Abilities whose trigger is met are preferred", "Requires Max Health above 0",
+                        "Abilities whose trigger is met are preferred",
+                        "Avoids repeats when an equally eligible ability is ready", "Requires Max Health above 0",
                         hint("Left-click", "Decrease interval by 1 second"),
                         hint("Right-click", "Increase interval by 1 second"),
                         LegacyText.DARK_GRAY + "Shift-click: " + LegacyText.GRAY + "Five seconds"));
@@ -248,50 +268,85 @@ public final class AbilitiesGuiService implements Listener {
             request.back().accept(player);
             return;
         }
-        EditHolder holder = new EditHolder(request.key(), request.tab(), request.back());
-        Inventory inventory = menu(holder, "Abilities · " + attack.name());
+        EditHolder holder = request.onPage(request.page());
+        Inventory inventory = Bukkit.createInventory(holder, 54, UiText.title(holder.page().title, attack.name()));
         Screen screen = new Screen(inventory, holder.actions());
-        for (Tab tab : Tab.values()) {
-            boolean open = tab == holder.tab();
-            ItemStack item = item(tab.icon, tab.title,
-                    List.of(tab.description, open ? LegacyText.GREEN + "▶ Open" : hint("Click", "Open this tab")));
-            screen.button(tab.slot(), open ? glint(item) : item,
-                    (event, p) -> edit(p, new EditHolder(holder.key(), tab, holder.back())));
+        screen.button(PREVIEW_SLOT,
+                item(Material.ENDER_EYE, "Preview",
+                        List.of("See the shape from your position and view", "Plays particles and sound")),
+                (event, p) -> preview(p, holder));
+        switch (holder.page()) {
+            case DASHBOARD -> dashboard(screen, holder, attack);
+            case SHAPE -> shapePage(screen, holder, attack);
+            case EFFECTS -> effectsPage(screen, holder, attack);
+            case EFFECT_PICKER -> effectPicker(screen, holder, attack);
+            case LOOK_AND_SOUND -> lookAndSoundPage(screen, holder, attack);
+            case CASTING -> castingPage(screen, holder, attack);
         }
-        screen.button(PREVIEW_SLOT, item(Material.ENDER_EYE, "Preview",
-                List.of("Shows the shape from your position and view", "Preview does not damage or teleport anyone")),
-                (event, p) -> {
-                    p.closeInventory();
-                    NpcSpecialAttackService.preview(p, attack);
-                    p.sendMessage(
-                            UiText.info("Previewing " + attack.name() + ". Use /bf abilities to continue editing."));
-                });
-        switch (holder.tab()) {
-            case OVERVIEW -> overviewTab(screen, holder, attack);
-            case SHAPE -> shapeTab(screen, holder, attack);
-            case TIMING -> timingTab(screen, holder, attack);
-            case EFFECTS -> effectsTab(screen, holder, attack);
-            case VISUALS -> visualsTab(screen, holder, attack);
-        }
-        screen.button(49, GuiItems.back(""), (event, p) -> holder.back().accept(p));
+        String backDestination = switch (holder.page()) {
+            case DASHBOARD -> "";
+            case EFFECT_PICKER -> "Effects";
+            default -> "the ability dashboard";
+        };
+        screen.button(GuiItems.BACK_SLOT, GuiItems.back(backDestination), (event, p) -> {
+            switch (holder.page()) {
+                case DASHBOARD -> holder.back().accept(p);
+                case EFFECT_PICKER -> edit(p, holder.onPage(EditorPage.EFFECTS));
+                default -> edit(p, holder.onPage(EditorPage.DASHBOARD));
+            }
+        });
         GuiLayout.fillRow(inventory, 0);
         show(player, inventory);
     }
 
-    private void overviewTab(Screen screen, EditHolder holder, FighterAttack attack) {
-        screen.button(13, abilityItem(attack, attack.name(), iconLore(attack)), (event, p) -> {
+    private void preview(Player player, EditHolder holder) {
+        FighterAttack attack = repository.find(holder.key()).orElse(null);
+        if (attack == null) {
+            holder.back().accept(player);
+            return;
+        }
+        player.closeInventory();
+        NpcSpecialAttackService.preview(player, attack);
+        Component resume = Component.text("[Return to editor]", NamedTextColor.GREEN)
+                .decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.callback(audience -> {
+                    if (audience instanceof Player clicked && clicked.getUniqueId().equals(player.getUniqueId())) {
+                        Bukkit.getScheduler().runTask(plugin, () -> {
+                            if (clicked.isOnline() && clicked.hasPermission("blockfolk.admin")
+                                    && !input.isPending(clicked))
+                                edit(clicked, holder);
+                        });
+                    }
+                }, ClickCallback.Options.builder().lifetime(Duration.ofMinutes(5)).build()));
+        player.sendMessage(UiText.info("Previewing " + attack.name() + ". ").append(resume));
+    }
+
+    private void dashboard(Screen screen, EditHolder holder, FighterAttack attack) {
+        List<String> iconDetails = new ArrayList<>(
+                List.of(kind(attack.key()), "Edits apply to all NPCs using this ability"));
+        iconDetails.addAll(iconHints());
+        iconDetails.add(hint("Middle-click or right-click", "Rename"));
+        screen.control(4, abilityItem(attack, attack.name(), iconDetails), (event, p) -> {
             if (isIconClick(event))
                 change(p, holder, a -> a.withIcon(p.getInventory().getItemInMainHand()));
+            else if (event.getClick() == ClickType.MIDDLE || event.getClick() == ClickType.RIGHT)
+                input.request(p, "Enter the ability display name:", name -> change(p, holder, a -> a.withName(name)),
+                        () -> edit(p, holder));
         });
-        screen.button(20,
-                item(Material.NAME_TAG, "Rename", List.of("Display name; existing NPC assignments are preserved")),
-                (event, p) -> input.request(p, "Enter the ability display name:",
-                        name -> change(p, holder, a -> a.withName(name)), () -> edit(p, holder)));
-        screen.button(22,
-                item(Material.WRITABLE_BOOK, "Duplicate", List.of("Create an independent copy of this attack")),
-                (event, p) -> create(p, attack, holder.back()));
-        screen.set(24, item(Material.BOOK, "Shared Ability", List.of("Edits apply to every NPC assigned this attack",
-                "Use the tabs above to configure it", "NPC usage frequency is set on the assignment screen")));
+        screen.set(10, EditorPage.SHAPE.header("Shape", "Where the ability hits or moves the caster"));
+        screen.set(12, EditorPage.EFFECTS.header("Effects", "Damage and effects on victims and the caster"));
+        screen.set(14, EditorPage.LOOK_AND_SOUND.header("Look & Sound", "Particles, cast sound, and impact sound"));
+        screen.set(16, EditorPage.CASTING.header("Casting", "How and when the ability is used"));
+        pageLink(screen, holder, 19, shapeIcon(attack.shape()), label(attack.shape()), EditorPage.SHAPE,
+                shapeDetails(attack));
+        pageLink(screen, holder, 21, Material.IRON_SWORD, "Damage & Effects", EditorPage.EFFECTS,
+                effectsSummary(attack));
+        pageLink(screen, holder, 23, AbilityVisuals.icon(attack.visual()), label(attack.visual()),
+                EditorPage.LOOK_AND_SOUND, List.of(AbilityVisuals.description(attack.visual())));
+        pageLink(screen, holder, 25, modeIcon(attack.castMode()), modeLabel(attack.castMode()), EditorPage.CASTING,
+                castingSummary(attack));
+        screen.button(51,
+                item(Material.WRITABLE_BOOK, "Duplicate", List.of("Create an independent copy of this ability")),
+                (event, p) -> repository.find(holder.key()).ifPresent(current -> create(p, current, holder.back())));
         boolean preset = FighterTemplates.isPreset(attack.key());
         screen.button(53,
                 preset
@@ -301,28 +356,36 @@ public final class AbilitiesGuiService implements Listener {
                 (event, p) -> confirmDelete(p, holder, owner -> edit(owner, holder)));
     }
 
-    private void shapeTab(Screen screen, EditHolder holder, FighterAttack attack) {
+    private void pageLink(Screen screen, EditHolder holder, int slot, Material icon, String title, EditorPage page,
+            List<String> summary) {
+        List<String> lore = new ArrayList<>(summary);
+        lore.add("");
+        lore.add(hint("Click", "Open " + page.title));
+        screen.button(slot, item(icon, title, lore), (event, p) -> edit(p, holder.onPage(page)));
+    }
+
+    private void shapePage(Screen screen, EditHolder holder, FighterAttack attack) {
+        screen.set(9, EditorPage.SHAPE.header("Shapes", "Choose how the ability reaches its target"));
         Shape[] shapes = Shape.values();
         for (int i = 0; i < shapes.length; i++) {
             Shape shape = shapes[i];
-            choice(screen, holder, 9 + i, shapeIcon(shape), label(shape), "Shape", shapeDescription(shape),
-                    attack.shape() == shape, a -> a.toBuilder().shape(shape).build());
+            choice(screen, 11 + i, shapeIcon(shape), label(shape), "Shape", shapeDescription(shape),
+                    attack.shape() == shape, p -> selectShape(p, holder, shape));
         }
-        List<IntConsumer> controls = new ArrayList<>();
         Shape shape = attack.shape();
+        screen.set(27, GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN,
+                label(shape) + " Details", shapeTips(shape)));
         if (shape.supportsOrigin())
-            controls.add(slot -> screen.button(slot, GuiItems.cycle("Centre",
+            screen.button(30, GuiItems.cycle("Centre",
                     List.of(new GuiItems.Option(Material.ARMOR_STAND, "Caster", "follows the NPC while it casts"),
                             new GuiItems.Option(Material.RECOVERY_COMPASS, "Target", "marks the opponent's position")),
                     attack.origin() == Origin.NPC ? 0 : 1, List.of("Where the area is centred")), (event, p) -> {
                         if (GuiItems.cycleDirection(event.getClick()) != 0)
                             change(p, holder, a -> a.toBuilder().origin(a.origin().next()).build());
-                    }));
-        controls.add(slot -> number(screen, holder, slot, Material.SPYGLASS, "Activation Range", attack.range(),
-                "blocks", 1, FighterAttack.MAX_RANGE, 1, rangeHelp(shape), v -> a -> a.toBuilder().range(v).build()));
-        controls.add(slot -> number(screen, holder, slot, Material.LEAD, "Minimum Range", attack.minRange(), "blocks",
-                0, attack.range() - 1, 1, "Automatic casts wait until the opponent is this far; 0 disables",
-                v -> a -> a.toBuilder().minRange(v).build()));
+                    });
+        if (shape == Shape.BEAM || shape == Shape.DASH)
+            pageLink(screen, holder, 30, Material.SPYGLASS, "Casting", EditorPage.CASTING,
+                    List.of(rangeHelp(shape), "Activation Range · " + format(attack.range()) + " blocks"));
         String sizeLabel = switch (shape) {
             case SPHERE -> "Area Radius";
             case RING -> "Outer Radius";
@@ -332,89 +395,179 @@ public final class AbilitiesGuiService implements Listener {
             case CONE, SELF -> null;
         };
         if (sizeLabel != null) {
-            boolean wholeBlocks = shape == Shape.RING || shape == Shape.TELEPORT;
-            controls.add(slot -> number(screen, holder, slot, Material.SLIME_BALL, sizeLabel, attack.size(), "blocks",
-                    wholeBlocks ? 1 : 0.25, FighterAttack.MAX_SIZE, 0.25, sizeHelp(shape),
-                    v -> a -> a.toBuilder().size(v).build()));
+            double minSize = shape == Shape.RING || shape == Shape.TELEPORT ? 1 : 0.25;
+            number(screen, holder, 29, Material.SLIME_BALL, sizeLabel, attack.size(), "blocks", minSize,
+                    FighterAttack.MAX_SIZE, 0.25, sizeHelp(shape), v -> a -> a.toBuilder().size(v).build());
         }
         if (shape == Shape.RING)
-            controls.add(slot -> number(screen, holder, slot, Material.HEART_OF_THE_SEA, "Safe Inner Radius",
-                    attack.innerRadius(), "blocks", 0.5, attack.size() - 0.5, 0.25,
-                    "Entities closer to the centre than this are not hit",
-                    v -> a -> a.toBuilder().innerRadius(v).build()));
+            number(screen, holder, 31, Material.HEART_OF_THE_SEA, "Safe Inner Radius", attack.innerRadius(), "blocks",
+                    0.5, attack.size() - 0.5, 0.25, "Entities closer to the centre than this are not hit",
+                    v -> a -> a.toBuilder().innerRadius(v).build());
         if (shape == Shape.CONE) {
-            controls.add(slot -> number(screen, holder, slot, Material.BLAZE_POWDER, "Cone Angle", attack.angle(),
-                    "degrees", 10, 160, 5, "Aimed at the opponent when casting starts",
-                    v -> a -> a.toBuilder().angle(v).build()));
-            controls.add(slot -> number(screen, holder, slot, Material.SPYGLASS, "Cone Length", attack.coneLength(),
-                    "blocks", 1, FighterAttack.MAX_RANGE, 1, "How far the cone reaches; separate from activation range",
-                    v -> a -> a.toBuilder().coneLength(v).build()));
+            number(screen, holder, 30, Material.BLAZE_POWDER, "Cone Angle", attack.angle(), "degrees", 10, 160, 5,
+                    "Aimed at the opponent when casting starts", v -> a -> a.toBuilder().angle(v).build());
+            number(screen, holder, 29, Material.SPYGLASS, "Cone Length", attack.coneLength(), "blocks", 1,
+                    FighterAttack.MAX_RANGE, 1, "How far the cone reaches; separate from activation range",
+                    v -> a -> a.toBuilder().coneLength(v).build());
         }
-        place(controls, 3);
-        screen.set(40, item(Material.BOOK, "How " + label(shape) + " Works", shapeTips(shape)));
     }
 
-    private void timingTab(Screen screen, EditHolder holder, FighterAttack attack) {
+    private void selectShape(Player player, EditHolder holder, Shape shape) {
+        FighterAttack current = repository.find(holder.key()).orElseThrow();
+        FighterAttack updated = current.toBuilder().shape(shape).build();
+        List<String> adjustments = new ArrayList<>();
+        if (current.origin() != updated.origin())
+            adjustments.add("Centre changes from Target to Caster");
+        if (current.pulses() != updated.pulses())
+            adjustments.add("Pulses change from " + current.pulses() + " to " + updated.pulses());
+        if (current.size() != updated.size())
+            adjustments
+                    .add("Size changes from " + format(current.size()) + " to " + format(updated.size()) + " blocks");
+        if (current.innerRadius() > 0 && current.innerRadius() != updated.innerRadius())
+            adjustments.add("Safe inner radius changes from " + format(current.innerRadius()) + " to "
+                    + format(updated.innerRadius()) + " blocks");
+        if (adjustments.isEmpty()) {
+            change(player, holder, ignored -> updated);
+            return;
+        }
+
+        EditHolder confirmation = holder.onPage(EditorPage.SHAPE);
+        Inventory inventory = Bukkit.createInventory(confirmation, 27, UiText.title("Change Shape", current.name()));
+        Screen screen = new Screen(inventory, confirmation.actions());
+        screen.set(13, item(shapeIcon(shape), label(current.shape()) + " → " + label(shape), adjustments));
+        screen.button(11, GuiItems.confirm(adjustments), (event, p) -> {
+            change(p, holder, latest -> {
+                if (latest.equals(current))
+                    return updated;
+                p.sendMessage(
+                        UiText.warning("This ability changed while you were confirming. Review the shape again."));
+                return latest;
+            });
+        });
+        screen.button(15, GuiItems.cancel(), (event, p) -> edit(p, holder));
+        show(player, inventory);
+    }
+
+    private void castingPage(Screen screen, EditHolder holder, FighterAttack attack) {
+        screen.set(9, GuiItems.sectionHeader(Material.YELLOW_STAINED_GLASS_PANE, LegacyText.YELLOW, "Cast Mode",
+                "Choose how the ability releases"));
+        screen.set(18, GuiItems.sectionHeader(Material.LIGHT_BLUE_STAINED_GLASS_PANE, LegacyText.AQUA, "Timing",
+                "Adjust cooldown, cast delay, and pulses"));
+        screen.set(27, EditorPage.CASTING.header("Range", "Set the distances at which the NPC can cast"));
+        screen.set(36, GuiItems.sectionHeader(Material.PURPLE_STAINED_GLASS_PANE, LegacyText.LIGHT_PURPLE,
+                "Automatic Trigger", "Choose when the NPC uses this ability in combat"));
         CastMode[] modes = CastMode.values();
         for (int i = 0; i < modes.length; i++) {
             CastMode mode = modes[i];
-            choice(screen, holder, 11 + i * 2, modeIcon(mode), modeLabel(mode), "Cast Mode", modeDescription(mode),
-                    attack.castMode() == mode, a -> a.withCastMode(mode));
+            choice(screen, 11 + i, modeIcon(mode), modeLabel(mode), "Cast Mode", modeDescription(mode),
+                    attack.castMode() == mode, p -> change(p, holder, a -> a.withCastMode(mode)));
         }
-        List<IntConsumer> controls = new ArrayList<>();
-        if (attack.castMode() != CastMode.NEXT_ATTACK)
-            controls.add(slot -> number(screen, holder, slot, Material.CLOCK, "Cast Delay", attack.delayTicks() / 20.0,
-                    "seconds", 0, FighterAttack.MAX_DELAY_TICKS / 20.0, 0.25,
-                    "Warning time before release; 0 selects Instant",
-                    v -> a -> a.withTiming((int) Math.round(v * 20), a.cooldownTicks())));
-        controls.add(slot -> number(screen, holder, slot, Material.REPEATER, "Cooldown", attack.cooldownTicks() / 20.0,
-                "seconds", FighterAttack.MIN_COOLDOWN_TICKS / 20.0, FighterAttack.MAX_COOLDOWN_TICKS / 20.0, 1,
+        if (attack.castMode() == CastMode.DELAYED)
+            number(screen, holder, 21, Material.CLOCK, "Cast Delay", attack.delayTicks() / 20.0, "seconds", 0.05,
+                    FighterAttack.MAX_DELAY_TICKS / 20.0, 0.25, "Warning time before release",
+                    v -> a -> a.toBuilder().delayTicks((int) Math.round(v * 20)).build());
+        number(screen, holder, 20, Material.REPEATER, "Cooldown", attack.cooldownTicks() / 20.0, "seconds",
+                FighterAttack.MIN_COOLDOWN_TICKS / 20.0, FighterAttack.MAX_COOLDOWN_TICKS / 20.0, 1,
                 "Counted after the cast delay; charges restart it on release",
-                v -> a -> a.toBuilder().cooldownTicks((int) Math.round(v * 20)).build()));
+                v -> a -> a.toBuilder().cooldownTicks((int) Math.round(v * 20)).build());
+        number(screen, holder, 29, Material.SPYGLASS, "Activation Range", attack.range(), "blocks", 1,
+                FighterAttack.MAX_RANGE, 1, rangeHelp(attack.shape()), v -> a -> a.toBuilder().range(v).build());
+        number(screen, holder, 30, Material.LEAD, "Minimum Range", attack.minRange(), "blocks", 0, attack.range() - 1,
+                1, "Automatic casts wait until the opponent is this far (0 disables)",
+                v -> a -> a.toBuilder().minRange(v).build());
         if (attack.shape().supportsPulses()) {
-            controls.add(slot -> number(screen, holder, slot, Material.BELL, "Pulses", attack.pulses(), "", 1,
-                    FighterAttack.MAX_PULSES, 1, "Strikes again at the same spot and aim; 1 strikes once",
-                    v -> a -> a.toBuilder().pulses((int) Math.round(v)).build()));
+            number(screen, holder, 22, Material.BELL, "Pulses", attack.pulses(), "", 1, FighterAttack.MAX_PULSES, 1,
+                    "Strike repeatedly at the same spot and aim (1 strikes once)",
+                    v -> a -> a.toBuilder().pulses((int) Math.round(v)).build());
             if (attack.pulses() > 1)
-                controls.add(slot -> number(screen, holder, slot, Material.COMPARATOR, "Pulse Interval",
-                        attack.pulseIntervalTicks() / 20.0, "seconds", FighterAttack.MIN_PULSE_INTERVAL_TICKS / 20.0,
+                number(screen, holder, 23, Material.COMPARATOR, "Pulse Interval", attack.pulseIntervalTicks() / 20.0,
+                        "seconds", FighterAttack.MIN_PULSE_INTERVAL_TICKS / 20.0,
                         FighterAttack.MAX_PULSE_INTERVAL_TICKS / 20.0, 0.25, "Time between lingering strikes",
-                        v -> a -> a.toBuilder().pulseIntervalTicks((int) Math.round(v * 20)).build()));
-        } else
-            controls.add(slot -> screen.set(slot, item(Material.GRAY_DYE, "Pulses: Not available", List
-                    .of(label(attack.shape()) + " abilities strike once", "Sphere, ring, cone, and beam can linger"))));
-        place(controls, 3);
+                        v -> a -> a.toBuilder().pulseIntervalTicks((int) Math.round(v * 20)).build());
+        }
         Condition[] conditions = Condition.values();
         for (int i = 0; i < conditions.length; i++) {
             Condition condition = conditions[i];
-            choice(screen, holder, 37 + i * 2, conditionIcon(condition), conditionLabel(condition), "Trigger",
+            choice(screen, 38 + i, conditionIcon(condition), conditionLabel(condition), "Automatic Trigger",
                     conditionDescription(condition), attack.condition() == condition,
-                    a -> a.toBuilder().condition(condition).build());
+                    p -> change(p, holder, a -> a.toBuilder().condition(condition).build()));
         }
     }
 
-    private void effectsTab(Screen screen, EditHolder holder, FighterAttack attack) {
-        number(screen, holder, 10, Material.IRON_SWORD, "Damage", attack.damage(), "HP", 0, FighterAttack.MAX_DAMAGE,
-                0.5, "2 HP = 1 heart; 0 allows effect-only abilities", v -> a -> a.toBuilder().damage(v).build());
-        number(screen, holder, 12, Material.CLOCK, "Effect Duration", attack.effectSeconds(), "seconds", 1,
-                FighterAttack.MAX_EFFECT_SECONDS, 1, "Fire, afflictions, and caster buffs",
-                v -> a -> a.toBuilder().effectSeconds((int) Math.round(v)).build());
-        numberWithDisplay(screen, holder, 14, Material.POTION, "Effect Level", attack.effectLevel(),
-                roman(attack.effectLevel()), "I – " + roman(FighterAttack.MAX_EFFECT_LEVEL), 1,
-                "Level of afflictions and caster buffs",
-                v -> a -> a.toBuilder().effectLevel((int) Math.round(v)).build());
-        number(screen, holder, 16, Material.PISTON, "Force", attack.knockback(), "", 0, FighterAttack.MAX_FORCE, 0.1,
-                "Strength of Knockback, Pull, and Launch", v -> a -> a.toBuilder().knockback(v).build());
-        int row = 2;
-        for (EffectCategory category : EffectCategory.values()) {
-            screen.set(row * 9, categoryHeader(category, attack));
-            int column = 1;
-            for (Effect effect : Effect.values()) {
-                if (effect.category() == category)
-                    effectToggle(screen, holder, row * 9 + column++, effect, attack);
-            }
-            row++;
+    private void effectsPage(Screen screen, EditHolder holder, FighterAttack attack) {
+        boolean hitsVictims = attack.shape().hitsVictims();
+        List<Effect> enabled = attack.effects().stream().filter(effect -> effect != Effect.LIFE_DRAIN)
+                .filter(effect -> effectAvailable(attack, effect)).sorted().toList();
+        if (hitsVictims || !enabled.isEmpty())
+            screen.set(9, EditorPage.EFFECTS.header(hitsVictims ? "Damage & Settings" : "Effect Settings",
+                    hitsVictims ? "Adjust damage and shared effect values" : "Adjust shared caster buff values"));
+        int settingSlot = 11;
+        if (hitsVictims)
+            number(screen, holder, settingSlot++, Material.IRON_SWORD, "Damage", attack.damage(), "HP", 0,
+                    FighterAttack.MAX_DAMAGE, 0.5, "2 HP = 1 heart. Use 0 for an effect-only ability.",
+                    v -> a -> a.toBuilder().damage(v).build());
+        if (effectAvailable(attack, Effect.LIFE_DRAIN))
+            effectToggle(screen, holder, settingSlot++, Effect.LIFE_DRAIN, attack);
+
+        boolean usesLevel = enabled.stream().anyMatch(AbilitiesGuiService::usesEffectLevel);
+        if (usesLevel || enabled.contains(Effect.FIRE))
+            number(screen, holder, settingSlot++, Material.CLOCK, "Effect Duration", attack.effectSeconds(), "seconds",
+                    1, FighterAttack.MAX_EFFECT_SECONDS, 1, "Shared by Fire and all potion effects",
+                    v -> a -> a.toBuilder().effectSeconds((int) Math.round(v)).build());
+        if (usesLevel)
+            numberWithDisplay(screen, holder, settingSlot++, Material.POTION, "Effect Level", attack.effectLevel(),
+                    roman(attack.effectLevel()), "I – " + roman(FighterAttack.MAX_EFFECT_LEVEL), 1,
+                    "Shared by all potion effects", v -> a -> a.toBuilder().effectLevel((int) Math.round(v)).build());
+        if (enabled.stream().anyMatch(Effect::movement))
+            number(screen, holder, settingSlot, Material.PISTON, "Force", attack.knockback(), "", 0,
+                    FighterAttack.MAX_FORCE, 0.1, "Strength of Knockback, Pull, and Launch",
+                    v -> a -> a.toBuilder().knockback(v).build());
+
+        int effectsPerRow = 7;
+        int visibleEffects = Math.min(enabled.size(), 2 * effectsPerRow);
+        List<String> pickerLore = new ArrayList<>(
+                List.of(hint("Click", hitsVictims ? "Choose effects to combine" : "Choose buffs for the caster"),
+                        "Click an enabled effect to remove it"));
+        if (enabled.size() > visibleEffects)
+            pickerLore.add("Open the picker to see " + (enabled.size() - visibleEffects) + " more enabled effects");
+        ItemStack addEffects = GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN, "Add Effects",
+                pickerLore);
+        int rows = Math.max(1, Math.ceilDiv(visibleEffects, effectsPerRow));
+        for (int row = 0; row < rows; row++) {
+            int header = 27 + row * 9;
+            screen.button(header, addEffects, (event, p) -> edit(p, holder.onPage(EditorPage.EFFECT_PICKER)));
+            for (int index = row * effectsPerRow; index < Math.min(visibleEffects, (row + 1) * effectsPerRow); index++)
+                effectToggle(screen, holder, header + 2 + index % effectsPerRow, enabled.get(index), attack);
         }
+    }
+
+    private void effectPicker(Screen screen, EditHolder holder, FighterAttack attack) {
+        boolean hitsVictims = attack.shape().hitsVictims();
+        int row = 1;
+        for (EffectCategory category : EffectCategory.values()) {
+            if (!hitsVictims && category != EffectCategory.CASTER)
+                continue;
+            screen.set(row * 9, categoryHeader(category));
+            int width = category == EffectCategory.AFFLICTION ? 4 : 7;
+            int index = 0;
+            for (Effect effect : Effect.values()) {
+                if (effect.category() == category && effect != Effect.LIFE_DRAIN) {
+                    int slot = (row + index / width) * 9 + 2 + index % width;
+                    effectToggle(screen, holder, slot, effect, attack);
+                    index++;
+                }
+            }
+            row += Math.ceilDiv(index, width);
+        }
+    }
+
+    private static boolean effectAvailable(FighterAttack attack, Effect effect) {
+        return effect.casterBuff()
+                || (attack.shape().hitsVictims() && (effect != Effect.LIFE_DRAIN || attack.damage() > 0));
+    }
+
+    private static boolean usesEffectLevel(Effect effect) {
+        return effect != Effect.FIRE && effect != Effect.LIFE_DRAIN && !effect.movement();
     }
 
     private void effectToggle(Screen screen, EditHolder holder, int slot, Effect effect, FighterAttack attack) {
@@ -422,15 +575,19 @@ public final class AbilitiesGuiService implements Listener {
         List<String> notes = new ArrayList<>();
         if (effect == Effect.KNOCKBACK || effect == Effect.PULL)
             notes.add(LegacyText.DARK_GRAY + "Replaces " + (effect == Effect.PULL ? "Knockback" : "Pull"));
-        if (effect.category() != EffectCategory.CASTER && !attack.shape().hitsVictims())
-            notes.add(LegacyText.GOLD + "No effect: " + label(attack.shape()) + " does not hit others");
-        // Effects keep their own icon when off so the grid stays readable.
-        ItemStack item = GuiItems.toggle(effectIcon(effect), effectIcon(effect), label(effect), enabled,
-                effectDescription(effect).toLowerCase(Locale.ROOT), "not applied", notes);
-        screen.button(slot, item, (event, p) -> change(p, holder, a -> {
+        notes.add(effectDescription(effect));
+        if (enabled)
+            notes.add(LegacyText.GREEN + "✔ Enabled");
+        notes.add(hint("Click", enabled ? "Remove" : "Add"));
+        ItemStack item = item(effectIcon(effect), label(effect), notes);
+        screen.button(slot, enabled ? GuiItems.glint(item) : item, (event, p) -> change(p, holder, a -> {
+            if (!effectAvailable(a, effect))
+                return a;
             Set<Effect> effects = EnumSet.noneOf(Effect.class);
             effects.addAll(a.effects());
-            if (!effects.remove(effect)) {
+            if (enabled)
+                effects.remove(effect);
+            else {
                 effects.add(effect);
                 if (effect == Effect.PULL)
                     effects.remove(Effect.KNOCKBACK);
@@ -441,25 +598,21 @@ public final class AbilitiesGuiService implements Listener {
         }));
     }
 
-    private void visualsTab(Screen screen, EditHolder holder, FighterAttack attack) {
+    private void lookAndSoundPage(Screen screen, EditHolder holder, FighterAttack attack) {
+        screen.set(13, EditorPage.LOOK_AND_SOUND.header("Themes", "Choose a particle theme and hear its impact"));
         Visual[] visuals = Visual.values();
         for (int i = 0; i < visuals.length; i++) {
             Visual visual = visuals[i];
             boolean selected = attack.visual() == visual;
-            List<String> lore = new ArrayList<>(List.of(AbilityVisuals.description(visual),
-                    selected ? LegacyText.GREEN + "✔ Selected" : hint("Click", "Select and hear its impact")));
+            List<String> lore = List.of(AbilityVisuals.description(visual),
+                    selected ? LegacyText.GREEN + "✔ Selected" : hint("Click", "Select and hear its impact"));
             ItemStack item = item(AbilityVisuals.icon(visual), label(visual), lore);
-            screen.button(9 + i, selected ? glint(item) : item, (event, p) -> {
+            int slot = 19 + (i / 7) * 9 + i % 7;
+            screen.button(slot, selected ? GuiItems.glint(item) : item, (event, p) -> {
                 p.playSound(p.getLocation(), AbilityVisuals.impactSound(visual), 0.6f, 1.1f);
-                if (!selected)
-                    change(p, holder, a -> a.withVisual(visual));
+                change(p, holder, a -> a.withVisual(visual));
             });
         }
-        screen.set(40,
-                item(Material.BOOK, "About Visuals",
-                        List.of("Each theme has its own particles, cast sound, and impact sound",
-                                "Delayed casts and next-attack charges play the cast sound",
-                                "Use Preview to see the shape in the world")));
     }
 
     private void confirmDelete(Player player, EditHolder holder, Consumer<Player> cancel) {
@@ -483,13 +636,21 @@ public final class AbilitiesGuiService implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)
-                || !(event.getView().getTopInventory().getHolder() instanceof Holder holder))
+        Inventory inventory = event.getView().getTopInventory();
+        if (!(event.getWhoClicked() instanceof Player player) || !(inventory.getHolder() instanceof Holder holder))
             return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
-        if (slot < 0 || slot >= event.getView().getTopInventory().getSize())
+        if (slot < 0 || slot >= inventory.getSize())
             return;
+        // Opening or closing an inventory must wait until the click has finished.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder)
+                handleClick(event, player, holder, slot);
+        });
+    }
+
+    private void handleClick(InventoryClickEvent event, Player player, Holder holder, int slot) {
         if (holder instanceof EditHolder edit) {
             if (repository.find(edit.key()).isEmpty()) {
                 edit.back().accept(player);
@@ -517,10 +678,11 @@ public final class AbilitiesGuiService implements Listener {
                     library(player, library.page(), library.back());
                 } else if (event.isShiftClick() && event.isRightClick())
                     confirmDelete(player,
-                            new EditHolder(attack.key(), Tab.OVERVIEW, p -> library(p, library.page(), library.back())),
+                            new EditHolder(attack.key(), EditorPage.DASHBOARD,
+                                    p -> library(p, library.page(), library.back())),
                             p -> library(p, library.page(), library.back()));
                 else if (event.isLeftClick())
-                    edit(player, new EditHolder(attack.key(), Tab.OVERVIEW,
+                    edit(player, new EditHolder(attack.key(), EditorPage.DASHBOARD,
                             p -> library(p, library.page(), library.back())));
             } else if (slot == 51)
                 templates(player, p -> library(p, library.page(), library.back()));
@@ -546,7 +708,7 @@ public final class AbilitiesGuiService implements Listener {
                             repository.find(key).orElseThrow().withIcon(player.getInventory().getItemInMainHand()));
                     assignments(player, assign);
                 } else if (event.isRightClick())
-                    edit(player, new EditHolder(key, Tab.OVERVIEW, p -> assignments(p, assign)));
+                    edit(player, new EditHolder(key, EditorPage.DASHBOARD, p -> assignments(p, assign)));
                 else if (event.isLeftClick()) {
                     player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
                     saveAssignment(player, assign, assign.options().toggle(key));
@@ -579,13 +741,13 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     /** One option of a pick-one group; the selected option glows and says so. */
-    private void choice(Screen screen, EditHolder holder, int slot, Material icon, String label, String group,
-            String description, boolean selected, UnaryOperator<FighterAttack> select) {
+    private void choice(Screen screen, int slot, Material icon, String label, String group, String description,
+            boolean selected, Consumer<Player> select) {
         ItemStack item = item(icon, label, List.of(LegacyText.DARK_GRAY + group, description,
                 selected ? LegacyText.GREEN + "✔ Selected" : hint("Click", "Select")));
-        screen.button(slot, selected ? glint(item) : item, (event, p) -> {
+        screen.button(slot, selected ? GuiItems.glint(item) : item, (event, p) -> {
             if (!selected)
-                change(p, holder, select);
+                select.accept(p);
         });
     }
 
@@ -602,16 +764,8 @@ public final class AbilitiesGuiService implements Listener {
             DoubleFunction<UnaryOperator<FighterAttack>> update) {
         List<String> lore = new ArrayList<>(List.of(help, LegacyText.DARK_GRAY + "Allowed: " + bounds));
         lore.addAll(NumericControl.lore());
-        screen.button(slot, item(icon, label + ": " + display, lore),
+        screen.control(slot, item(icon, label + ": " + display, lore),
                 (event, p) -> numeric(event, p, holder, value, step, update));
-    }
-
-    /** Places controls on a row, evenly spaced and centred. */
-    private static void place(List<IntConsumer> controls, int row) {
-        int count = Math.min(controls.size(), 5);
-        int first = row * 9 + 4 - (count - 1);
-        for (int i = 0; i < count; i++)
-            controls.get(i).accept(first + i * 2);
     }
 
     private void numeric(InventoryClickEvent event, Player player, EditHolder holder, double current, double step,
@@ -635,8 +789,13 @@ public final class AbilitiesGuiService implements Listener {
         }
     }
     private void change(Player player, EditHolder holder, UnaryOperator<FighterAttack> update) {
-        repository.find(holder.key()).ifPresent(a -> repository.save(update.apply(a)));
-        player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
+        repository.find(holder.key()).ifPresent(current -> {
+            FighterAttack updated = update.apply(current);
+            if (!updated.equals(current)) {
+                repository.save(updated);
+                player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
+            }
+        });
         edit(player, holder);
     }
     private void create(Player player, FighterAttack template, Consumer<Player> back) {
@@ -653,7 +812,7 @@ public final class AbilitiesGuiService implements Listener {
                 key = base + "_" + suffix++;
             FighterAttack created = template.copy(key, name);
             repository.save(created);
-            edit(player, new EditHolder(key, Tab.OVERVIEW, back));
+            edit(player, new EditHolder(key, EditorPage.DASHBOARD, back));
         }, () -> back.accept(player));
     }
     private void saveAssignment(Player player, AssignHolder holder, SpecialAttackOptions options) {
@@ -686,48 +845,69 @@ public final class AbilitiesGuiService implements Listener {
 
     static List<String> summary(FighterAttack attack) {
         List<String> lore = new ArrayList<>();
+        lore.add(label(attack.shape()));
+        lore.addAll(shapeDetails(attack));
+        lore.addAll(effectsSummary(attack));
+        lore.addAll(castingSummary(attack));
+        return lore;
+    }
+
+    private static List<String> shapeDetails(FighterAttack attack) {
+        List<String> lore = new ArrayList<>();
         Shape shape = attack.shape();
-        lore.add(label(shape) + (shape.supportsOrigin()
-                ? " · centred on " + (attack.origin() == Origin.NPC ? "caster" : "target")
-                : ""));
-        String reach = attack.minRange() > 0
-                ? format(attack.minRange()) + "–" + format(attack.range())
-                : format(attack.range());
-        lore.add("Range: " + reach + " blocks"
-                + (shape.hitsVictims() ? " · Damage: " + format(attack.damage()) + " HP" : ""));
+        if (shape.supportsOrigin())
+            lore.add("Centred on " + (attack.origin() == Origin.NPC ? "caster" : "target"));
         String detail = switch (shape) {
             case SPHERE -> "Radius: " + format(attack.size()) + " blocks";
             case RING -> "Ring: " + format(attack.innerRadius()) + "–" + format(attack.size()) + " blocks";
             case CONE -> "Cone: " + format(attack.coneLength()) + " blocks · " + format(attack.angle()) + "°";
-            case BEAM -> "Beam radius: " + format(attack.size()) + " blocks";
-            case DASH -> "Path radius: " + format(attack.size()) + " blocks";
+            case BEAM -> "Beam: " + format(attack.range()) + " blocks long · radius " + format(attack.size());
+            case DASH -> "Dash: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
             case TELEPORT -> "Blink distance: " + format(attack.size()) + " blocks";
-            case SELF -> null;
+            case SELF -> shapeDescription(shape);
         };
-        if (detail != null)
-            lore.add(detail);
+        lore.add(detail);
+        return lore;
+    }
+
+    private static List<String> effectsSummary(FighterAttack attack) {
+        List<String> lore = new ArrayList<>();
+        if (attack.shape().hitsVictims())
+            lore.add("Damage: " + format(attack.damage()) + " HP");
+        String victim = effectList(attack, false);
+        if (!victim.isEmpty())
+            lore.add("On hit: " + victim);
+        String caster = effectList(attack, true);
+        if (!caster.isEmpty())
+            lore.add("Caster: " + caster);
+        if (victim.isEmpty() && caster.isEmpty())
+            lore.add("No additional effects");
+        return lore;
+    }
+
+    private static List<String> castingSummary(FighterAttack attack) {
+        List<String> lore = new ArrayList<>();
+        String reach = attack.minRange() > 0
+                ? format(attack.minRange()) + "–" + format(attack.range())
+                : "up to " + format(attack.range());
+        lore.add("Activation range: " + reach + " blocks");
         lore.add("Cast: " + modeLabel(attack.castMode())
                 + (attack.castMode() == CastMode.DELAYED ? " (" + format(attack.delayTicks() / 20.0) + "s)" : "")
                 + " · Cooldown: " + format(attack.cooldownTicks() / 20.0) + "s");
         if (attack.pulses() > 1)
             lore.add("Lingers: " + attack.pulses() + " pulses, every " + format(attack.pulseIntervalTicks() / 20.0)
                     + "s");
-        if (attack.condition() != Condition.ALWAYS)
-            lore.add("Trigger: " + conditionLabel(attack.condition()));
-        String victim = effectList(attack, false);
-        if (shape.hitsVictims())
-            lore.add("Effects: " + (victim.isEmpty() ? "None" : victim));
-        String caster = effectList(attack, true);
-        if (!caster.isEmpty())
-            lore.add("Caster: " + caster);
+        lore.add("Automatic trigger: " + conditionLabel(attack.condition()));
         return lore;
     }
+
     private static String effectList(FighterAttack attack, boolean caster) {
-        return attack.effects().stream().filter(e -> (e.category() == EffectCategory.CASTER) == caster).sorted().map(
-                effect -> label(effect) + (effect.casterBuff() || !caster && !effect.movement() && effect != Effect.FIRE
-                        ? " " + roman(attack.effectLevel())
-                        : ""))
+        List<Effect> effects = attack.effects().stream().filter(effect -> effectAvailable(attack, effect))
+                .filter(effect -> (effect.category() == EffectCategory.CASTER) == caster).sorted().toList();
+        String names = effects.stream().limit(3)
+                .map(effect -> label(effect) + (usesEffectLevel(effect) ? " " + roman(attack.effectLevel()) : ""))
                 .collect(Collectors.joining(", "));
+        return effects.size() > 3 ? names + " +" + (effects.size() - 3) : names;
     }
 
     private static String label(Enum<?> value) {
@@ -760,12 +940,6 @@ public final class AbilitiesGuiService implements Listener {
     private static List<String> iconHints() {
         return List.of(LegacyText.GOLD + "Q / Drop: " + LegacyText.GRAY + "Set icon from main-hand item",
                 LegacyText.DARK_GRAY + "Empty hand: " + LegacyText.GRAY + "Restore the default icon");
-    }
-
-    private static List<String> iconLore(FighterAttack attack) {
-        List<String> lore = summary(attack);
-        lore.addAll(iconHints());
-        return lore;
     }
 
     private static ItemStack abilityItem(FighterAttack attack, String name, List<String> lore) {
@@ -820,19 +994,19 @@ public final class AbilitiesGuiService implements Listener {
     private static List<String> shapeTips(Shape shape) {
         return switch (shape) {
             case SPHERE -> List.of("Caster spheres follow the NPC during the delay",
-                    "Target spheres keep the opponent's marked position", "Can linger and pulse (Timing tab)");
-            case RING -> List.of("Hits between the inner and outer radius",
-                    "Punishes kiting; close combatants are safe", "Can linger and pulse (Timing tab)");
+                    "Target spheres keep the opponent's marked position");
+            case RING ->
+                List.of("Hits between the inner and outer radius", "Entities inside the inner radius are safe");
             case CONE -> List.of("Aim locks when casting starts", "Moving sideways dodges a delayed cone",
                     "Can linger and pulse, e.g. sustained breath");
             case BEAM -> List.of("Aim locks when casting starts; stops at blocks",
                     "Activation range is also the beam length", "Can linger and pulse, e.g. a searing ray");
             case DASH -> List.of("Stops in front of the target or a wall", "Fizzles without a safe landing spot",
-                    "Set a Minimum Range so it closes distance");
+                    "Set a Minimum Range in Casting to close distance");
             case TELEPORT ->
                 List.of("Chooses a nearby safe landing spot", "Add caster buffs (e.g. Speed) for an evasive escape");
-            case SELF -> List.of("Applies caster buffs from the Effects tab",
-                    "Pair with a Trigger like Caster below 50% health");
+            case SELF -> List.of("Applies caster buffs from Effects",
+                    "Use a low-health trigger in Casting for a recovery spell");
         };
     }
     private static String modeLabel(CastMode mode) {
@@ -880,15 +1054,14 @@ public final class AbilitiesGuiService implements Listener {
             case TARGET_WOUNDED -> "A finisher once the opponent is weakened";
         };
     }
-    private static ItemStack categoryHeader(EffectCategory category, FighterAttack attack) {
+    private static ItemStack categoryHeader(EffectCategory category) {
         return switch (category) {
-            case AFFLICTION -> item(Material.RED_STAINED_GLASS_PANE, "Afflictions",
-                    List.of("Harm victims over time", "Use Effect Duration and Effect Level"));
-            case CONTROL -> item(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "Crowd Control",
-                    List.of("Hinder or move victims", "Knockback, Pull, and Launch use Force"));
-            case CASTER ->
-                item(Material.LIME_STAINED_GLASS_PANE, "Caster Buffs", List.of("Apply to the NPC when released",
-                        "even if nothing is hit", "Life Drain heals by damage actually dealt"));
+            case AFFLICTION -> GuiItems.sectionHeader(Material.RED_STAINED_GLASS_PANE, LegacyText.RED, "Afflictions",
+                    "Ignite or weaken victims");
+            case CONTROL -> GuiItems.sectionHeader(Material.LIGHT_BLUE_STAINED_GLASS_PANE, LegacyText.AQUA,
+                    "Crowd Control", "Hinder or move victims");
+            case CASTER -> GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN, "Caster Buffs",
+                    "Apply to the NPC on release");
         };
     }
     private static Material effectIcon(Effect effect) {
@@ -940,13 +1113,6 @@ public final class AbilitiesGuiService implements Listener {
             case RESISTANCE -> "Reduces damage the caster takes";
             case ABSORPTION -> "Grants the caster extra absorption hearts";
         };
-    }
-
-    private static ItemStack glint(ItemStack item) {
-        var meta = item.getItemMeta();
-        meta.setEnchantmentGlintOverride(true);
-        item.setItemMeta(meta);
-        return item;
     }
 
     private static ItemStack item(Material material, String name, List<String> lore) {

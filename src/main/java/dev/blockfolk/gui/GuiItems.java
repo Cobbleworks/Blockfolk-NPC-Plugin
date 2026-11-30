@@ -72,7 +72,12 @@ final class GuiItems {
 
     /** A non-clickable label above a group of buttons. */
     static ItemStack sectionHeader(Material pane, String color, String title, String description) {
-        return item(new ItemStack(pane), color + title, List.of(LegacyText.GRAY + description));
+        return sectionHeader(pane, color, title, List.of(description));
+    }
+
+    static ItemStack sectionHeader(Material pane, String color, String title, List<String> description) {
+        return item(new ItemStack(pane), color + title,
+                description.stream().map(line -> LegacyText.GRAY + line).toList());
     }
 
     /** {@code Left-click: open} in the standard hint colors. */

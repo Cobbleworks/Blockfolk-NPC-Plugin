@@ -1,13 +1,16 @@
 package dev.blockfolk.combat;
 
 import static org.junit.jupiter.api.Assertions.*;
-
-import java.util.Random;
-import java.util.Set;
-
-import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.mock;
 
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.random.RandomGenerator;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import dev.blockfolk.fighters.FighterAttack;
 import dev.blockfolk.fighters.FighterAttack.Condition;
@@ -92,6 +95,64 @@ class SpecialAttackSchedulerTest {
             SpecialAttackScheduler hurt = new SpecialAttackScheduler(0, both);
             assertEquals(heal,
                     hurt.select(60, both, List.of(plain, heal), new CastContext(4, () -> 0.4, () -> 1), random));
+            assertEquals(heal,
+                    hurt.select(600, both, List.of(plain, heal), new CastContext(4, () -> 0.4, () -> 1), random));
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Condition.class, names = {"ALWAYS", "CASTER_HURT"})
+    void alternatesWhenTwoAbilitiesOfTheSamePriorityAreReady(Condition condition) {
+        FighterAttack first = quickAttack("first").toBuilder().condition(condition).build();
+        FighterAttack second = quickAttack("second").toBuilder().condition(condition).build();
+        var attacks = List.of(first, second);
+        var both = SpecialAttackOptions.disabled().withFighterAttacks(List.of("first", "second"))
+                .withIntervalSeconds(3);
+        var scheduler = new SpecialAttackScheduler(0, both);
+        var otherNpc = new SpecialAttackScheduler(60, both);
+        var context = new CastContext(4, () -> 0.4, () -> 1);
+        // Always pick the first entry offered so success depends on filtering out the
+        // repeat.
+        var chooseFirst = mock(RandomGenerator.class);
+
+        assertEquals(first, scheduler.select(60, both, attacks, context, chooseFirst));
+        assertEquals(second, scheduler.select(120, both, attacks, context, chooseFirst));
+        assertEquals(first, otherNpc.select(120, both, attacks, context, chooseFirst));
+        assertEquals(first, scheduler.select(180, both, attacks, context, chooseFirst));
+    }
+
+    @Test
+    void permitsRepeatsWhenTheAlternativeIsOutOfRange() {
+        FighterAttack first = quickAttack("first");
+        FighterAttack second = quickAttack("second").toBuilder().minRange(4).build();
+        var attacks = List.of(first, second);
+        var both = SpecialAttackOptions.disabled().withFighterAttacks(List.of("first", "second"))
+                .withIntervalSeconds(3);
+        var scheduler = new SpecialAttackScheduler(0, both);
+        var chooseFirst = mock(RandomGenerator.class);
+
+        assertEquals(first, scheduler.select(60, both, attacks, 4, chooseFirst));
+        assertEquals(first, scheduler.select(120, both, attacks, 4, chooseFirst));
+        assertEquals(second, scheduler.select(180, both, attacks, 16, chooseFirst));
+    }
+
+    @Test
+    void scriptedCooldownDoesNotReplaceTheLastAutomaticSelection() {
+        FighterAttack first = quickAttack("first");
+        FighterAttack second = quickAttack("second");
+        var attacks = List.of(first, second);
+        var both = SpecialAttackOptions.disabled().withFighterAttacks(List.of("first", "second"))
+                .withIntervalSeconds(3);
+        var scheduler = new SpecialAttackScheduler(0, both);
+        var chooseFirst = mock(RandomGenerator.class);
+
+        assertEquals(first, scheduler.select(60, both, attacks, 4, chooseFirst));
+        scheduler.markUsed(second, 80);
+        assertFalse(scheduler.isReady(second.key(), 99));
+        assertEquals(second, scheduler.select(120, both, attacks, 4, chooseFirst));
+    }
+
+    private static FighterAttack quickAttack(String key) {
+        return FighterAttack.builder(key, key).delayTicks(0).cooldownTicks(20).build();
     }
 }
