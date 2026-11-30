@@ -141,6 +141,7 @@ public final class NpcBehaviourService implements Listener {
     private final Map<UUID, AiInteraction> aiInteractions = new HashMap<>();
     private final Map<UUID, ArrayDeque<AiInteractionRequest>> aiInteractionQueues = new HashMap<>();
     private final Map<UUID, Long> itemPickupLockedUntilTick = new HashMap<>();
+    private final Map<UUID, Object> spawnSequences = new HashMap<>();
     private final Map<UUID, Object> idleCycles = new HashMap<>();
     private final Set<ProximityKey> nearbyPlayers = new HashSet<>();
     private final Map<ProximityKey, Long> proximityCooldownUntilTick = new HashMap<>();
@@ -570,6 +571,7 @@ public final class NpcBehaviourService implements Listener {
         waypointActionSequences.clear();
         aiInteractions.clear();
         itemPickupLockedUntilTick.clear();
+        spawnSequences.clear();
         idleCycles.clear();
         nearbyPlayers.clear();
         proximityCooldownUntilTick.clear();
@@ -592,8 +594,6 @@ public final class NpcBehaviourService implements Listener {
         if (definition == null) {
             return;
         }
-        Runnable completion = event == BehaviourEvent.SPAWN ? () -> startIdle(instance) : () -> {
-        };
         List<BehaviourAction> actions = instance.behaviourActions(definition, event);
         java.util.function.BooleanSupplier alive = yieldingToScenes(instance, ALWAYS);
         if (sceneService != null) {
@@ -609,7 +609,20 @@ public final class NpcBehaviourService implements Listener {
                 actions = BehaviourActions.removeIf(actions, action -> action.type() == BehaviourActionType.AI_TRIGGER);
             }
         }
-        executeSequence(event, actions, 0, instance, definition, actor, eventDetail, alive, completion);
+        if (event == BehaviourEvent.SPAWN) {
+            UUID instanceId = instance.getId();
+            Object token = new Object();
+            spawnSequences.put(instanceId, token);
+            java.util.function.BooleanSupplier available = alive;
+            executeSequence(event, actions, 0, instance, definition, actor, eventDetail,
+                    () -> spawnSequences.get(instanceId) == token && available.getAsBoolean(), () -> {
+                        if (spawnSequences.remove(instanceId, token))
+                            startIdle(instance);
+                    });
+        } else {
+            executeSequence(event, actions, 0, instance, definition, actor, eventDetail, alive, () -> {
+            });
+        }
         // Recorded after the routine starts, so an AI Trigger it runs right away
         // sees this event as its trigger rather than also as a memory.
         if (aiControlService != null)
@@ -740,6 +753,8 @@ public final class NpcBehaviourService implements Listener {
     }
 
     public void forget(NpcInstance instance) {
+        spawnSequences.remove(instance.getId());
+        idleCycles.remove(instance.getId());
         questionService.forget(instance);
         lowHealthTriggered.remove(instance.getId());
         routeOverrides.remove(instance.getId());
@@ -753,7 +768,6 @@ public final class NpcBehaviourService implements Listener {
         waypointActionSequences.remove(instance.getId());
         aiInteractions.remove(instance.getId());
         itemPickupLockedUntilTick.remove(instance.getId());
-        idleCycles.remove(instance.getId());
         nearbyPlayers.removeIf(key -> key.instanceId().equals(instance.getId()));
         proximityCooldownUntilTick.keySet().removeIf(key -> key.instanceId().equals(instance.getId()));
         observedEntities.remove(instance.getId());
@@ -979,7 +993,8 @@ public final class NpcBehaviourService implements Listener {
     }
 
     private void runIdleCycle(NpcInstance instance, Object token) {
-        if (idleCycles.get(instance.getId()) != token) {
+        java.util.function.BooleanSupplier currentCycle = () -> idleCycles.get(instance.getId()) == token;
+        if (!currentCycle.getAsBoolean()) {
             return;
         }
         NpcDefinition definition = definitions.find(instance.getDefinitionKey()).orElse(null);
@@ -988,7 +1003,7 @@ public final class NpcBehaviourService implements Listener {
             return;
         }
         List<BehaviourAction> actions = instance.behaviourActions(definition, BehaviourEvent.IDLE);
-        java.util.function.BooleanSupplier alive = yieldingToScenes(instance, ALWAYS);
+        java.util.function.BooleanSupplier alive = yieldingToScenes(instance, currentCycle);
         if (isBooked(instance)) {
             // Another plugin borrowed the NPC; its idle routine waits.
             actions = List.of();
@@ -997,11 +1012,16 @@ public final class NpcBehaviourService implements Listener {
             // only after the role finished its scene actions.
             SceneService.Reaction reaction = sceneService.reaction(instance, BehaviourEvent.IDLE);
             actions = reaction == null ? List.of() : reaction.actions();
-            alive = reaction == null ? ALWAYS : reaction.alive();
+            alive = reaction == null
+                    ? currentCycle
+                    : () -> currentCycle.getAsBoolean() && reaction.alive().getAsBoolean();
         }
         executeSequence(BehaviourEvent.IDLE, actions, 0, instance, definition, null, "The NPC has been idle.", alive,
-                () -> Bukkit.getScheduler().runTaskLater(plugin, () -> runIdleCycle(instance, token),
-                        IDLE_REPEAT_TICKS));
+                () -> {
+                    if (currentCycle.getAsBoolean())
+                        Bukkit.getScheduler().runTaskLater(plugin, () -> runIdleCycle(instance, token),
+                                IDLE_REPEAT_TICKS);
+                });
     }
 
     private long delayAfter(BehaviourAction action) {

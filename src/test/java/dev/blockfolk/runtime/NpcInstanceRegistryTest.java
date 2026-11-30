@@ -1,8 +1,40 @@
 package dev.blockfolk.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Server;
+import org.bukkit.World;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
+
+import dev.blockfolk.dialog.DialogService;
+import dev.blockfolk.model.BehaviourAction;
+import dev.blockfolk.model.BehaviourActionType;
+import dev.blockfolk.model.BehaviourEvent;
+import dev.blockfolk.model.NpcDefinition;
+import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.repository.NpcDefinitionRepository;
+import dev.blockfolk.repository.NpcInstanceRepository;
 
 class NpcInstanceRegistryTest {
     @Test
@@ -11,5 +43,85 @@ class NpcInstanceRegistryTest {
         assertEquals(3.4, NpcInstanceRegistry.slowedNavigationSpeed(4.0, 0), 0.0001);
         assertEquals(4.0, NpcInstanceRegistry.slowedNavigationSpeed(4.0, -1));
         assertEquals(0.2, NpcInstanceRegistry.slowedNavigationSpeed(4.0, 100), 0.0001);
+    }
+
+    @Test
+    void refreshingVariantsRespawnsInPlaceAndReplacesPendingSpawnAndIdleSteps() {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.namespace()).thenReturn("blockfolk");
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("town");
+        Location home = new Location(world, 1, 64, 2);
+        Location current = new Location(world, 4, 64, 5);
+        NpcDefinition definition = new NpcDefinition("guard");
+        BehaviourAction wait = new BehaviourAction(BehaviourActionType.WAIT, "2");
+        definition.setBehaviourActions(BehaviourEvent.SPAWN,
+                List.of(wait, new BehaviourAction(BehaviourActionType.SIT, null)));
+        definition.setBehaviourActions(BehaviourEvent.IDLE,
+                List.of(new BehaviourAction(BehaviourActionType.STAND, null)));
+        NpcDefinitionRepository definitions = mock(NpcDefinitionRepository.class);
+        when(definitions.find(definition.getKey())).thenReturn(Optional.of(definition));
+        NpcInstanceRepository repository = mock(NpcInstanceRepository.class);
+        NpcInstance waiting = new NpcInstance(UUID.randomUUID(), definition.getKey(), home);
+        waiting.setRespawnAtEpochMillis(1234L);
+        when(repository.loadAll()).thenReturn(List.of(waiting));
+
+        NpcRenderer renderer = mock(NpcRenderer.class);
+        AtomicInteger lastEntityId = new AtomicInteger();
+        when(renderer.spawn(any(), eq(definition))).thenAnswer(call -> {
+            call.<NpcInstance>getArgument(0).setEntityId(lastEntityId.incrementAndGet());
+            return true;
+        });
+        doAnswer(call -> {
+            call.<NpcInstance>getArgument(0).setEntityId(0);
+            return null;
+        }).when(renderer).destroyPermanently(any());
+        DialogService dialog = mock(DialogService.class);
+        NpcInstanceRegistry registry = new NpcInstanceRegistry(plugin, definitions, repository, renderer,
+                mock(NativeNpcNavigationService.class), dialog);
+        NpcBehaviourService behaviours = new NpcBehaviourService(plugin, definitions, registry, dialog,
+                mock(NpcQuestionService.class), 0);
+        registry.setSpawnListener((instance, preset) -> {
+            behaviours.forget(instance);
+            behaviours.trigger(BehaviourEvent.SPAWN, instance, null);
+        });
+
+        ArrayDeque<Runnable> scheduled = new ArrayDeque<>();
+        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        when(scheduler.runTaskLater(eq(plugin), any(Runnable.class), anyLong())).thenAnswer(call -> {
+            scheduled.add(call.getArgument(1));
+            return null;
+        });
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(mock(Server.class));
+            bukkit.when(() -> Bukkit.getWorld("town")).thenReturn(world);
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            registry.loadPersistedInstances();
+            NpcInstance variant = registry.spawnPersistent(definition, home);
+            variant.setBehaviourOverride(BehaviourEvent.IDLE,
+                    List.of(wait, new BehaviourAction(BehaviourActionType.WAVE, null)));
+            when(renderer.currentLocation(variant)).thenReturn(Optional.of(current));
+
+            assertEquals(1, registry.respawnVariants(definition));
+            assertEquals(current, variant.getLocation());
+            assertEquals(home, variant.getSpawnLocation());
+            assertTrue(registry.findByEntityId(1).isEmpty());
+            assertEquals(Optional.of(variant), registry.findByEntityId(2));
+            assertEquals(1234L, waiting.getRespawnAtEpochMillis());
+
+            scheduled.removeFirst().run();
+            verify(renderer, never()).sit(variant);
+            scheduled.removeFirst().run();
+            verify(renderer).sit(variant);
+
+            assertEquals(1, registry.respawnVariants(definition));
+            scheduled.removeFirst().run();
+            verify(renderer, never()).wave(variant);
+            scheduled.removeFirst().run();
+            verify(renderer, times(2)).sit(variant);
+            scheduled.removeFirst().run();
+            verify(renderer).wave(variant);
+            verify(renderer, never()).stand(variant);
+        }
     }
 }

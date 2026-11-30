@@ -206,6 +206,23 @@ public final class NpcInstanceRegistry implements Listener {
         }
     }
 
+    /** Recreates living variants in place and runs their spawn behaviours. */
+    public int respawnVariants(NpcDefinition definition) {
+        int respawned = 0;
+        for (NpcInstance instance : findByDefinition(definition)) {
+            if (instances.get(instance.getId()) != instance || instance.isAwaitingRespawn()
+                    || currentLocation(instance).getWorld() == null) {
+                continue;
+            }
+            renderer.destroyPermanently(instance);
+            indexEntity(instance);
+            navigationService.destroy(instance);
+            if (spawnInstance(instance, definition))
+                respawned++;
+        }
+        return respawned;
+    }
+
     /** Re-renders one instance, e.g. after its variant skin changed. */
     public void refreshInstance(NpcInstance instance) {
         if (instances.get(instance.getId()) != instance || instance.isAwaitingRespawn())
@@ -518,14 +535,15 @@ public final class NpcInstanceRegistry implements Listener {
         return true;
     }
 
-    private void spawnInstance(NpcInstance instance, NpcDefinition definition) {
+    private boolean spawnInstance(NpcInstance instance, NpcDefinition definition) {
         // Clear any tagged dialog display left by an earlier server run,
         // including displays from the removed chatter system.
         dialogService.detach(instance.getId());
-        if (renderer.spawn(instance, definition)) {
-            indexEntity(instance);
-            spawnListener.accept(instance, definition);
-        }
+        if (!renderer.spawn(instance, definition))
+            return false;
+        indexEntity(instance);
+        spawnListener.accept(instance, definition);
+        return true;
     }
 
     private void spawnInstanceWhenChunkLoaded(NpcInstance instance, NpcDefinition definition) {

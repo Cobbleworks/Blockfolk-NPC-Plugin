@@ -1678,8 +1678,9 @@ public final class GuiService implements Listener {
                                     GuiItems.danger("Click", "remove (asks first)"))));
             inventory.setItem(48,
                     item(Material.SUNFLOWER, "Refresh Variants",
-                            List.of(LegacyText.GRAY + "Re-applies name, skin, and equipment", "",
-                                    GuiItems.hint("Click", "refresh all variants"))));
+                            List.of(LegacyText.GRAY + "Respawns living variants in place",
+                                    LegacyText.GRAY + "Restarts their Spawn and Idle sequences", "",
+                                    GuiItems.hint("Click", "refresh variants"))));
         }
         inventory.setItem(49, GuiItems.back("the NPC menu"));
         inventory.setItem(51, item(Material.COMPASS, "Spawn Here", List.of(LegacyText.GRAY + "Spawns another variant",
@@ -2425,11 +2426,15 @@ public final class GuiService implements Listener {
                 openInstances(player, definition, holder.page());
             }
             case 48 -> {
-                if (instanceRegistry.findByDefinition(definition).isEmpty())
+                int total = instanceRegistry.findByDefinition(definition).size();
+                if (total == 0)
                     return;
-                instanceRegistry.refreshDefinition(definition);
-                player.sendMessage(UiText
-                        .success("Refreshed " + instanceRegistry.findByDefinition(definition).size() + " variant(s)."));
+                int respawned = instanceRegistry.respawnVariants(definition);
+                if (respawned == total) {
+                    player.sendMessage(UiText.success("Respawned " + respawned + " variant(s)."));
+                } else {
+                    player.sendMessage(UiText.warning("Respawned " + respawned + " of " + total + " variant(s)."));
+                }
                 openInstances(player, definition, holder.page());
             }
             case 53 -> openInstances(player, definition, holder.page() + 1);
