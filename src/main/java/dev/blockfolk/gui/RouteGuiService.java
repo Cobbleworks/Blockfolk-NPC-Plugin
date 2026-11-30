@@ -258,12 +258,13 @@ public final class RouteGuiService implements Listener {
         int pages = Math.max(1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
         String title = routeBrowserTitle(folder);
-        Inventory inventory = Bukkit.createInventory(new RoutesHolder(folder, page, returnNpcKey), 54,
-                UiText.title(title));
         int from = page * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, entries.size());
-        for (int index = from; index < to; index++) {
-            RouteBrowserModel.Entry entry = entries.get(index);
+        List<RouteBrowserModel.Entry> pageEntries = List.copyOf(entries.subList(from, to));
+        Inventory inventory = Bukkit.createInventory(new RoutesHolder(folder, page, returnNpcKey, pageEntries), 54,
+                UiText.title(title));
+        for (int slot = 0; slot < pageEntries.size(); slot++) {
+            RouteBrowserModel.Entry entry = pageEntries.get(slot);
             if (entry.folder()) {
                 List<String> folderLore = new ArrayList<>();
                 boolean zoneFolder = entry.zonesFolder() || entry.zoneGroup();
@@ -285,26 +286,29 @@ public final class RouteGuiService implements Listener {
                     definitionRepository.find(RouteBrowserModel.npcKey(entry.path()))
                             .ifPresent(definition -> NpcHeadUtil.applySkin(folderIcon, definition));
                 }
-                inventory.setItem(index - from, folderIcon);
+                inventory.setItem(slot, folderIcon);
                 continue;
             }
             NpcRoute route = entry.route();
+            int pointCount = route.getPoints().size();
             List<String> routeLore = new ArrayList<>();
             routeLore.add(LegacyText.DARK_GRAY + "Key: " + route.getKey());
             if (route.isZone()) {
                 routeLore.add(LegacyText.YELLOW + "Zone " + LegacyText.GRAY + "- NPCs wander around inside");
-                routeLore.add(LegacyText.GRAY + "Corners: " + LegacyText.WHITE + route.getPoints().size()
+                routeLore.add(LegacyText.GRAY + "Corners: " + LegacyText.WHITE + pointCount
                         + (route.zoneShape() == null ? LegacyText.RED + " (needs at least 3)" : ""));
                 routeLore.add(LegacyText.GRAY + "Used by: " + LegacyText.WHITE + usersOf(route) + " preset(s)");
             } else {
-                routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + route.getPoints().size());
+                routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + pointCount);
             }
             routeLore.add("");
             routeLore.add(GuiItems.hint("Left-click",
                     route.isZone() ? "edit corners in the world" : "edit points in the world"));
+            if (route.isZone() && pointCount > 0)
+                routeLore.add(GuiItems.hint("Right-click", "teleport to the first corner"));
             routeLore.add(GuiItems.hint("Middle-click", route.isZone() ? "rename or move to a group" : "rename"));
             routeLore.add(GuiItems.danger("Shift-right-click", "delete"));
-            inventory.setItem(index - from, routeItem(route, routeLore));
+            inventory.setItem(slot, routeItem(route, routeLore));
         }
         String npcKey = npcKeyForFolder(folder, returnNpcKey);
         if (entries.isEmpty())
@@ -801,17 +805,20 @@ public final class RouteGuiService implements Listener {
             openRoutes(player, folder, page + 1, returnNpcKey);
             return;
         }
-        List<RouteBrowserModel.Entry> entries = routeEntries(folder);
-        int index = page * PAGE_SIZE + event.getRawSlot();
-        if (event.getRawSlot() >= PAGE_SIZE || index < 0 || index >= entries.size()) {
+        int slot = event.getRawSlot();
+        if (slot >= holder.entries().size()) {
             return;
         }
-        RouteBrowserModel.Entry entry = entries.get(index);
+        RouteBrowserModel.Entry entry = holder.entries().get(slot);
         if (entry.folder()) {
             openRoutes(player, entry.path(), 0, returnNpcKey);
             return;
         }
-        NpcRoute route = entry.route();
+        NpcRoute route = routeRepository.find(entry.path()).orElse(null);
+        if (route == null) {
+            player.sendMessage(UiText.error("That " + entry.route().kindName() + " no longer exists."));
+            return;
+        }
         if (event.getClick() == ClickType.MIDDLE) {
             String routeKey = route.getKey();
             String prompt = route.isZone()
@@ -845,9 +852,36 @@ public final class RouteGuiService implements Listener {
             }, () -> openRoutes(player, folder, page, returnNpcKey));
         } else if (event.isRightClick() && event.isShiftClick()) {
             openDeleteConfirmation(player, route, folder, page, returnNpcKey);
+        } else if (route.isZone() && event.getClick() == ClickType.RIGHT) {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder)
+                    teleportToZone(player, route);
+            });
         } else if (event.isLeftClick()) {
             beginEditing(player, route, p -> openRoutes(p, folder, page, returnNpcKey));
         }
+    }
+
+    private void teleportToZone(Player player, NpcRoute zone) {
+        List<RoutePoint> corners = zone.getPoints();
+        if (corners.isEmpty()) {
+            player.sendMessage(UiText.warning("Add a corner before teleporting to '" + zone.getDisplayName() + "'."));
+            return;
+        }
+        Location destination = corners.getFirst().toWalkingLocation();
+        String displayName = zone.getDisplayName();
+        if (destination == null) {
+            player.sendMessage(UiText.error("The world for zone '" + displayName + "' is not available."));
+            return;
+        }
+        player.closeInventory();
+        player.teleportAsync(destination).whenComplete((teleported, error) -> {
+            if (player.isOnline()) {
+                player.sendMessage(error == null && Boolean.TRUE.equals(teleported)
+                        ? UiText.success("Teleported to the first corner of '" + displayName + "'.")
+                        : UiText.error("Could not teleport to '" + displayName + "'."));
+            }
+        });
     }
 
     private void handleLocationsClick(InventoryClickEvent event, Player player, LocationsHolder holder) {
@@ -1688,7 +1722,8 @@ public final class RouteGuiService implements Listener {
         void open(Player player, String routeKey, RoutePoint point);
     }
 
-    private record RoutesHolder(String folder, int page, String returnNpcKey) implements GuiHolder {
+    private record RoutesHolder(String folder, int page, String returnNpcKey,
+            List<RouteBrowserModel.Entry> entries) implements GuiHolder {
     }
 
     private record LocationsHolder(String folder, int page, String returnFolder, int returnPage,

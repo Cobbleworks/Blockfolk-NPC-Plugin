@@ -28,6 +28,7 @@ class NpcSpecialAttackServiceTest {
     private List<LivingEntity> nearby = List.of();
     private int lightningEffects;
     private final List<Location> particlePositions = new java.util.ArrayList<>();
+    private final List<String> sounds = new java.util.ArrayList<>();
     private Vector beamObstacle;
     private boolean safeLanding = true;
     private boolean chunkLoaded = true;
@@ -44,7 +45,10 @@ class NpcSpecialAttackServiceTest {
                     particlePositions.add(((Location) args[1]).clone());
                     yield null;
                 }
-                case "playSound" -> null;
+                case "playSound" -> {
+                    sounds.add((String) args[1]);
+                    yield null;
+                }
                 case "strikeLightningEffect" -> {
                     lightningEffects++;
                     yield null;
@@ -70,6 +74,7 @@ class NpcSpecialAttackServiceTest {
     @Test
     void warnsBeforeImpactAndAttributesDamageToNpc() {
         start(lightning);
+        assertEquals(List.of("minecraft:block.copper_bulb.turn_on"), sounds);
         assertEquals(20, target.health);
         assertTrue(tick(79, lightning));
         assertEquals(20, target.health);
@@ -77,6 +82,7 @@ class NpcSpecialAttackServiceTest {
         assertEquals(14, target.health);
         assertSame(npc.entity, target.damager);
         assertEquals(1, lightningEffects);
+        assertEquals(List.of("minecraft:block.copper_bulb.turn_on", "minecraft:entity.lightning_bolt.impact"), sounds);
     }
 
     @Test
@@ -161,6 +167,7 @@ class NpcSpecialAttackServiceTest {
         nearby = List.of(inside.entity, outside.entity, behind.entity);
         SpecialAttackOptions options = SpecialAttackOptions.disabled().toggle("fire_breath").withIntervalSeconds(3);
         start(options);
+        assertEquals(List.of("minecraft:item.flintandsteel.use"), sounds);
         target.z = 4;
         tick(75, options);
         assertEquals(16, inside.health);

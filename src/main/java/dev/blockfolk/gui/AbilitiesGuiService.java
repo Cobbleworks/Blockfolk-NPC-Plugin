@@ -51,7 +51,7 @@ public final class AbilitiesGuiService implements Listener {
                         "Timing & Triggers", "Cast mode, cooldown, pulses, and when NPCs use it"), EFFECTS(
                                 Material.IRON_SWORD, "Damage & Effects",
                                 "Damage, afflictions, crowd control, and caster buffs"), VISUALS(Material.FIREWORK_STAR,
-                                        "Visuals", "Particle theme and impact sound");
+                                        "Visuals", "Particle theme and ability sounds");
 
         private final Material icon;
         private final String title;
@@ -457,9 +457,9 @@ public final class AbilitiesGuiService implements Listener {
         }
         screen.set(40,
                 item(Material.BOOK, "About Visuals",
-                        List.of("Themes change particles and impact sound only",
-                                "Every telegraphed cast plays the same warning sound",
-                                "so players learn to react to it", "Use Preview to see the shape in the world")));
+                        List.of("Each theme has its own particles, cast sound, and impact sound",
+                                "Delayed casts and next-attack charges play the cast sound",
+                                "Use Preview to see the shape in the world")));
     }
 
     private void confirmDelete(Player player, EditHolder holder, Consumer<Player> cancel) {

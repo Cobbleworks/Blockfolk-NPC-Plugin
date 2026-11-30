@@ -4,13 +4,8 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import dev.blockfolk.fighters.FighterAttack.Visual;
 
-/** Visual themes shared by the editor, impact, and caster indicators. */
+/** Particle and sound themes shared by the editor and combat. */
 public final class AbilityVisuals {
-    /**
-     * Every telegraphed cast uses the same warning so players learn to react to it.
-     */
-    public static final String CAST_SOUND = "minecraft:entity.evoker.prepare_attack";
-
     private AbilityVisuals() {
     }
 
@@ -48,6 +43,33 @@ public final class AbilityVisuals {
         return visual == Visual.SONIC ? Particle.ELECTRIC_SPARK : particle(visual);
     }
 
+    /** Warning sound at the start of a delayed cast or next-attack charge. */
+    public static String castSound(Visual visual) {
+        return "minecraft:" + switch (visual) {
+            case FLAME -> "item.flintandsteel.use";
+            case SONIC -> "entity.warden.sonic_charge";
+            case SOUL -> "particle.soul_escape";
+            case ICE -> "block.snow.step";
+            case POISON -> "block.brewing_stand.brew";
+            case CLOUD -> "entity.phantom.flap";
+            case BLOOD -> "entity.player.attack.sweep";
+            case LIGHTNING -> "block.copper_bulb.turn_on";
+            case ENDER -> "block.portal.trigger";
+            case ENCHANT -> "block.amethyst_block.resonate";
+            case HEARTS -> "block.note_block.chime";
+            case SMOKE -> "block.campfire.crackle";
+            case SOUL_FLAME -> "block.fire.extinguish";
+            case BUBBLES -> "block.bubble_column.upwards_ambient";
+            case SPORES -> "block.azalea_leaves.step";
+            case TOTEM -> "entity.experience_orb.pickup";
+            case HOLY -> "block.beacon.power_select";
+            case SCULK -> "block.sculk_sensor.clicking";
+            case CHERRY -> "block.cherry_leaves.step";
+            case WIND -> "entity.breeze.inhale";
+            case GLOW -> "entity.glow_squid.ambient";
+        };
+    }
+
     /** Impact sound matching the theme. */
     public static String impactSound(Visual visual) {
         return "minecraft:" + switch (visual) {
@@ -60,8 +82,9 @@ public final class AbilityVisuals {
             case BLOOD -> "entity.player.attack.crit";
             case LIGHTNING -> "entity.lightning_bolt.impact";
             case ENDER -> "entity.enderman.teleport";
-            case ENCHANT, SMOKE -> "entity.evoker.cast_spell";
+            case ENCHANT -> "block.enchantment_table.use";
             case HEARTS -> "block.amethyst_block.chime";
+            case SMOKE -> "block.candle.extinguish";
             case SOUL_FLAME -> "item.firecharge.use";
             case BUBBLES -> "block.bubble_column.bubble_pop";
             case SPORES -> "block.spore_blossom.break";

@@ -156,7 +156,7 @@ public final class NpcSpecialAttackService {
             casterParticles(npc, attack, tick, charged);
             if (!charged)
                 visualize(attack, cast.center(), cast.direction(), false);
-            npc.getWorld().playSound(npc.getLocation(), AbilityVisuals.CAST_SOUND, 0.7f, 1.3f);
+            npc.getWorld().playSound(npc.getLocation(), AbilityVisuals.castSound(attack.visual()), 0.7f, 1.3f);
         }
     }
 
