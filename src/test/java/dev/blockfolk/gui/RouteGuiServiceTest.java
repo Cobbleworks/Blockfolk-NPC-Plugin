@@ -29,37 +29,49 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.RouteRepository;
+import dev.blockfolk.runtime.NpcInstanceRegistry;
 import dev.blockfolk.util.UiText;
 import net.kyori.adventure.text.Component;
 
 class RouteGuiServiceTest {
 
-    @Test
-    void rightClickTeleportsToTheDisplayedZonesFirstCornerAcrossWorlds() {
-        NpcRoute market = NpcRoute.createZone("Market");
-        market.addCorner(new RoutePoint("town", -12, 67, 45));
-        market.addCorner(new RoutePoint("town", 10, 70, 50));
-        NpcRoute farm = NpcRoute.createZone("Farm");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rightClickTeleportsToTheDisplayedRouteOrZonesFirstPointAcrossWorlds(boolean zone) {
+        NpcRoute market = zone ? NpcRoute.createZone("Market") : NpcRoute.create("Market");
+        market.addPoint(new RoutePoint("town", 10, 67, 45));
+        market.addPoint(new RoutePoint("town", -12, 67, 45));
+        NpcRoute farm = zone ? NpcRoute.createZone("Farm") : NpcRoute.create("Farm");
+        NpcDefinition merchant = new NpcDefinition("merchant");
+        if (!zone) {
+            market.setOwnerKey(merchant.getKey());
+            farm.setOwnerKey(merchant.getKey());
+        }
+        NpcDefinitionRepository definitions = mock(NpcDefinitionRepository.class);
+        when(definitions.findAll()).thenReturn(List.of(merchant));
+        when(definitions.find(merchant.getKey())).thenReturn(Optional.of(merchant));
         RouteRepository routes = mock(RouteRepository.class);
         when(routes.findAll()).thenReturn(List.of(market, farm));
         when(routes.find(market.getKey())).thenReturn(Optional.of(market));
         JavaPlugin plugin = mock(JavaPlugin.class);
         when(plugin.namespace()).thenReturn("blockfolk");
-        RouteGuiService gui = new RouteGuiService(plugin, routes, null, mock(NpcDefinitionRepository.class), null, null,
-                null);
+        NpcInstanceRegistry instances = mock(NpcInstanceRegistry.class);
+        RouteGuiService gui = new RouteGuiService(plugin, routes, null, definitions, instances, null, null);
         Player player = mock(Player.class);
         World world = mock(World.class);
         when(player.getWorld()).thenReturn(mock(World.class));
         when(player.isOnline()).thenReturn(true);
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
-        Location destination = new Location(world, -11.5, 68, 45.5);
+        Location destination = new Location(world, zone ? 10.5 : -11.5, 68, 45.5);
         CompletableFuture<Boolean> teleport = new CompletableFuture<>();
         when(player.teleportAsync(destination)).thenReturn(teleport);
         ArgumentCaptor<Inventory> menus = ArgumentCaptor.forClass(Inventory.class);
@@ -81,30 +93,32 @@ class RouteGuiServiceTest {
 
             gui.openRoutes(player);
             verify(player).openInventory(menus.capture());
-            clickFirstSlot(gui, player, menus.getValue(), ClickType.LEFT);
+            clickSlot(gui, player, menus.getValue(), zone ? 0 : 1, ClickType.LEFT);
             verify(player, times(2)).openInventory(menus.capture());
-            Inventory zonesMenu = menus.getValue();
+            Inventory routeMenu = menus.getValue();
 
             when(routes.findAll()).thenReturn(List.of(farm, market));
-            clickFirstSlot(gui, player, zonesMenu, ClickType.RIGHT);
+            clickSlot(gui, player, routeMenu, 0, ClickType.RIGHT);
             ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
             verify(scheduler).runTask(eq(plugin), action.capture());
             verify(player, never()).teleportAsync(any(Location.class));
             action.getValue().run();
             verify(player).closeInventory();
             verify(player).teleportAsync(destination);
-            Component success = UiText.success("Teleported to the first corner of 'Market'.");
+            Component success = UiText
+                    .success("Teleported to the first " + (zone ? "corner" : "waypoint") + " of 'Market'.");
             verify(player, never()).sendMessage(success);
             teleport.complete(true);
             verify(player).sendMessage(success);
         }
     }
 
-    private static void clickFirstSlot(RouteGuiService gui, Player player, Inventory menu, ClickType type) {
+    private static void clickSlot(RouteGuiService gui, Player player, Inventory menu, int slot, ClickType type) {
         InventoryView view = mock(InventoryView.class);
         when(view.getTopInventory()).thenReturn(menu);
         when(player.getOpenInventory()).thenReturn(view);
-        InventoryClickEvent event = new InventoryClickEvent(view, SlotType.CONTAINER, 0, type, InventoryAction.NOTHING);
+        InventoryClickEvent event = new InventoryClickEvent(view, SlotType.CONTAINER, slot, type,
+                InventoryAction.NOTHING);
         when(view.getPlayer()).thenReturn(player);
         gui.onInventoryClick(event);
     }

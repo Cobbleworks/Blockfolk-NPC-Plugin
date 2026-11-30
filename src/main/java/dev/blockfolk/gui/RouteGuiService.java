@@ -304,8 +304,9 @@ public final class RouteGuiService implements Listener {
             routeLore.add("");
             routeLore.add(GuiItems.hint("Left-click",
                     route.isZone() ? "edit corners in the world" : "edit points in the world"));
-            if (route.isZone() && pointCount > 0)
-                routeLore.add(GuiItems.hint("Right-click", "teleport to the first corner"));
+            if (pointCount > 0)
+                routeLore.add(GuiItems.hint("Right-click",
+                        route.isZone() ? "teleport to the first corner" : "teleport to the first waypoint"));
             routeLore.add(GuiItems.hint("Middle-click", route.isZone() ? "rename or move to a group" : "rename"));
             routeLore.add(GuiItems.danger("Shift-right-click", "delete"));
             inventory.setItem(slot, routeItem(route, routeLore));
@@ -852,33 +853,36 @@ public final class RouteGuiService implements Listener {
             }, () -> openRoutes(player, folder, page, returnNpcKey));
         } else if (event.isRightClick() && event.isShiftClick()) {
             openDeleteConfirmation(player, route, folder, page, returnNpcKey);
-        } else if (route.isZone() && event.getClick() == ClickType.RIGHT) {
+        } else if (event.getClick() == ClickType.RIGHT) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder)
-                    teleportToZone(player, route);
+                    teleportToFirstPoint(player, route);
             });
         } else if (event.isLeftClick()) {
             beginEditing(player, route, p -> openRoutes(p, folder, page, returnNpcKey));
         }
     }
 
-    private void teleportToZone(Player player, NpcRoute zone) {
-        List<RoutePoint> corners = zone.getPoints();
-        if (corners.isEmpty()) {
-            player.sendMessage(UiText.warning("Add a corner before teleporting to '" + zone.getDisplayName() + "'."));
+    private void teleportToFirstPoint(Player player, NpcRoute route) {
+        List<RoutePoint> points = route.getPoints();
+        String pointName = route.isZone() ? "corner" : "waypoint";
+        String displayName = route.getDisplayName();
+        if (points.isEmpty()) {
+            player.sendMessage(UiText.warning("Add a " + pointName + " before teleporting to '" + displayName + "'."));
             return;
         }
-        Location destination = corners.getFirst().toWalkingLocation();
-        String displayName = zone.getDisplayName();
+        RoutePoint firstPoint = route.isZone() ? points.getFirst() : route.layout().points().getFirst();
+        Location destination = firstPoint.toWalkingLocation();
         if (destination == null) {
-            player.sendMessage(UiText.error("The world for zone '" + displayName + "' is not available."));
+            player.sendMessage(
+                    UiText.error("The world for " + route.kindName() + " '" + displayName + "' is not available."));
             return;
         }
         player.closeInventory();
         player.teleportAsync(destination).whenComplete((teleported, error) -> {
             if (player.isOnline()) {
                 player.sendMessage(error == null && Boolean.TRUE.equals(teleported)
-                        ? UiText.success("Teleported to the first corner of '" + displayName + "'.")
+                        ? UiText.success("Teleported to the first " + pointName + " of '" + displayName + "'.")
                         : UiText.error("Could not teleport to '" + displayName + "'."));
             }
         });

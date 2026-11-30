@@ -93,4 +93,4 @@ The root route browser starts with the **Zones** folder, which holds every zone 
 
 NPC folders follow the saved NPC preset order. Deleting an NPC preset also deletes its routes.
 
-Left-click a route to edit its points (or a zone to edit its corners), middle-click to rename it in chat, or shift-right-click to remove it. Right-click a zone to teleport to its first corner. Type `cancel` to stop a rename. Deleting a route removes direct and question-branch references and unassigns affected presets. The back button in an NPC's Routes menu returns to that NPC's menu.
+Left-click a route to edit its points (or a zone to edit its corners), middle-click to rename it in chat, or shift-right-click to remove it. Right-click a route to teleport to its first waypoint in walking order, or right-click a zone to teleport to its first corner. Type `cancel` to stop a rename. Deleting a route removes direct and question-branch references and unassigns affected presets. The back button in an NPC's Routes menu returns to that NPC's menu.
