@@ -93,6 +93,44 @@ class FighterAttackRepositoryTest {
     }
 
     @Test
+    void legacyTeleportsKeepTheirKeyAndDistanceAsBlinksAndLegacyDashesStayRegular() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("""
+                version: 4
+                attacks:
+                  retreat:
+                    name: Retreat
+                    shape: ' teleport '
+                    size: 6.25
+                    range: 11
+                    delay-ticks: 0
+                    effects: [SPEED]
+                  charge:
+                    shape: DASH
+                    size: 0.75
+                """);
+        List<FighterAttack> attacks = FighterAttackRepository.decode(yaml);
+        FighterAttack blink = attacks.getFirst();
+        assertEquals("retreat", blink.key());
+        assertEquals("Retreat", blink.name());
+        assertEquals(FighterAttack.Shape.DASH, blink.shape());
+        assertTrue(blink.blink());
+        assertEquals(6.25, blink.blinkDistance());
+        assertEquals(11, blink.range());
+        assertEquals(FighterAttack.CastMode.INSTANT, blink.castMode());
+        assertEquals(Set.of(Effect.SPEED), blink.effects());
+        FighterAttack dash = attacks.getLast();
+        assertFalse(dash.blink());
+        assertEquals(0.75, dash.size());
+
+        YamlConfiguration updated = FighterAttackRepository.encode(attacks);
+        assertEquals("DASH", updated.getString("attacks.retreat.shape"));
+        assertTrue(updated.getBoolean("attacks.retreat.blink"));
+        yaml.loadFromString(updated.saveToString());
+        assertEquals(attacks, FighterAttackRepository.decode(yaml));
+    }
+
+    @Test
     void sharedAttacksRoundTripThroughYamlIncludingCombinedEffectsAndInstantCast() throws Exception {
         FighterAttack custom = FighterTemplates.defaults().get(8).copy("dragon_breath", "Dragon Breath")
                 .withConeLength(12).withTiming(0, 260)

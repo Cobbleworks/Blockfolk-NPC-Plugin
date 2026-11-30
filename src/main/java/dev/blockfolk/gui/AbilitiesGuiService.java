@@ -46,6 +46,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 public final class AbilitiesGuiService implements Listener {
     private static final int PAGE_SIZE = 45;
     private static final int PREVIEW_SLOT = 7;
+    private static final int FIRST_SHAPE_SLOT = 11;
     private static final String CLICK_SOUND = "minecraft:ui.button.click";
     private final Plugin plugin;
     private final FighterAttackRepository repository;
@@ -366,15 +367,14 @@ public final class AbilitiesGuiService implements Listener {
 
     private void shapePage(Screen screen, EditHolder holder, FighterAttack attack) {
         screen.set(9, EditorPage.SHAPE.header("Shapes", "Choose how the ability reaches its target"));
-        Shape[] shapes = Shape.values();
-        for (int i = 0; i < shapes.length; i++) {
-            Shape shape = shapes[i];
-            choice(screen, 11 + i, shapeIcon(shape), label(shape), "Shape", shapeDescription(shape),
-                    attack.shape() == shape, p -> selectShape(p, holder, shape));
-        }
         Shape shape = attack.shape();
+        for (Shape option : Shape.values()) {
+            if (option != shape || option == Shape.SELF)
+                choice(screen, FIRST_SHAPE_SLOT + option.ordinal(), shapeIcon(option), label(option), "Shape",
+                        shapeDescription(option), option == shape, p -> selectShape(p, holder, option));
+        }
         screen.set(27, GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE, LegacyText.GREEN,
-                label(shape) + " Details", shapeTips(shape)));
+                label(shape) + " Details", shapeTips(attack)));
         if (shape.supportsOrigin())
             screen.button(30, GuiItems.cycle("Centre",
                     List.of(new GuiItems.Option(Material.ARMOR_STAND, "Caster", "follows the NPC while it casts"),
@@ -385,18 +385,21 @@ public final class AbilitiesGuiService implements Listener {
                     });
         if (shape == Shape.BEAM || shape == Shape.DASH)
             pageLink(screen, holder, 30, Material.SPYGLASS, "Casting", EditorPage.CASTING,
-                    List.of(rangeHelp(shape), "Activation Range · " + format(attack.range()) + " blocks"));
+                    List.of(rangeHelp(attack), "Activation Range · " + format(attack.range()) + " blocks"));
         String sizeLabel = switch (shape) {
             case SPHERE -> "Area Radius";
             case RING -> "Outer Radius";
             case BEAM -> "Beam Radius";
             case DASH -> "Path Radius";
-            case TELEPORT -> "Blink Distance";
             case CONE, SELF -> null;
         };
-        if (sizeLabel != null) {
-            double minSize = shape == Shape.RING || shape == Shape.TELEPORT ? 1 : 0.25;
-            number(screen, holder, 29, Material.SLIME_BALL, sizeLabel, attack.size(), "blocks", minSize,
+        if (attack.blink()) {
+            shapeDimension(screen, holder, shape, Material.ENDER_PEARL, "Blink Distance", attack.blinkDistance(), 1,
+                    FighterAttack.MAX_SIZE, 0.25, "Furthest distance the caster can blink",
+                    v -> a -> a.toBuilder().blinkDistance(v).build());
+        } else if (sizeLabel != null) {
+            double minSize = shape == Shape.RING ? 1 : 0.25;
+            shapeDimension(screen, holder, shape, Material.SLIME_BALL, sizeLabel, attack.size(), minSize,
                     FighterAttack.MAX_SIZE, 0.25, sizeHelp(shape), v -> a -> a.toBuilder().size(v).build());
         }
         if (shape == Shape.RING)
@@ -406,10 +409,20 @@ public final class AbilitiesGuiService implements Listener {
         if (shape == Shape.CONE) {
             number(screen, holder, 30, Material.BLAZE_POWDER, "Cone Angle", attack.angle(), "degrees", 10, 160, 5,
                     "Aimed at the opponent when casting starts", v -> a -> a.toBuilder().angle(v).build());
-            number(screen, holder, 29, Material.SPYGLASS, "Cone Length", attack.coneLength(), "blocks", 1,
+            shapeDimension(screen, holder, shape, Material.SPYGLASS, "Cone Length", attack.coneLength(), 1,
                     FighterAttack.MAX_RANGE, 1, "How far the cone reaches; separate from activation range",
                     v -> a -> a.toBuilder().coneLength(v).build());
         }
+    }
+
+    private void shapeDimension(Screen screen, EditHolder holder, Shape shape, Material icon, String name, double value,
+            double min, double max, double step, String help, DoubleFunction<UnaryOperator<FighterAttack>> update) {
+        Action adjust = number(screen, holder, 29, icon, name, value, "blocks", min, max, step, help, update);
+        List<String> lore = new ArrayList<>(List.of(LegacyText.DARK_GRAY + "Shape", shapeDescription(shape),
+                LegacyText.GREEN + "✔ Selected", LegacyText.GRAY + name + ": " + format(value) + " blocks"));
+        lore.addAll(NumericControl.lore());
+        screen.control(FIRST_SHAPE_SLOT + shape.ordinal(), GuiItems.glint(item(shapeIcon(shape), label(shape), lore)),
+                adjust);
     }
 
     private void selectShape(Player player, EditHolder holder, Shape shape) {
@@ -462,6 +475,10 @@ public final class AbilitiesGuiService implements Listener {
             choice(screen, 11 + i, modeIcon(mode), modeLabel(mode), "Cast Mode", modeDescription(mode),
                     attack.castMode() == mode, p -> change(p, holder, a -> a.withCastMode(mode)));
         }
+        if (attack.shape() == Shape.DASH)
+            screen.button(15, GuiItems.toggle(Material.ENDER_PEARL, Material.TRIDENT, "Blink", attack.blink(),
+                    "Teleport to a nearby safe spot", "Dash toward the opponent and strike along the path", List.of()),
+                    (event, p) -> change(p, holder, a -> a.toBuilder().blink(!a.blink()).build()));
         if (attack.castMode() == CastMode.DELAYED)
             number(screen, holder, 21, Material.CLOCK, "Cast Delay", attack.delayTicks() / 20.0, "seconds", 0.05,
                     FighterAttack.MAX_DELAY_TICKS / 20.0, 0.25, "Warning time before release",
@@ -471,7 +488,7 @@ public final class AbilitiesGuiService implements Listener {
                 "Counted after the cast delay; charges restart it on release",
                 v -> a -> a.toBuilder().cooldownTicks((int) Math.round(v * 20)).build());
         number(screen, holder, 29, Material.SPYGLASS, "Activation Range", attack.range(), "blocks", 1,
-                FighterAttack.MAX_RANGE, 1, rangeHelp(attack.shape()), v -> a -> a.toBuilder().range(v).build());
+                FighterAttack.MAX_RANGE, 1, rangeHelp(attack), v -> a -> a.toBuilder().range(v).build());
         number(screen, holder, 30, Material.LEAD, "Minimum Range", attack.minRange(), "blocks", 0, attack.range() - 1,
                 1, "Automatic casts wait until the opponent is this far (0 disables)",
                 v -> a -> a.toBuilder().minRange(v).build());
@@ -495,7 +512,7 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     private void effectsPage(Screen screen, EditHolder holder, FighterAttack attack) {
-        boolean hitsVictims = attack.shape().hitsVictims();
+        boolean hitsVictims = attack.hitsVictims();
         List<Effect> enabled = attack.effects().stream().filter(effect -> effect != Effect.LIFE_DRAIN)
                 .filter(effect -> effectAvailable(attack, effect)).sorted().toList();
         if (hitsVictims || !enabled.isEmpty())
@@ -542,7 +559,7 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     private void effectPicker(Screen screen, EditHolder holder, FighterAttack attack) {
-        boolean hitsVictims = attack.shape().hitsVictims();
+        boolean hitsVictims = attack.hitsVictims();
         int row = 1;
         for (EffectCategory category : EffectCategory.values()) {
             if (!hitsVictims && category != EffectCategory.CASTER)
@@ -562,8 +579,7 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     private static boolean effectAvailable(FighterAttack attack, Effect effect) {
-        return effect.casterBuff()
-                || (attack.shape().hitsVictims() && (effect != Effect.LIFE_DRAIN || attack.damage() > 0));
+        return effect.casterBuff() || (attack.hitsVictims() && (effect != Effect.LIFE_DRAIN || attack.damage() > 0));
     }
 
     private static boolean usesEffectLevel(Effect effect) {
@@ -751,21 +767,22 @@ public final class AbilitiesGuiService implements Listener {
         });
     }
 
-    private void number(Screen screen, EditHolder holder, int slot, Material icon, String label, double value,
+    private Action number(Screen screen, EditHolder holder, int slot, Material icon, String label, double value,
             String unit, double min, double max, double step, String help,
             DoubleFunction<UnaryOperator<FighterAttack>> update) {
         String suffix = unit.isEmpty() ? "" : " " + unit;
-        numberWithDisplay(screen, holder, slot, icon, label, value, format(value) + suffix,
+        return numberWithDisplay(screen, holder, slot, icon, label, value, format(value) + suffix,
                 format(min) + " – " + format(max) + suffix, step, help, update);
     }
 
-    private void numberWithDisplay(Screen screen, EditHolder holder, int slot, Material icon, String label,
+    private Action numberWithDisplay(Screen screen, EditHolder holder, int slot, Material icon, String label,
             double value, String display, String bounds, double step, String help,
             DoubleFunction<UnaryOperator<FighterAttack>> update) {
         List<String> lore = new ArrayList<>(List.of(help, LegacyText.DARK_GRAY + "Allowed: " + bounds));
         lore.addAll(NumericControl.lore());
-        screen.control(slot, item(icon, label + ": " + display, lore),
-                (event, p) -> numeric(event, p, holder, value, step, update));
+        Action adjust = (event, p) -> numeric(event, p, holder, value, step, update);
+        screen.control(slot, item(icon, label + ": " + display, lore), adjust);
+        return adjust;
     }
 
     private void numeric(InventoryClickEvent event, Player player, EditHolder holder, double current, double step,
@@ -862,8 +879,9 @@ public final class AbilitiesGuiService implements Listener {
             case RING -> "Ring: " + format(attack.innerRadius()) + "–" + format(attack.size()) + " blocks";
             case CONE -> "Cone: " + format(attack.coneLength()) + " blocks · " + format(attack.angle()) + "°";
             case BEAM -> "Beam: " + format(attack.range()) + " blocks long · radius " + format(attack.size());
-            case DASH -> "Dash: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
-            case TELEPORT -> "Blink distance: " + format(attack.size()) + " blocks";
+            case DASH -> attack.blink()
+                    ? "Blink distance: " + format(attack.blinkDistance()) + " blocks"
+                    : "Dash: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
             case SELF -> shapeDescription(shape);
         };
         lore.add(detail);
@@ -872,7 +890,7 @@ public final class AbilitiesGuiService implements Listener {
 
     private static List<String> effectsSummary(FighterAttack attack) {
         List<String> lore = new ArrayList<>();
-        if (attack.shape().hitsVictims())
+        if (attack.hitsVictims())
             lore.add("Damage: " + format(attack.damage()) + " HP");
         String victim = effectList(attack, false);
         if (!victim.isEmpty())
@@ -894,6 +912,8 @@ public final class AbilitiesGuiService implements Listener {
         lore.add("Cast: " + modeLabel(attack.castMode())
                 + (attack.castMode() == CastMode.DELAYED ? " (" + format(attack.delayTicks() / 20.0) + "s)" : "")
                 + " · Cooldown: " + format(attack.cooldownTicks() / 20.0) + "s");
+        if (attack.shape() == Shape.DASH)
+            lore.add("Blink: " + (attack.blink() ? "On" : "Off"));
         if (attack.pulses() > 1)
             lore.add("Lingers: " + attack.pulses() + " pulses, every " + format(attack.pulseIntervalTicks() / 20.0)
                     + "s");
@@ -950,8 +970,10 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     private static Material icon(FighterAttack attack) {
+        if (attack.blink())
+            return Material.ENDER_PEARL;
         return switch (attack.shape()) {
-            case TELEPORT, DASH, SELF -> shapeIcon(attack.shape());
+            case DASH, SELF -> shapeIcon(attack.shape());
             default -> AbilityVisuals.icon(attack.visual());
         };
     }
@@ -962,7 +984,6 @@ public final class AbilitiesGuiService implements Listener {
             case CONE -> Material.HOPPER;
             case BEAM -> Material.END_ROD;
             case DASH -> Material.TRIDENT;
-            case TELEPORT -> Material.ENDER_PEARL;
             case SELF -> Material.NETHER_STAR;
         };
     }
@@ -972,27 +993,27 @@ public final class AbilitiesGuiService implements Listener {
             case RING -> "A hollow ring; standing close to the centre is safe";
             case CONE -> "A widening cone aimed at the opponent";
             case BEAM -> "A narrow beam from the caster that stops at blocks";
-            case DASH -> "The caster rushes at the opponent, striking along its path";
-            case TELEPORT -> "Moves the caster to a nearby safe landing spot";
+            case DASH -> "Rush at the opponent or teleport with Blink in Casting";
             case SELF -> "Empowers the caster; only caster buffs apply";
         };
     }
-    private static String rangeHelp(Shape shape) {
-        return switch (shape) {
+    private static String rangeHelp(FighterAttack attack) {
+        return switch (attack.shape()) {
             case BEAM -> "Opponent must be this close; also the beam's length";
-            case DASH -> "Opponent must be this close; also the furthest dash";
+            case DASH -> attack.blink()
+                    ? "How close the opponent must be to start casting"
+                    : "Opponent must be this close; also the furthest dash";
             default -> "How close the opponent must be to start casting";
         };
     }
     private static String sizeHelp(Shape shape) {
         return switch (shape) {
-            case TELEPORT -> "Furthest distance the caster can blink";
             case DASH -> "How wide the path that hits victims is";
             default -> "Size of the affected area";
         };
     }
-    private static List<String> shapeTips(Shape shape) {
-        return switch (shape) {
+    private static List<String> shapeTips(FighterAttack attack) {
+        return switch (attack.shape()) {
             case SPHERE -> List.of("Caster spheres follow the NPC during the delay",
                     "Target spheres keep the opponent's marked position");
             case RING ->
@@ -1001,10 +1022,9 @@ public final class AbilitiesGuiService implements Listener {
                     "Can linger and pulse, e.g. sustained breath");
             case BEAM -> List.of("Aim locks when casting starts; stops at blocks",
                     "Activation range is also the beam length", "Can linger and pulse, e.g. a searing ray");
-            case DASH -> List.of("Stops in front of the target or a wall", "Fizzles without a safe landing spot",
-                    "Set a Minimum Range in Casting to close distance");
-            case TELEPORT ->
-                List.of("Chooses a nearby safe landing spot", "Add caster buffs (e.g. Speed) for an evasive escape");
+            case DASH -> attack.blink()
+                    ? List.of("Chooses a nearby safe landing spot", "Use Casting to turn Blink off")
+                    : List.of("Stops in front of the target or a wall", "Use Casting to turn Blink on");
             case SELF -> List.of("Applies caster buffs from Effects",
                     "Use a low-health trigger in Casting for a recovery spell");
         };

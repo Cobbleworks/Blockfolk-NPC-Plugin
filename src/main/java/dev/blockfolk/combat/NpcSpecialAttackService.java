@@ -128,7 +128,7 @@ public final class NpcSpecialAttackService {
         FighterAttack attack = definitions.get().stream().filter(a -> a.key().equals(key)).findFirst().orElse(null);
         if (attack == null || casts.containsKey(instanceId))
             return -1;
-        boolean needsTarget = attack.castMode() != CastMode.NEXT_ATTACK
+        boolean needsTarget = attack.castMode() != CastMode.NEXT_ATTACK && !attack.blink()
                 && (attack.origin() == Origin.TARGET || attack.shape().aimed());
         if (target != null
                 && (!canHit.test(target) || target.getWorld() != npc.getWorld() || !npc.hasLineOfSight(target)
@@ -312,21 +312,22 @@ public final class NpcSpecialAttackService {
             return;
         Location center = source(npc, cast);
         List<LivingEntity> victims = switch (attack.shape()) {
-            case TELEPORT -> {
-                blink(instanceId, npc, attack);
-                yield List.of();
-            }
             case SELF -> {
                 visualize(attack, center, cast.direction(), true);
                 yield List.of();
             }
-            case DASH -> dash(instanceId, npc, target, cast, canHit);
+            case DASH -> {
+                if (!attack.blink())
+                    yield dash(instanceId, npc, target, cast, canHit);
+                blink(instanceId, npc, attack);
+                yield List.of();
+            }
             default -> {
                 visualize(attack, center, cast.direction(), !pulse);
                 yield areaVictims(npc, target, attack, center, cast.direction(), canHit);
             }
         };
-        if (attack.shape().hitsVictims())
+        if (attack.hitsVictims())
             npc.swingMainHand();
         if (!pulse)
             applyCasterBuffs(npc, attack);
@@ -547,9 +548,10 @@ public final class NpcSpecialAttackService {
 
     private void blink(UUID id, LivingEntity npc, FighterAttack attack) {
         Location from = npc.getLocation();
+        double maxDistance = attack.blinkDistance();
         for (int attempt = 0; attempt < 12; attempt++) {
             double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2);
-            double distance = Math.max(1, attack.size()) * ThreadLocalRandom.current().nextDouble(0.6, 1);
+            double distance = maxDistance * ThreadLocalRandom.current().nextDouble(0.6, 1);
             int x = (int) Math.floor(from.getX() + Math.cos(angle) * distance);
             int z = (int) Math.floor(from.getZ() + Math.sin(angle) * distance);
             if (!from.getWorld().isChunkLoaded(x >> 4, z >> 4))
@@ -557,7 +559,7 @@ public final class NpcSpecialAttackService {
             for (int dy : new int[]{0, 1, -1, 2, -2}) {
                 Location to = new Location(from.getWorld(), x + 0.5, from.getBlockY() + dy, z + 0.5, from.getYaw(),
                         from.getPitch());
-                if (to.distanceSquared(from) > attack.size() * attack.size() || !safeBlinkDestination(to))
+                if (to.distanceSquared(from) > maxDistance * maxDistance || !safeBlinkDestination(to))
                     continue;
                 if (teleport.test(id, to)) {
                     Particle particle = AbilityVisuals.particle(attack.visual());
@@ -614,9 +616,9 @@ public final class NpcSpecialAttackService {
                 ? AbilityVisuals.particle(attack.visual())
                 : AbilityVisuals.warningParticle(attack.visual());
         switch (attack.shape()) {
-            case SPHERE, TELEPORT -> {
+            case SPHERE -> {
                 circle(particle, center, attack.size(), 0.15);
-                if (impact && attack.shape() == Shape.SPHERE && attack.visual() == Visual.LIGHTNING)
+                if (impact && attack.visual() == Visual.LIGHTNING)
                     center.getWorld().strikeLightningEffect(center);
             }
             case RING -> {
@@ -634,11 +636,15 @@ public final class NpcSpecialAttackService {
             }
             case CONE -> cone(attack, particle, center, direction, impact);
             case DASH -> {
-                // Telegraph the charge path at ground level.
-                Vector flat = direction.clone().setY(0);
-                if (flat.lengthSquared() > 0.01)
-                    line(particle, center.clone().add(0, 0.2, 0),
-                            center.clone().add(0, 0.2, 0).add(flat.normalize().multiply(attack.range())), 0.5);
+                if (attack.blink()) {
+                    circle(particle, center, attack.blinkDistance(), 0.15);
+                } else {
+                    // Telegraph the charge path at ground level.
+                    Vector flat = direction.clone().setY(0);
+                    if (flat.lengthSquared() > 0.01)
+                        line(particle, center.clone().add(0, 0.2, 0),
+                                center.clone().add(0, 0.2, 0).add(flat.normalize().multiply(attack.range())), 0.5);
+                }
             }
             case SELF -> {
                 for (int i = 0; i < 16; i++) {

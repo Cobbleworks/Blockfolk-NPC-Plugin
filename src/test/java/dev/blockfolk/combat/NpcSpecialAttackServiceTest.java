@@ -235,6 +235,27 @@ class NpcSpecialAttackServiceTest {
     }
 
     @Test
+    void scriptedDashNeedsATargetUntilBlinkIsEnabled() {
+        FighterAttack dash = FighterAttack.builder("dash", "Dash").shape(FighterAttack.Shape.DASH).delayTicks(0)
+                .size(0.25).build();
+        FighterAttack blink = dash.copy("blink", "Blink").toBuilder().blink(true).blinkDistance(4).build();
+        List<Location> landings = new java.util.ArrayList<>();
+        NpcSpecialAttackService local = new NpcSpecialAttackService(() -> List.of(dash, blink), (id, to) -> {
+            landings.add(to);
+            return true;
+        }, victim -> {
+        });
+        nearby = List.of(target.entity);
+        SpecialAttackOptions options = SpecialAttackOptions.disabled();
+        assertEquals(-1, local.useAbility(instanceId, npc.entity, null, "dash", options, victim -> true, 0));
+        assertTrue(landings.isEmpty());
+        assertEquals(0, local.useAbility(instanceId, npc.entity, null, "blink", options, victim -> true, 0));
+        assertEquals(1, landings.size());
+        assertTrue(landings.getFirst().distanceSquared(npc.entity.getLocation()) <= 16);
+        assertEquals(20, target.health);
+    }
+
+    @Test
     void blinkRejectsBlockedHazardousOrUnloadedLandingSpots() {
         Location to = new Location(world, 0.5, 0, 0.5);
         assertTrue(NpcSpecialAttackService.safeBlinkDestination(to));

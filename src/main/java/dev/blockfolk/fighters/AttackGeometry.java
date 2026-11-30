@@ -14,9 +14,9 @@ public final class AttackGeometry {
                         && distanceSquared >= attack.innerRadius() * attack.innerRadius();
             }
             case CONE -> cone(attack, relative, direction, Math.min(range, attack.coneLength()));
-            case BEAM, DASH -> beam(attack, relative, direction, range);
-            // Teleport and self never hit others.
-            case TELEPORT, SELF -> false;
+            case BEAM -> beam(attack, relative, direction, range);
+            case DASH -> !attack.blink() && beam(attack, relative, direction, range);
+            case SELF -> false;
         };
     }
     private static boolean cone(FighterAttack attack, Vector relative, Vector direction, double range) {

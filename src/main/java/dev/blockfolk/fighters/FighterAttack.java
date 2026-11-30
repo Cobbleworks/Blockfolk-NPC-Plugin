@@ -14,9 +14,11 @@ import org.bukkit.inventory.ItemStack;
 public record FighterAttack(String key, String name, Origin origin, Shape shape, double range, double size,
         double angle, int delayTicks, int cooldownTicks, double damage, Set<Effect> effects, int effectSeconds,
         int effectLevel, double knockback, Visual visual, double coneLength, ItemStack icon, CastMode castMode,
-        double minRange, double innerRadius, int pulses, int pulseIntervalTicks, Condition condition) {
+        double minRange, double innerRadius, int pulses, int pulseIntervalTicks, Condition condition, boolean blink,
+        double blinkDistance) {
     public static final double MAX_RANGE = 24;
     public static final double MAX_SIZE = 8;
+    public static final double DEFAULT_BLINK_DISTANCE = 5;
     public static final double MAX_DAMAGE = 100;
     public static final double MAX_FORCE = 2.5;
     public static final int MAX_DELAY_TICKS = 200;
@@ -36,7 +38,7 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         }
     }
     public enum Shape {
-        SPHERE, RING, CONE, BEAM, DASH, TELEPORT, SELF;
+        SPHERE, RING, CONE, BEAM, DASH, SELF;
         public Shape next() {
             return values()[(ordinal() + 1) % values().length];
         }
@@ -51,10 +53,6 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         /** Shapes that can linger and strike repeatedly. */
         public boolean supportsPulses() {
             return this == SPHERE || this == RING || this == CONE || this == BEAM;
-        }
-        /** Shapes that strike other entities; the rest only affect the caster. */
-        public boolean hitsVictims() {
-            return this != TELEPORT && this != SELF;
         }
     }
     public enum CastMode {
@@ -134,8 +132,9 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         icon = icon == null || icon.isEmpty() ? null : icon.clone();
         if (icon != null)
             icon.setAmount(1);
-        boolean wholeBlocks = shape == Shape.TELEPORT || shape == Shape.RING;
-        size = bounded(size, wholeBlocks ? 1 : 0.25, MAX_SIZE, 2);
+        size = bounded(size, shape == Shape.RING ? 1 : 0.25, MAX_SIZE, 2);
+        blink = shape == Shape.DASH && blink;
+        blinkDistance = bounded(blinkDistance, 1, MAX_SIZE, DEFAULT_BLINK_DISTANCE);
         innerRadius = bounded(innerRadius, 0, MAX_SIZE, 0);
         if (shape == Shape.RING)
             innerRadius = innerRadius <= 0 ? size / 2 : Math.clamp(innerRadius, 0.5, size - 0.5);
@@ -178,7 +177,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             int delayTicks, int cooldownTicks, double damage, Set<Effect> effects, int effectSeconds, int effectLevel,
             double knockback, Visual visual, double coneLength, ItemStack icon, CastMode castMode) {
         this(key, name, origin, shape, range, size, angle, delayTicks, cooldownTicks, damage, effects, effectSeconds,
-                effectLevel, knockback, visual, coneLength, icon, castMode, 0, 0, 1, 20, Condition.ALWAYS);
+                effectLevel, knockback, visual, coneLength, icon, castMode, 0, 0, 1, 20, Condition.ALWAYS, false,
+                DEFAULT_BLINK_DISTANCE);
     }
 
     public static Builder builder(String key, String name) {
@@ -198,9 +198,14 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         return shape == Shape.CONE ? coneLength : range;
     }
 
+    /** Whether the selected shape and mode can hit other entities. */
+    public boolean hitsVictims() {
+        return shape != Shape.SELF && !blink;
+    }
+
     /** Victims are only affected when there is damage or a victim effect. */
     public boolean affectsVictims() {
-        return shape.hitsVictims()
+        return hitsVictims()
                 && (damage > 0 || effects.stream().anyMatch(effect -> effect.category() != EffectCategory.CASTER));
     }
 
@@ -274,6 +279,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         private int pulses = 1;
         private int pulseIntervalTicks = 20;
         private Condition condition = Condition.ALWAYS;
+        private boolean blink;
+        private double blinkDistance = DEFAULT_BLINK_DISTANCE;
 
         private Builder(String key, String name) {
             this.key = key;
@@ -303,6 +310,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             pulses = attack.pulses;
             pulseIntervalTicks = attack.pulseIntervalTicks;
             condition = attack.condition;
+            blink = attack.blink;
+            blinkDistance = attack.blinkDistance;
         }
 
         public Builder key(String value) {
@@ -401,10 +410,18 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             condition = value;
             return this;
         }
+        public Builder blink(boolean value) {
+            blink = value;
+            return this;
+        }
+        public Builder blinkDistance(double value) {
+            blinkDistance = value;
+            return this;
+        }
         public FighterAttack build() {
             return new FighterAttack(key, name, origin, shape, range, size, angle, delayTicks, cooldownTicks, damage,
                     effects, effectSeconds, effectLevel, knockback, visual, coneLength, icon, castMode, minRange,
-                    innerRadius, pulses, pulseIntervalTicks, condition);
+                    innerRadius, pulses, pulseIntervalTicks, condition, blink, blinkDistance);
         }
     }
 }

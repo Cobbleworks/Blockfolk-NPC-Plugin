@@ -22,8 +22,8 @@ public final class FighterTemplates {
                         Set.of(Effect.FIRE), 3, 1, 0.8, Visual.FLAME),
                 new FighterAttack("sonic_blast", "Sonic Blast", Origin.NPC, Shape.BEAM, 16, 0.75, 60, 25, 320, 6,
                         Set.of(Effect.KNOCKBACK), 3, 1, 0.6, Visual.SONIC),
-                new FighterAttack("blink", "Reposition Blink", Origin.NPC, Shape.TELEPORT, 8, 5, 60, 0, 240, 0,
-                        Set.of(), 3, 1, 0, Visual.ENDER),
+                FighterAttack.builder("blink", "Reposition Blink").shape(Shape.DASH).blink(true).delayTicks(0)
+                        .cooldownTicks(240).damage(0).knockback(0).visual(Visual.ENDER).build(),
                 FighterAttack.builder("frost_nova", "Frost Nova").shape(Shape.RING).range(6).size(5).innerRadius(2)
                         .delayTicks(15).cooldownTicks(280).damage(3).effects(Effect.SLOWNESS).effectLevel(3)
                         .visual(Visual.ICE).build(),

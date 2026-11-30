@@ -21,6 +21,7 @@ public final class FighterAttackRepository {
      * jump radius.
      */
     private static final String LEGACY_CHAIN_SHAPE = "CHAIN";
+    private static final String LEGACY_TELEPORT_SHAPE = "TELEPORT";
     private final JavaPlugin plugin;
     private final File file;
     private final DebouncedYamlWriter writer;
@@ -46,7 +47,7 @@ public final class FighterAttackRepository {
             plugin.getLogger()
                     .warning("The Chain ability shape was removed; converted " + String.join(", ", legacyChains)
                             + " to a target-centred area. Review them in the abilities menu.");
-        if (!source.equals(file) || !legacyChains.isEmpty())
+        if (!source.equals(file) || !legacyChains.isEmpty() || !legacyShapeKeys(yaml, LEGACY_TELEPORT_SHAPE).isEmpty())
             saveAll();
     }
 
@@ -98,13 +99,15 @@ public final class FighterAttackRepository {
 
     static YamlConfiguration encode(List<FighterAttack> attacks) {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("version", 4);
+        yaml.set("version", 5);
         ConfigurationSection root = yaml.createSection("attacks");
         for (FighterAttack attack : attacks) {
             ConfigurationSection section = root.createSection(attack.key());
             section.set("name", attack.name());
             section.set("origin", attack.origin().name());
             section.set("shape", attack.shape().name());
+            section.set("blink", attack.blink());
+            section.set("blink-distance", attack.blinkDistance());
             section.set("range", attack.range());
             section.set("cone-length", attack.coneLength());
             section.set("icon", attack.icon());
@@ -128,13 +131,16 @@ public final class FighterAttackRepository {
         return yaml;
     }
     static List<String> legacyChainKeys(YamlConfiguration yaml) {
+        return legacyShapeKeys(yaml, LEGACY_CHAIN_SHAPE);
+    }
+    private static List<String> legacyShapeKeys(YamlConfiguration yaml, String shape) {
         ConfigurationSection root = yaml.getConfigurationSection("attacks");
         if (root == null)
             return List.of();
-        return root.getKeys(false).stream().filter(key -> isLegacyChain(root.getConfigurationSection(key))).toList();
+        return root.getKeys(false).stream().filter(key -> hasShape(root.getConfigurationSection(key), shape)).toList();
     }
-    private static boolean isLegacyChain(ConfigurationSection section) {
-        return section != null && LEGACY_CHAIN_SHAPE.equalsIgnoreCase(section.getString("shape", "").trim());
+    private static boolean hasShape(ConfigurationSection section, String shape) {
+        return section != null && shape.equalsIgnoreCase(section.getString("shape", "").trim());
     }
     static List<FighterAttack> decode(YamlConfiguration yaml) {
         List<FighterAttack> attacks = new ArrayList<>();
@@ -148,13 +154,18 @@ public final class FighterAttackRepository {
             Set<Effect> effects = section.getStringList("effects").stream()
                     .map(value -> enumValue(Effect.class, value, null)).filter(java.util.Objects::nonNull)
                     .collect(Collectors.toSet());
-            boolean legacyChain = isLegacyChain(section);
+            boolean legacyChain = hasShape(section, LEGACY_CHAIN_SHAPE);
+            boolean legacyTeleport = hasShape(section, LEGACY_TELEPORT_SHAPE);
+            Shape shape = legacyTeleport
+                    ? Shape.DASH
+                    : enumValue(Shape.class, section.getString("shape"), Shape.SPHERE);
             attacks.add(FighterAttack.builder(key, section.getString("name", key)).origin(
                     legacyChain ? Origin.TARGET : enumValue(Origin.class, section.getString("origin"), Origin.NPC))
-                    .shape(legacyChain
-                            ? Shape.SPHERE
-                            : enumValue(Shape.class, section.getString("shape"), Shape.SPHERE))
-                    .range(section.getDouble("range", 8)).size(section.getDouble("size", 2))
+                    .shape(shape).blink(legacyTeleport || section.getBoolean("blink"))
+                    .blinkDistance(legacyTeleport
+                            ? section.getDouble("size", 2)
+                            : section.getDouble("blink-distance", FighterAttack.DEFAULT_BLINK_DISTANCE))
+                    .range(section.getDouble("range", 8)).size(legacyTeleport ? 2 : section.getDouble("size", 2))
                     .angle(section.getDouble("angle", 60)).delayTicks(section.getInt("delay-ticks", 20))
                     .cooldownTicks(section.getInt("cooldown-ticks", 200)).damage(section.getDouble("damage", 4))
                     .effects(effects).effectSeconds(section.getInt("effect-seconds", 3))

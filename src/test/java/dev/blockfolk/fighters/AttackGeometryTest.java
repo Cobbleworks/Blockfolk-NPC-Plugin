@@ -45,10 +45,9 @@ class AttackGeometryTest {
         assertFalse(AttackGeometry.contains(beam, new Vector(-1, 0, 0), aim, 8));
     }
     @Test
-    void spheresUseActualDistanceAndTeleportDoesNotHitVictims() {
+    void spheresUseActualDistance() {
         assertTrue(AttackGeometry.contains(attack(Shape.SPHERE), new Vector(0, 1, 0), new Vector(1, 0, 0), 8));
         assertFalse(AttackGeometry.contains(attack(Shape.SPHERE), new Vector(1, 1, 0), new Vector(1, 0, 0), 8));
-        assertFalse(AttackGeometry.contains(attack(Shape.TELEPORT), new Vector(), new Vector(1, 0, 0), 8));
     }
 
     @Test
@@ -61,7 +60,7 @@ class AttackGeometryTest {
         FighterAttack dash = FighterAttack.builder("dash", "Dash").shape(Shape.DASH).size(1).build();
         assertTrue(AttackGeometry.contains(dash, new Vector(3, 0, 0.5), aim, 4));
         assertFalse(AttackGeometry.contains(dash, new Vector(5, 0, 0), aim, 4));
-        assertFalse(AttackGeometry.contains(attack(Shape.TELEPORT), new Vector(), aim, 8));
+        assertFalse(AttackGeometry.contains(dash.toBuilder().blink(true).build(), new Vector(3, 0, 0.5), aim, 4));
         assertFalse(AttackGeometry.contains(attack(Shape.SELF), new Vector(), aim, 8));
     }
 }

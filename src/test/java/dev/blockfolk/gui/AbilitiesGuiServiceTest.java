@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.ToDoubleFunction;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -31,6 +32,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
@@ -98,8 +100,10 @@ class AbilitiesGuiServiceTest {
             editor.openSection("Shape");
             assertEquals(Material.LIGHT_BLUE_STAINED_GLASS_PANE, editor.materialAt("Shapes", 9));
             assertEquals(11, editor.slot("Sphere"));
-            assertEquals(17, editor.slot("Self"));
+            assertEquals(16, editor.slot("Self"));
             assertNull(editor.inventory.getItem(10));
+            assertNull(editor.inventory.getItem(17));
+            assertFalse(editor.has("Teleport"));
             assertNull(editor.inventory.getItem(28));
             Set<String> geometry = switch (shape) {
                 case SPHERE -> Set.of("Centre", "Area Radius");
@@ -107,7 +111,6 @@ class AbilitiesGuiServiceTest {
                 case CONE -> Set.of("Cone Angle", "Cone Length");
                 case BEAM -> Set.of("Beam Radius", "Casting");
                 case DASH -> Set.of("Path Radius", "Casting");
-                case TELEPORT -> Set.of("Blink Distance");
                 case SELF -> Set.of();
             };
             for (String name : List.of("Centre", "Area Radius", "Outer Radius", "Safe Inner Radius", "Cone Angle",
@@ -122,6 +125,7 @@ class AbilitiesGuiServiceTest {
             }
             assertTrue(editor.has("Activation Range"));
             assertTrue(editor.has("Minimum Range"));
+            assertEquals(shape == Shape.DASH, editor.has("Blink"));
             assertEquals(shape.supportsPulses(), editor.has("Pulses"));
             assertFalse(editor.has("Pulse Interval"));
             if (shape.supportsPulses()) {
@@ -130,6 +134,71 @@ class AbilitiesGuiServiceTest {
                 editor.click("Pulses");
                 assertFalse(editor.has("Pulse Interval"));
             }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SPHERE, Sphere, Area Radius, 0.25, false", "RING, Ring, Outer Radius, 0.25, false",
+            "CONE, Cone, Cone Length, 1, false", "BEAM, Beam, Beam Radius, 0.25, false",
+            "DASH, Dash, Path Radius, 0.25, false", "DASH, Dash, Blink Distance, 0.25, true"})
+    void selectedShapeIconAdjustsItsPrimaryDimension(Shape shape, String icon, String control, double step,
+            boolean blink) {
+        FighterAttack attack = attack().shape(shape).size(4).coneLength(4).blink(blink).blinkDistance(4).build();
+        ToDoubleFunction<FighterAttack> dimension = blink
+                ? FighterAttack::blinkDistance
+                : shape == Shape.CONE ? FighterAttack::coneLength : FighterAttack::size;
+        try (Editor editor = new Editor(attack)) {
+            editor.openFromLibrary();
+            editor.openSection("Shape");
+
+            editor.click(icon);
+            assertEquals(4 - step, dimension.applyAsDouble(editor.saved()));
+            editor.click(icon, ClickType.RIGHT);
+            assertEquals(4, dimension.applyAsDouble(editor.saved()));
+            editor.click(icon, ClickType.SHIFT_RIGHT);
+            assertEquals(4 + 5 * step, dimension.applyAsDouble(editor.saved()));
+
+            editor.click(icon, ClickType.MIDDLE);
+            ArgumentCaptor<Consumer<String>> value = ArgumentCaptor.captor();
+            verify(editor.input).request(eq(editor.player), eq("Enter a numeric value:"), value.capture(),
+                    any(Runnable.class));
+            value.getValue().accept("5.5");
+            assertEquals(5.5, dimension.applyAsDouble(editor.saved()));
+
+            editor.click(control);
+            assertEquals(5.5 - step, dimension.applyAsDouble(editor.saved()));
+            assertEquals(shape, editor.saved().shape());
+        }
+    }
+
+    @Test
+    void castingTogglesBlinkAndKeepsBothModesSettings() {
+        FighterAttack dash = attack().shape(Shape.DASH).size(0.75).effects(Effect.FIRE, Effect.SPEED).build();
+        try (Editor editor = new Editor(dash)) {
+            editor.openFromLibrary();
+            editor.openSection("Shape");
+            editor.click("Casting");
+            editor.click("Blink: Off");
+            assertTrue(editor.has("Blink: On"));
+            assertTrue(editor.saved().blink());
+            assertEquals(Shape.DASH, editor.saved().shape());
+            editor.click("Back");
+            editor.openSection("Effects");
+            assertTrue(editor.has("Speed"));
+            assertFalse(editor.has("Damage"));
+            assertFalse(editor.has("Fire"));
+            editor.click("Back");
+            editor.openSection("Shape");
+            assertFalse(editor.has("Path Radius"));
+            editor.click("Blink Distance", ClickType.RIGHT);
+            assertEquals(dash.blinkDistance() + 0.25, editor.saved().blinkDistance());
+            editor.click("Casting");
+            editor.click("Blink: On");
+            assertEquals(dash.toBuilder().blinkDistance(dash.blinkDistance() + 0.25).build(), editor.saved());
+            editor.click("Back");
+            editor.openSection("Effects");
+            assertTrue(editor.has("Damage"));
+            assertTrue(editor.has("Fire"));
         }
     }
 
@@ -189,23 +258,21 @@ class AbilitiesGuiServiceTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = Shape.class, names = {"SELF", "TELEPORT"})
-    void confirmsShapeResetsAndRestoresHiddenEffectsWhenTheyApplyAgain(Shape casterShape) {
+    @Test
+    void confirmsShapeResetsAndRestoresHiddenEffectsWhenTheyApplyAgain() {
         FighterAttack attack = attack().origin(Origin.TARGET).pulses(3).size(0.75)
                 .effects(Effect.FIRE, Effect.LIFE_DRAIN, Effect.PULL, Effect.SPEED).build();
         try (Editor editor = new Editor(attack)) {
             editor.openFromLibrary();
             editor.openSection("Shape");
-            String shape = casterShape == Shape.SELF ? "Self" : "Teleport";
-            editor.click(shape);
+            editor.click("Self");
             assertTrue(editor.has("Confirm"));
             assertEquals(attack, editor.saved());
             editor.click("Cancel");
             assertEquals(attack, editor.saved());
-            editor.click(shape);
+            editor.click("Self");
             editor.click("Confirm");
-            assertEquals(casterShape, editor.saved().shape());
+            assertEquals(Shape.SELF, editor.saved().shape());
             assertEquals(Origin.NPC, editor.saved().origin());
             assertEquals(1, editor.saved().pulses());
             assertEquals(attack.effects(), editor.saved().effects());
