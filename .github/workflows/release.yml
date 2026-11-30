@@ -2,23 +2,109 @@ name: Plugin CI and Release
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - 'src/main/**'
-      - 'pom.xml'
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
   pull_request:
     paths:
       - 'src/**'
       - 'pom.xml'
-  workflow_dispatch:
+      - 'config/eclipse-formatter.xml'
+      - '.github/workflows/release.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  build:
+    name: Build and test
+    if: github.event_name == 'pull_request' || (github.ref_type == 'tag' && !github.event.deleted)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Set the release version from the tag
+        if: github.ref_type == 'tag'
+        run: |
+          mvn -B --no-transfer-progress org.codehaus.mojo:versions-maven-plugin:2.25.3:set \
+            -DnewVersion="${GITHUB_REF_NAME#v}" -DgenerateBackupPoms=false
+
+      - name: Run Maven verification
+        run: mvn clean verify -B --no-transfer-progress
+
+      - name: Upload the release JAR
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockfolk-release
+          path: target/Blockfolk.jar
+          if-no-files-found: error
+          overwrite: true
+
   release:
-    uses: Cobbleworks/.github/.github/workflows/plugin-release.yml@main
-    with:
-      display-name: 'Blockfolk'
-      publish: ${{ github.event_name != 'pull_request' }}
+    name: Publish GitHub release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: plugin-release-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out shared release tools
+        uses: actions/checkout@v6
+        with:
+          repository: Cobbleworks/.github
+          ref: main
+          path: .cobbleworks-release
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: blockfolk-release
+          path: release
+
+      - name: Publish the tagged version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          artifact="release/Blockfolk-${version}.jar"
+          mv release/Blockfolk.jar "$artifact"
+
+          if release=$(gh release view "$tag" --json isDraft,assets \
+            --jq '.isDraft, (.assets[] | select(.state == "uploaded").name)' 2>/dev/null); then
+            if ! grep -Fxq -- "${artifact##*/}" <<< "$release"; then
+              gh release upload "$tag" "$artifact" --clobber
+            fi
+            if [[ "${release%%$'\n'*}" == true ]]; then
+              gh release edit "$tag" --draft=false
+            fi
+            exit 0
+          fi
+
+          base_tag=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ -n "$base_tag" ]] && ! git merge-base --is-ancestor "$base_tag" HEAD; then
+            base_tag=''
+          fi
+          python3 .cobbleworks-release/scripts/release_notes.py \
+            "$base_tag" Blockfolk "$GITHUB_REPOSITORY" "$version" "$artifact"
+          gh release create "$tag" "$artifact" --verify-tag \
+            --title "Blockfolk $tag" --notes-file release-notes.md

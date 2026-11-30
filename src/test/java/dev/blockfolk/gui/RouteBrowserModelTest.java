@@ -101,8 +101,8 @@ class RouteBrowserModelTest {
 
         NpcRoute docks = NpcRoute.createZone("City/Harbour/Docks");
         NpcRoute field = NpcRoute.createZone("Field");
-        assertEquals(List.of("city", "zones/field"), RouteBrowserModel.zoneEntries(List.of(field, docks), "")
-                .stream().map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(List.of("city", "zones/field"), RouteBrowserModel.zoneEntries(List.of(field, docks), "").stream()
+                .map(RouteBrowserModel.Entry::label).toList());
     }
 
     private static NpcRoute owned(String name, String owner) {

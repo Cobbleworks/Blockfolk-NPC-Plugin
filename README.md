@@ -224,6 +224,15 @@ mvn clean verify
 
 The plugin jar is written to `target/Blockfolk.jar`.
 
+### Publishing a Release
+
+Create a new `vMAJOR.MINOR.PATCH` tag on the commit you want to release and push that tag to GitHub. The release workflow uses the tag's version in both the plugin metadata and the JAR filename.
+
+```bash
+git tag -a v1.12.0 -m 'Blockfolk 1.12.0'
+git push origin v1.12.0
+```
+
 ## **License**
 
 This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.

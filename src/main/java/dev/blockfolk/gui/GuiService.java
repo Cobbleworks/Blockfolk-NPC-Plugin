@@ -1605,13 +1605,14 @@ public final class GuiService implements Listener {
     }
 
     /** The picker title, naming the zone group being shown. */
-    private static net.kyori.adventure.text.Component pickerTitle(BehaviourValuePickerType pickerType,
-            String folder) {
+    private static net.kyori.adventure.text.Component pickerTitle(BehaviourValuePickerType pickerType, String folder) {
         String group = RouteBrowserModel.zoneGroup(folder);
         return group.isEmpty() ? UiText.title(pickerType.title()) : UiText.title(pickerType.title(), group);
     }
 
-    /** Back from inside a zone group leads up a group, else to the action picker. */
+    /**
+     * Back from inside a zone group leads up a group, else to the action picker.
+     */
     private static ItemStack routePickerBack(String folder) {
         if (RouteBrowserModel.zoneGroup(folder).isEmpty())
             return GuiItems.back("the action picker");
@@ -1619,7 +1620,9 @@ public final class GuiService implements Listener {
         return GuiItems.back(parent.isEmpty() ? "all routes" : "the group " + parent);
     }
 
-    /** The Create Zone button; inside a zone group, new zones land in that group. */
+    /**
+     * The Create Zone button; inside a zone group, new zones land in that group.
+     */
     private static ItemStack routePickerCreateZone(String folder) {
         String group = RouteBrowserModel.zoneGroup(folder);
         return RouteGuiService.createZoneItem(group.isEmpty() ? null : "In the group " + group);
@@ -2524,7 +2527,8 @@ public final class GuiService implements Listener {
             }
             reopen.run();
         } else if (slot % 9 == 1 || (column >= actions.size() && column < 7)) {
-            // "Add Action" button in column 1, or any empty slot in the row — always appends at the end
+            // "Add Action" button in column 1, or any empty slot in the row — always
+            // appends at the end
             if (actions.size() < MAX_ROW_ACTIONS)
                 openActionPicker(player, definition, behaviourEvent, lane, actions.size(), holder.page());
         } else if (column < 0 || column >= 7) {
@@ -3646,10 +3650,12 @@ public final class GuiService implements Listener {
                 && holder.pickerType() == BehaviourValuePickerType.ROUTE) {
             routeCreator.create(player, definition.getKey(), slot == RouteGuiService.CREATE_ZONE_SLOT,
                     RouteBrowserModel.zoneGroup(holder.folder()), route -> {
-                setAction(definition, action, BehaviourActionType.SET_ROUTE, route.getKey());
-                player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
-            }, returningPlayer -> definitionRepository.find(action.key()).ifPresentOrElse(
-                    current -> openBehaviourHome(returningPlayer, current, action), () -> openMain(returningPlayer)));
+                        setAction(definition, action, BehaviourActionType.SET_ROUTE, route.getKey());
+                        player.sendMessage(UiText.success("Created and selected '" + route.getDisplayName() + "'."));
+                    },
+                    returningPlayer -> definitionRepository.find(action.key()).ifPresentOrElse(
+                            current -> openBehaviourHome(returningPlayer, current, action),
+                            () -> openMain(returningPlayer)));
             return;
         }
         if (slot == 51 && holder.pickerType() == BehaviourValuePickerType.SCENE_START && sceneNavigation != null) {
@@ -3974,8 +3980,8 @@ public final class GuiService implements Listener {
         }
         if (slot == 49) {
             if (!RouteBrowserModel.zoneGroup(holder.folder()).isEmpty()) {
-                openQuestionBranchRoutePicker(player, holder.action(),
-                        RouteBrowserModel.pickerParent(holder.folder()), 0);
+                openQuestionBranchRoutePicker(player, holder.action(), RouteBrowserModel.pickerParent(holder.folder()),
+                        0);
                 return;
             }
             openQuestionBranchPicker(player, holder.action().target(), holder.action().optionIndex(),
