@@ -26,7 +26,7 @@ Hold the desired item in your main hand, then hover an ability in the library, t
 | Ring | A hollow sphere between the **Safe Inner Radius** and the **Outer Radius**. Entities close to the centre are not hit. It can be centred on the caster or the target. | A frost nova that punishes kiting, or a cage around the target. |
 | Cone | Starts at the NPC's eyes and points towards the opponent. **Cone Length** and **Cone Angle** control the volume. | Fire breath or a spreading curse. |
 | Beam | Starts at the NPC's eyes. **Beam Radius** controls width, and blocks shorten the beam. | Sonic blast or a searing ray. |
-| Dash | The NPC rushes towards the opponent, stopping 1.5 blocks in front of it or before a wall. Entities within **Path Radius** of its path are hit. Turn on **Blink** in **Casting** to teleport to a nearby safe spot within **Blink Distance**. | A gap-closing charge or an evasive blink. |
+| Dash | The NPC rushes towards the opponent, stopping 1.5 blocks in front of it or before a wall. Entities within **Path Radius** of its path are hit. Turn on **Blink** in **Shape** to teleport to a nearby safe spot within **Blink Distance** instead; **Shape** shows **Blink Distance** while it is on and **Path Radius** while it is off, and each value is saved separately. | A gap-closing charge or an evasive blink. |
 | Self | Affects only the caster. Only caster buffs apply. | A war cry or emergency heal. |
 
 **Activation Range** in **Casting** controls how close the opponent must be before the NPC chooses that attack. It also sets the beam's length and the maximum dash distance with Blink off. Set a **Minimum Range** to make a dash close a gap. **Cone Length** (1–24 blocks) has its own control in **Shape**. If switching shape would reset a configured centre, pulse count, or dimension, the editor shows the changes for confirmation.
@@ -38,7 +38,6 @@ Dash and Blink check loaded chunks, world bounds, the world border, clear space 
 ## Casting
 
 - **Cast Mode:** choose **Instant**, **Delayed**, or **On Next Attack**. Instant releases immediately. Choosing Delayed applies a one-second default delay.
-- **Blink** appears for Dash abilities. Turn it on to teleport instead of charging at the opponent. **Shape** shows **Blink Distance** while it is on and **Path Radius** while it is off. Each value is saved separately.
 - **Cast Delay** appears when you choose **Delayed**, from 0.05 to 10 seconds. A delayed cast pauses movement and weapon combat, shows the affected shape, surrounds the caster with particles, and plays a warning sound that matches the theme.
 - **On Next Attack:** surrounds the NPC with themed particles and enchantment glyphs while letting it move and use weapons. The next valid melee or projectile hit that removes health or absorption consumes the charge and releases the ability towards that victim's current position. Missed, cancelled, and fully blocked hits leave the charge armed. Charges expire after 30 seconds and are cleared when combat ends, the opponent changes, or the NPC disappears.
 - **Cooldown:** 1–120 seconds, counted after the cast delay. Charged abilities restart their cooldown when released. Each instance maintains its own cooldown for each ability, including across opponent changes.
@@ -46,7 +45,7 @@ Dash and Blink check loaded chunks, world bounds, the world border, clear space 
 - **Automatic Trigger** can be **Always**, **Caster below 50% health**, **Caster below 25% health**, or **Target below 50% health**. A ready ability whose health trigger is met takes precedence over abilities set to Always. Behaviour actions ignore triggers and minimum range.
 - **Usage Interval** is set on the NPC assignment screen, from 3–60 seconds, defaulting to about 8 seconds. It varies by up to 25%, with a three-second minimum. Left-click the interval clock to decrease it by one second, right-click to increase it, or hold Shift to change it by five seconds. Weapon combat continues between casts.
 
-When multiple abilities are ready at the same priority, the NPC randomly chooses among the alternatives to its last automatic cast. If that cast is the only ready choice at its priority, it can repeat. Scripted **Use Ability** casts share cooldowns with automatic casts and leave automatic selection history alone.
+When multiple abilities are ready at the same priority, the NPC randomly chooses among the alternatives to its last automatic cast. If that cast is the only ready choice at its priority, it can repeat. Scripted **Use Ability** casts ignore cooldowns, but still start the ability's cooldown for automatic casts, and leave automatic selection history alone.
 
 Changing or deleting a definition during a cast interrupts that cast. Leaving combat, changing opponents, losing a valid target, or unassigning the attack also prevents its pending impact.
 
@@ -92,7 +91,7 @@ Numeric controls use **left-click to decrease**, **right-click to increase**, **
 
 ## Behaviours and storage
 
-**Use Ability** is available in event routines, scene roles, waypoint actions, and question branches. It opens an ability selector and stores the chosen ability's stable key. The NPC can cast it without assigning it for random combat use. Cooldowns are shared with automatic casts, and an NPC can have one delayed cast or charge at a time.
+**Use Ability** is available in event routines, scene roles, waypoint actions, and question branches. It opens an ability selector and stores the chosen ability's stable key. The NPC can cast it without assigning it for random combat use. It casts even while the ability is on cooldown, and restarts that cooldown for automatic casts. An NPC can have one delayed cast or charge at a time.
 
 Targeted abilities use the current combat opponent or a valid triggering actor. With neither available, an NPC in **Hunting** mode can aim at the nearest visible entity matching its enabled **Hunt** categories. Target-centred areas, cones, beams, and dashes with Blink off require a target within activation range. Caster-centred spheres and rings, Dash with Blink enabled, Self abilities, and charging can run without an opponent, including on invulnerable NPCs. Missing definitions or unavailable casts are skipped. A delayed action waits for its cast before the sequence continues, while an instant or charge action continues immediately. For example, **Use Ability (On Next Attack) → Start Combat** arms the NPC before engaging the triggering actor.
 

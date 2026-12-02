@@ -110,11 +110,11 @@ class AbilitiesGuiServiceTest {
                 case RING -> Set.of("Centre", "Outer Radius", "Safe Inner Radius");
                 case CONE -> Set.of("Cone Angle", "Cone Length");
                 case BEAM -> Set.of("Beam Radius", "Casting");
-                case DASH -> Set.of("Path Radius", "Casting");
+                case DASH -> Set.of("Path Radius", "Casting", "Blink");
                 case SELF -> Set.of();
             };
             for (String name : List.of("Centre", "Area Radius", "Outer Radius", "Safe Inner Radius", "Cone Angle",
-                    "Cone Length", "Beam Radius", "Path Radius", "Blink Distance", "Casting")) {
+                    "Cone Length", "Beam Radius", "Path Radius", "Blink Distance", "Casting", "Blink")) {
                 assertEquals(geometry.contains(name), editor.has(name), name);
             }
             if (editor.has("Casting")) {
@@ -125,7 +125,7 @@ class AbilitiesGuiServiceTest {
             }
             assertTrue(editor.has("Activation Range"));
             assertTrue(editor.has("Minimum Range"));
-            assertEquals(shape == Shape.DASH, editor.has("Blink"));
+            assertFalse(editor.has("Blink"));
             assertEquals(shape.supportsPulses(), editor.has("Pulses"));
             assertFalse(editor.has("Pulse Interval"));
             if (shape.supportsPulses()) {
@@ -172,12 +172,11 @@ class AbilitiesGuiServiceTest {
     }
 
     @Test
-    void castingTogglesBlinkAndKeepsBothModesSettings() {
+    void shapeTogglesBlinkAndKeepsBothModesSettings() {
         FighterAttack dash = attack().shape(Shape.DASH).size(0.75).effects(Effect.FIRE, Effect.SPEED).build();
         try (Editor editor = new Editor(dash)) {
             editor.openFromLibrary();
             editor.openSection("Shape");
-            editor.click("Casting");
             editor.click("Blink: Off");
             assertTrue(editor.has("Blink: On"));
             assertTrue(editor.saved().blink());
@@ -192,8 +191,8 @@ class AbilitiesGuiServiceTest {
             assertFalse(editor.has("Path Radius"));
             editor.click("Blink Distance", ClickType.RIGHT);
             assertEquals(dash.blinkDistance() + 0.25, editor.saved().blinkDistance());
-            editor.click("Casting");
             editor.click("Blink: On");
+            assertTrue(editor.has("Path Radius"));
             assertEquals(dash.toBuilder().blinkDistance(dash.blinkDistance() + 0.25).build(), editor.saved());
             editor.click("Back");
             editor.openSection("Effects");

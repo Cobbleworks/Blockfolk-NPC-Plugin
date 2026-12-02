@@ -402,6 +402,10 @@ public final class AbilitiesGuiService implements Listener {
             shapeDimension(screen, holder, shape, Material.SLIME_BALL, sizeLabel, attack.size(), minSize,
                     FighterAttack.MAX_SIZE, 0.25, sizeHelp(shape), v -> a -> a.toBuilder().size(v).build());
         }
+        if (shape == Shape.DASH)
+            screen.button(31, GuiItems.toggle(Material.ENDER_PEARL, Material.TRIDENT, "Blink", attack.blink(),
+                    "Teleport to a nearby safe spot", "Dash toward the opponent and strike along the path", List.of()),
+                    (event, p) -> change(p, holder, a -> a.toBuilder().blink(!a.blink()).build()));
         if (shape == Shape.RING)
             number(screen, holder, 31, Material.HEART_OF_THE_SEA, "Safe Inner Radius", attack.innerRadius(), "blocks",
                     0.5, attack.size() - 0.5, 0.25, "Entities closer to the centre than this are not hit",
@@ -475,10 +479,6 @@ public final class AbilitiesGuiService implements Listener {
             choice(screen, 11 + i, modeIcon(mode), modeLabel(mode), "Cast Mode", modeDescription(mode),
                     attack.castMode() == mode, p -> change(p, holder, a -> a.withCastMode(mode)));
         }
-        if (attack.shape() == Shape.DASH)
-            screen.button(15, GuiItems.toggle(Material.ENDER_PEARL, Material.TRIDENT, "Blink", attack.blink(),
-                    "Teleport to a nearby safe spot", "Dash toward the opponent and strike along the path", List.of()),
-                    (event, p) -> change(p, holder, a -> a.toBuilder().blink(!a.blink()).build()));
         if (attack.castMode() == CastMode.DELAYED)
             number(screen, holder, 21, Material.CLOCK, "Cast Delay", attack.delayTicks() / 20.0, "seconds", 0.05,
                     FighterAttack.MAX_DELAY_TICKS / 20.0, 0.25, "Warning time before release",
@@ -880,7 +880,7 @@ public final class AbilitiesGuiService implements Listener {
             case CONE -> "Cone: " + format(attack.coneLength()) + " blocks · " + format(attack.angle()) + "°";
             case BEAM -> "Beam: " + format(attack.range()) + " blocks long · radius " + format(attack.size());
             case DASH -> attack.blink()
-                    ? "Blink distance: " + format(attack.blinkDistance()) + " blocks"
+                    ? "Blink: up to " + format(attack.blinkDistance()) + " blocks"
                     : "Dash: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
             case SELF -> shapeDescription(shape);
         };
@@ -912,8 +912,6 @@ public final class AbilitiesGuiService implements Listener {
         lore.add("Cast: " + modeLabel(attack.castMode())
                 + (attack.castMode() == CastMode.DELAYED ? " (" + format(attack.delayTicks() / 20.0) + "s)" : "")
                 + " · Cooldown: " + format(attack.cooldownTicks() / 20.0) + "s");
-        if (attack.shape() == Shape.DASH)
-            lore.add("Blink: " + (attack.blink() ? "On" : "Off"));
         if (attack.pulses() > 1)
             lore.add("Lingers: " + attack.pulses() + " pulses, every " + format(attack.pulseIntervalTicks() / 20.0)
                     + "s");
@@ -993,7 +991,7 @@ public final class AbilitiesGuiService implements Listener {
             case RING -> "A hollow ring; standing close to the centre is safe";
             case CONE -> "A widening cone aimed at the opponent";
             case BEAM -> "A narrow beam from the caster that stops at blocks";
-            case DASH -> "Rush at the opponent or teleport with Blink in Casting";
+            case DASH -> "Rush at the opponent, or teleport with Blink";
             case SELF -> "Empowers the caster; only caster buffs apply";
         };
     }
@@ -1023,8 +1021,8 @@ public final class AbilitiesGuiService implements Listener {
             case BEAM -> List.of("Aim locks when casting starts; stops at blocks",
                     "Activation range is also the beam length", "Can linger and pulse, e.g. a searing ray");
             case DASH -> attack.blink()
-                    ? List.of("Chooses a nearby safe landing spot", "Use Casting to turn Blink off")
-                    : List.of("Stops in front of the target or a wall", "Use Casting to turn Blink on");
+                    ? List.of("Chooses a nearby safe landing spot", "Turn Blink off to dash instead")
+                    : List.of("Stops in front of the target or a wall", "Turn Blink on to teleport instead");
             case SELF -> List.of("Applies caster buffs from Effects",
                     "Use a low-health trigger in Casting for a recovery spell");
         };

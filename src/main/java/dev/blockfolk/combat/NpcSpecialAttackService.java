@@ -121,7 +121,8 @@ public final class NpcSpecialAttackService {
 
     /**
      * Explicit casts do not require random assignment, active combat, minimum
-     * range, or trigger conditions. Returns delay, or -1 if unavailable.
+     * range, trigger conditions, or a finished cooldown. Returns delay, or -1 if
+     * unavailable.
      */
     public int useAbility(UUID instanceId, LivingEntity npc, LivingEntity target, String key,
             SpecialAttackOptions options, Predicate<LivingEntity> canHit, long tick) {
@@ -136,11 +137,9 @@ public final class NpcSpecialAttackService {
             target = null;
         if (needsTarget && target == null)
             return -1;
-        SpecialAttackScheduler scheduler = schedulers.computeIfAbsent(instanceId,
-                ignored -> new SpecialAttackScheduler(tick, options));
-        if (!scheduler.isReady(key, tick))
-            return -1;
-        scheduler.markUsed(attack, tick);
+        // Scripted casts ignore the cooldown but still start it for automatic casts.
+        schedulers.computeIfAbsent(instanceId, ignored -> new SpecialAttackScheduler(tick, options))
+                .markUsed(attack, tick);
         begin(instanceId, npc, target, attack, canHit, tick, true);
         return attack.delayTicks();
     }

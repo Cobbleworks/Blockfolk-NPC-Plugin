@@ -281,8 +281,8 @@ class NpcSpecialAttackServiceTest {
         assertTrue(service.tick(instanceId, npc.entity, null, options, victim -> true, 20));
         assertEquals(14, target.health);
         assertFalse(service.isCasting(instanceId));
-        assertEquals(-1, service.useAbility(instanceId, npc.entity, target.entity, "lightning_mark", options,
-                victim -> true, 21));
+        assertEquals(20, service.useAbility(instanceId, npc.entity, target.entity, "lightning_mark", options,
+                victim -> true, 21), "scripted casts ignore the cooldown");
     }
 
     @Test
@@ -324,11 +324,8 @@ class NpcSpecialAttackServiceTest {
         assertFalse(
                 local.onSuccessfulWeaponHit(instanceId, token, npc.entity, target.entity, options, victim -> true, 67));
         assertEquals(16, target.health);
-        long readyAt = 66 + charge.cooldownTicks();
-        assertEquals(-1, local.useAbility(instanceId, npc.entity, target.entity, charge.key(), options, victim -> true,
-                readyAt - 1));
         assertEquals(0, local.useAbility(instanceId, npc.entity, target.entity, charge.key(), options, victim -> true,
-                readyAt));
+                67), "scripted casts ignore the cooldown");
     }
 
     @Test
