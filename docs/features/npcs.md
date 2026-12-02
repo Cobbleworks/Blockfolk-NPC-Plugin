@@ -44,11 +44,11 @@ A variant is the same character in another place. It shares its identity with th
 
 ### Main NPC and finding a variant
 
-One variant is the **main NPC**, marked with a ★ in the list: the oldest copy, until you click **Make Main** in another variant's editor. When the main one is removed, the next oldest takes over. Sneak-right-clicking the main NPC in the world opens the preset editor. Sneak-right-clicking any other variant opens that variant's editor, so you always land on the copy you clicked. Click the head at the top of a variant editor to get to the preset editor from there. `/bf npc <name> tp` goes to the main NPC.
+One variant is the **main NPC**, which glows and is marked with a ★ in the list: the oldest copy, until you click **Make Main** in another variant's editor. When the main one is removed, the next oldest takes over. Sneak-right-clicking the main NPC in the world opens the preset editor. Sneak-right-clicking any other variant opens that variant's editor, so you always land on the copy you clicked. Click the head at the top of a variant editor to get to the preset editor from there. `/bf npc <name> tp` goes to the main NPC.
 
 Unlabeled variants are listed as **Main** and **Variant 1**, **Variant 2**, and so on, in the order they were spawned.
 
-The **Variants** list shows the variants nearest to you first, with their distance (**12 blocks away**). The closest one glows and says **closest to you**. Variants in other worlds come last, with the world they are in.
+The **Variants** list shows the variants nearest to you first, with their distance (**12 blocks away**). The closest one says **closest to you**. Variants in other worlds come last, with the world they are in.
 
 Each variant's tooltip shows which skin, behaviour, and AI character it uses. **Reset to Preset** in the variant editor drops its own skin, behaviour rows, and AI Character sections after a confirmation; its label and spawn point stay.
 

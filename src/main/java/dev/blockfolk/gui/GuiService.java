@@ -1658,8 +1658,9 @@ public final class GuiService implements Listener {
             Location location = locations.get(instance);
             boolean closest = index == 0 && location != null && location.getWorld() != null
                     && location.getWorld().equals(viewer.getWorld());
+            boolean main = registryOrder.getFirst() == instance;
             List<String> lore = new ArrayList<>();
-            if (registryOrder.size() > 1 && registryOrder.getFirst() == instance)
+            if (main)
                 lore.add(LegacyText.GOLD + "★ Main NPC");
             lore.add(LegacyText.WHITE + VariantGuiService.distanceText(location,
                     instance.getStoredLocation().worldName(), viewer)
@@ -1675,7 +1676,7 @@ public final class GuiService implements Listener {
             lore.add(GuiItems.danger("Shift-right-click", "remove (asks first)"));
             ItemStack icon = variantGuiService.variantIcon(instance, definition,
                     VariantGuiService.variantName(instance, registryOrder.indexOf(instance)), lore);
-            inventory.setItem(index - from, closest && instances.size() > 1 ? GuiItems.glint(icon) : icon);
+            inventory.setItem(index - from, main ? GuiItems.glint(icon) : icon);
         }
         if (instances.isEmpty()) {
             inventory.setItem(22, GuiItems.empty("No Variants", "Use Spawn Here below to create one"));

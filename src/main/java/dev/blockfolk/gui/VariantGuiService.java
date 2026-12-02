@@ -244,7 +244,7 @@ public final class VariantGuiService implements Listener {
         inventory.setItem(SKIN_SLOT, variantIcon(instance, definition, "Skin", skinLore));
 
         inventory.setItem(SPAWN_SLOT,
-                GuiItems.item(Material.RESPAWN_ANCHOR, "Spawn Point",
+                GuiItems.item(Material.RED_BED, "Spawn Point",
                         List.of(LegacyText.WHITE + formatLocation(instance.getStoredSpawnLocation()),
                                 LegacyText.DARK_GRAY + "Where it stands after restarts and respawns", "",
                                 GuiItems.hint("Click", "move it and its spawn point to you"))));
