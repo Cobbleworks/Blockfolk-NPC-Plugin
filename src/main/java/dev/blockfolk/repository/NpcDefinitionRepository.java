@@ -294,6 +294,7 @@ public final class NpcDefinitionRepository {
         configuration.set("combat.targets.npcs", profile.targetNpcs());
         configuration.set("combat.alliance", profile.alliance());
         configuration.set("combat.show-boss-bar", profile.showBossBar());
+        configuration.set("combat.receive-knockback", profile.receiveKnockback());
         configuration.set("combat.dropped-experience", profile.droppedExperience());
         configuration.set("combat.special-attacks.enabled", profile.specialAttacks().storedAttacks());
         configuration.set("combat.special-attacks.interval-seconds", profile.specialAttacks().intervalSeconds());
@@ -315,7 +316,8 @@ public final class NpcDefinitionRepository {
                         .fromStored(configuration.getStringList("combat.special-attacks.enabled"),
                                 configuration.getInt("combat.special-attacks.interval-seconds",
                                         SpecialAttackOptions.DEFAULT_INTERVAL_SECONDS))
-                        .withFighterAttacks(configuration.getStringList("combat.special-attacks.fighter-attacks")));
+                        .withFighterAttacks(configuration.getStringList("combat.special-attacks.fighter-attacks")),
+                configuration.getBoolean("combat.receive-knockback", CombatProfile.DEFAULT_RECEIVE_KNOCKBACK));
     }
 
     /**

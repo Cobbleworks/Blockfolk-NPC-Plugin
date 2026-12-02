@@ -162,24 +162,20 @@ public final class GuiService implements Listener {
     private static final int EDITOR_EQUIPMENT_SLOT = 34;
     private static final int EDITOR_SHOPS_SLOT = 43;
     private static final int EDITOR_BACK_SLOT = GuiItems.BACK_SLOT;
-    /**
-     * Fighting & Survival is two labelled columns: Survival on the left, Combat on
-     * the right. Headers sit in the top bar, buttons run down rows 2 to 5, and a
-     * divider separates the columns.
-     */
-    private static final int FIGHTING_SIZE = 54;
-    private static final int FIGHTING_DIVIDER_COLUMN = 4;
-    private static final int FIGHTING_SURVIVAL_HEADER_SLOT = 2;
+    /** Fighting & Survival has two labelled rows with a gap between them. */
+    private static final int FIGHTING_SIZE = 45;
+    private static final int FIGHTING_SURVIVAL_HEADER_SLOT = 9;
     private static final int FIGHTING_HEALTH_SLOT = 11;
-    private static final int FIGHTING_ARMOR_SLOT = 20;
-    private static final int FIGHTING_RESPAWN_SLOT = 29;
-    private static final int FIGHTING_EXPERIENCE_SLOT = 38;
-    private static final int FIGHTING_COMBAT_HEADER_SLOT = 6;
-    private static final int FIGHTING_TARGETS_SLOT = 15;
-    private static final int FIGHTING_ALLIANCE_SLOT = 24;
-    private static final int FIGHTING_ABILITIES_SLOT = 33;
-    private static final int FIGHTING_BOSS_BAR_SLOT = 42;
-    private static final int FIGHTING_BACK_SLOT = GuiItems.BACK_SLOT;
+    private static final int FIGHTING_ARMOR_SLOT = 12;
+    private static final int FIGHTING_RESPAWN_SLOT = 13;
+    private static final int FIGHTING_EXPERIENCE_SLOT = 14;
+    private static final int FIGHTING_COMBAT_HEADER_SLOT = 27;
+    private static final int FIGHTING_TARGETS_SLOT = 29;
+    private static final int FIGHTING_ALLIANCE_SLOT = 30;
+    private static final int FIGHTING_ABILITIES_SLOT = 31;
+    private static final int FIGHTING_BOSS_BAR_SLOT = 32;
+    private static final int FIGHTING_KNOCKBACK_SLOT = 33;
+    private static final int FIGHTING_BACK_SLOT = FIGHTING_SIZE - 5;
     /**
      * NPC Properties: behaviour switches in the top row, appearance in the second.
      */
@@ -983,6 +979,9 @@ public final class GuiService implements Listener {
         inventory.setItem(FIGHTING_BOSS_BAR_SLOT,
                 GuiItems.toggle(Material.WITHER_SKELETON_SKULL, Material.SKELETON_SKULL, "Boss Bar",
                         combat.showBossBar(), "health bar for players within 16 blocks", "no health bar", List.of()));
+        inventory.setItem(FIGHTING_KNOCKBACK_SLOT,
+                GuiItems.toggle(Material.PISTON, Material.GRAY_DYE, "Receive knockback", combat.receiveKnockback(),
+                        "hits can push this NPC back", "resists knockback from hits", List.of()));
         List<String> aggressionLore = new ArrayList<>();
         addAggressionLore(aggressionLore, combat);
         aggressionLore.add("");
@@ -1003,7 +1002,6 @@ public final class GuiService implements Listener {
                 LegacyText.RED, "Combat", "Who it fights and how"));
         inventory.setItem(FIGHTING_BACK_SLOT, GuiItems.back("the NPC menu"));
         GuiLayout.fillRow(inventory, 0);
-        GuiLayout.fillColumn(inventory, FIGHTING_DIVIDER_COLUMN);
         GuiLayout.fillMainBar(inventory);
         openInventory(player, inventory);
     }
@@ -2129,6 +2127,12 @@ public final class GuiService implements Listener {
             case FIGHTING_BOSS_BAR_SLOT -> {
                 definition.setCombatProfile(combat.withShowBossBar(!combat.showBossBar()));
                 definitionRepository.save(definition);
+                GuiItems.click(player);
+                openFightingEditor(player, definition);
+            }
+            case FIGHTING_KNOCKBACK_SLOT -> {
+                definition.setCombatProfile(combat.withReceiveKnockback(!combat.receiveKnockback()));
+                saveRefresh(definition);
                 GuiItems.click(player);
                 openFightingEditor(player, definition);
             }

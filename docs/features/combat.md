@@ -1,6 +1,7 @@
 # Combat
 
 Combat is configured per preset under **Fighting & Survival**.
+**Receive knockback** is on by default and lets hits push vulnerable NPCs back.
 
 <div class="screenshot-grid">
   <img src="../screenshots/screenshot-combat-menu.jpeg" alt="Blockfolk combat configuration menu">

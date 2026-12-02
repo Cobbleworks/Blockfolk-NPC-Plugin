@@ -634,10 +634,6 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         mannequin.setCollidable(true);
         mannequin.setRotation(instance.getLocation().getYaw(), instance.getLocation().getPitch());
         mannequin.setProfile(createProfile(instance, definition));
-        AttributeInstance knockbackResistance = mannequin.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
-        if (knockbackResistance != null) {
-            knockbackResistance.setBaseValue(1.0);
-        }
         applyEquipment(mannequin.getEquipment(), definition);
         applyCombatProfile(mannequin, definition, healToFull);
         applyPose(mannequin, instance, definition.getPose());
@@ -647,6 +643,12 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         int configuredHealth = definition.getCombatProfile().maxHealth();
         boolean invulnerable = configuredHealth == 0;
         mannequin.setInvulnerable(invulnerable);
+
+        AttributeInstance knockbackResistance = mannequin.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+        if (knockbackResistance != null) {
+            knockbackResistance
+                    .setBaseValue(!invulnerable && definition.getCombatProfile().receiveKnockback() ? 0.0 : 1.0);
+        }
 
         // The base value adds to armor from worn equipment; vanilla caps the total at
         // 30.

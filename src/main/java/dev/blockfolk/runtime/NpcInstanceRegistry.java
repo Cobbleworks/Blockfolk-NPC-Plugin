@@ -26,8 +26,11 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.scheduler.BukkitTask;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
+
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
 
 import dev.blockfolk.dialog.DialogService;
 import dev.blockfolk.model.NpcDefinition;
@@ -38,6 +41,8 @@ import dev.blockfolk.repository.NpcInstanceRepository;
 
 public final class NpcInstanceRegistry implements Listener {
 
+    private static final long KNOCKBACK_MOVEMENT_TICKS = 12L;
+
     private final Plugin plugin;
     private final NamespacedKey instanceKey;
     private final NpcDefinitionRepository definitionRepository;
@@ -47,6 +52,7 @@ public final class NpcInstanceRegistry implements Listener {
     private final DialogService dialogService;
     private final Map<UUID, NpcInstance> instances = new LinkedHashMap<>();
     private final Map<Integer, UUID> instancesByEntityId = new java.util.HashMap<>();
+    private final Map<Integer, BukkitTask> knockbackTasks = new java.util.HashMap<>();
     private BiConsumer<NpcInstance, NpcDefinition> spawnListener = (instance, definition) -> {
     };
     private Consumer<NpcInstance> relocationListener = instance -> {
@@ -79,6 +85,38 @@ public final class NpcInstanceRegistry implements Listener {
         this.renderer = renderer;
         this.navigationService = navigationService;
         this.dialogService = dialogService;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onKnockback(EntityKnockbackEvent event) {
+        if (event.getCause() == EntityKnockbackEvent.Cause.PUSH || !(event.getEntity() instanceof Mannequin mannequin)
+                || mannequin.isInsideVehicle() || event.getKnockback().lengthSquared() == 0.0)
+            return;
+        int entityId = mannequin.getEntityId();
+        NpcInstance instance = findByEntityId(entityId).orElse(null);
+        if (instance == null)
+            return;
+        NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
+        if (definition == null || definition.getCombatProfile().invulnerable()
+                || !definition.getCombatProfile().receiveKnockback())
+            return;
+
+        // Let the mannequin move under its own velocity before pathfinding resumes.
+        // Even mannequins that resist walking collisions can move when hit.
+        navigationService.stop(instance);
+        if (mannequin.isImmovable())
+            mannequin.setImmovable(false);
+        BukkitTask previous = knockbackTasks.get(entityId);
+        if (previous != null)
+            previous.cancel();
+        knockbackTasks.put(entityId, Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            knockbackTasks.remove(entityId);
+            if (!mannequin.isValid())
+                return;
+            currentLocation(instance);
+            definitionRepository.find(instance.getDefinitionKey())
+                    .ifPresent(current -> mannequin.setImmovable(!current.isPushable()));
+        }, KNOCKBACK_MOVEMENT_TICKS));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -400,6 +438,8 @@ public final class NpcInstanceRegistry implements Listener {
         // while an asynchronous AI request was in flight). Capture that rendered
         // position before starting or continuing pathfinding.
         currentLocation(instance);
+        if (knockbackTasks.containsKey(instance.getEntityId()))
+            return NativeNpcNavigationService.NavigationStatus.MOVING;
         LivingEntity npc = findEntity(instance).orElse(null);
         PotionEffect slowness = npc == null ? null : npc.getPotionEffect(PotionEffectType.SLOWNESS);
         double speed = slowedNavigationSpeed(walkingSpeed.blocksPerSecond(),

@@ -1,7 +1,9 @@
 package dev.blockfolk.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -70,9 +72,9 @@ class NpcDefinitionRepositoryTest {
     }
 
     @Test
-    void savesAndReloadsSpecialAttacksWithTheCombatProfile() throws Exception {
-        CombatProfile profile = CombatProfile.disabled().withMaxHealth(40).withArmor(8).withAlliance("guards")
-                .withAttackReaction(AttackReaction.HUNTING).withTargetPlayers(true)
+    void savesAndReloadsSpecialAttacksAndKnockbackWithTheCombatProfile() throws Exception {
+        CombatProfile profile = CombatProfile.disabled().withReceiveKnockback(false).withMaxHealth(40).withArmor(8)
+                .withAlliance("guards").withAttackReaction(AttackReaction.HUNTING).withTargetPlayers(true)
                 .withSpecialAttacks(SpecialAttackOptions.disabled().toggle(SpecialAttack.LIFE_DRAIN)
                         .toggle(SpecialAttack.FREEZING_SPELL).toggle("fire_breath").toggle("custom_laser")
                         .withIntervalSeconds(15));
@@ -81,6 +83,7 @@ class NpcDefinitionRepositoryTest {
         YamlConfiguration loaded = new YamlConfiguration();
         loaded.loadFromString(saved.saveToString());
         assertEquals(profile, NpcDefinitionRepository.readCombatProfile(loaded));
+        assertFalse(loaded.getBoolean("combat.receive-knockback", true));
     }
 
     @Test
@@ -89,8 +92,10 @@ class NpcDefinitionRepositoryTest {
         old.loadFromString(
                 "combat:\n  max-health: 30\n  aggression-level: fight_back\n  targets:\n    players: true\n");
         old.set("combat.special-attacks.targets", List.of("animals"));
+        CombatProfile profile = NpcDefinitionRepository.readCombatProfile(old);
         assertEquals(CombatProfile.disabled().withMaxHealth(30).withAttackReaction(AttackReaction.FIGHT_BACK)
-                .withTargetPlayers(true), NpcDefinitionRepository.readCombatProfile(old));
+                .withTargetPlayers(true), profile);
+        assertTrue(profile.receiveKnockback());
     }
 
     @Test
