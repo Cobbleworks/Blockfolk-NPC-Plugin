@@ -6,8 +6,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * Words a change to an NPC's temporary inventory for its AI: what moved, how
- * much, and how.
+ * Words a change to an NPC's inventory for its AI: what moved, how much, and
+ * how.
  */
 public final class InventoryChange {
 

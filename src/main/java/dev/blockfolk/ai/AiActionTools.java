@@ -80,7 +80,7 @@ final class AiActionTools {
                 properties.add("target", stringProperty(targetDescription(action)));
                 properties.add("item", stringProperty("Containers only: the item to take or store, as its "
                         + "material id such as oak_log or iron_ingot, matching a listed container's contents or "
-                        + "the temporary inventory. Omit to store everything carried, or to take the first stack."));
+                        + "the NPC's inventory. Omit to store everything carried, or to take the first stack."));
                 JsonObject amount = new JsonObject();
                 amount.addProperty("type", "integer");
                 amount.addProperty("minimum", 1);
@@ -155,12 +155,12 @@ final class AiActionTools {
                     + "It may take time; do not repeat a target that is already in progress.";
             case MOVE_TO -> "Walk to a place, player, NPC, or entity. Call this whenever the NPC should go, "
                     + "come, walk, or head somewhere.";
-            case MINE_BLOCKS -> "Mine every matching block within reach. Drops go into the temporary inventory "
+            case MINE_BLOCKS -> "Mine every matching block within reach. Drops go into the NPC's inventory "
                     + "when item pickup is enabled; otherwise they drop into the world.";
             case HARVEST -> "Harvest mature crops and plant empty suitable soil within 3 blocks horizontally "
                     + "at the NPC's current position, using the same farming action as scripted Harvest. "
                     + "Each planting or replanting consumes one matching seed or planting item from the NPC's "
-                    + "temporary inventory; never creates seeds. Harvested drops go into that inventory, "
+                    + "inventory; never creates seeds. Harvested drops go into that inventory, "
                     + "with overflow dropped nearby. Does not walk to fields or till soil; use move_to first "
                     + "if needed. Takes no arguments.";
             case RETURN_HOME -> "Walk back to this NPC's home (respawn) location.";
@@ -172,7 +172,7 @@ final class AiActionTools {
             case REMEMBER_LOCATION -> "Save the NPC's current position under a new unique name that every NPC "
                     + "can then walk to. Use it when a player names the place the NPC is standing, such as "
                     + "\"this is my home\". Use / to group names, e.g. town/market.";
-            case DROP_ITEM -> "Drop one item stack from the temporary inventory.";
+            case DROP_ITEM -> "Drop one item stack from the NPC's inventory.";
             case ENTER_VEHICLE -> "Walk to a listed minecart or boat and get in. The vehicle only moves when pushed, "
                     + "on powered rails, or paddled by a player; any walking action gets the NPC out again.";
             case EXIT_VEHICLE -> "Get out of the minecart or boat the NPC is riding.";

@@ -55,10 +55,10 @@ class NpcInstanceTest {
     }
 
     @Test
-    void hasSeparateTemporaryInventory() {
+    void hasItsOwnInventoryCopy() {
         NpcInstance instance = new NpcInstance(UUID.randomUUID(), "guard", new Location(null, 0, 0, 0));
-        assertEquals(27, instance.getTemporaryInventoryContents().length);
-        assertNotSame(instance.getTemporaryInventoryContents(), instance.getTemporaryInventoryContents());
+        assertEquals(NpcInventory.SIZE, instance.getInventoryContents().length);
+        assertNotSame(instance.getInventoryContents(), instance.getInventoryContents());
     }
 
     @Test

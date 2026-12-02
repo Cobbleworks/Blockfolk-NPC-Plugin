@@ -24,8 +24,7 @@ public final class NpcDefinition {
     private String skinTextureValue;
     private String skinTextureSignature;
     private StoredLocation spawnpoint;
-    private ItemStack[] inventoryContents;
-    private ItemStack[] initialTemporaryInventoryContents;
+    private ItemStack[] startingInventory;
     private ItemStack[] armorContents;
     private ItemStack mainHand;
     private ItemStack offHand;
@@ -52,8 +51,7 @@ public final class NpcDefinition {
     public NpcDefinition(String key) {
         this.key = key;
         this.displayName = key;
-        this.inventoryContents = new ItemStack[36];
-        this.initialTemporaryInventoryContents = new ItemStack[27];
+        this.startingInventory = new ItemStack[NpcInventory.SIZE];
         this.armorContents = new ItemStack[4];
         this.combatProfile = CombatProfile.disabled();
         this.movementProfile = MovementProfile.disabled();
@@ -76,8 +74,7 @@ public final class NpcDefinition {
         NpcDefinition copy = create(displayName);
         copy.setResolvedSkin(skinUrl, skinTextureValue, skinTextureSignature);
         copy.setStoredSpawnpoint(spawnpoint);
-        copy.setInventoryContents(inventoryContents);
-        copy.setInitialTemporaryInventoryContents(initialTemporaryInventoryContents);
+        copy.setStartingInventory(startingInventory);
         copy.setArmorContents(armorContents);
         copy.setMainHand(mainHand);
         copy.setOffHand(offHand);
@@ -161,20 +158,16 @@ public final class NpcDefinition {
         this.spawnpoint = spawnpoint;
     }
 
-    public ItemStack[] getInventoryContents() {
-        return cloneArray(inventoryContents, 36);
+    /**
+     * What each NPC of this preset carries when it spawns or respawns, in
+     * {@link NpcInventory} slots; the row of a slot sets its death-drop chance.
+     */
+    public ItemStack[] getStartingInventory() {
+        return NpcInventory.copy(startingInventory);
     }
 
-    public void setInventoryContents(ItemStack[] inventoryContents) {
-        this.inventoryContents = cloneArray(inventoryContents, 36);
-    }
-
-    public ItemStack[] getInitialTemporaryInventoryContents() {
-        return cloneArray(initialTemporaryInventoryContents, 27);
-    }
-
-    public void setInitialTemporaryInventoryContents(ItemStack[] contents) {
-        this.initialTemporaryInventoryContents = cloneArray(contents, 27);
+    public void setStartingInventory(ItemStack[] contents) {
+        this.startingInventory = NpcInventory.copy(contents);
     }
 
     public ItemStack[] getArmorContents() {

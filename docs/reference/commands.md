@@ -30,11 +30,11 @@
 | `/bf npc <name> tp here` | Move the first spawned instance to you. |
 | `/bf npc <name> tp to` | Teleport to the first spawned instance. |
 | `/bf npc <name> tp toloc <location>` | Move the first spawned instance to a saved location. |
-| `/bf npc <name> inventory` | Open the preset's temporary inventory. |
+| `/bf npc <name> inventory` | Open Equipment & Inventory (same as `equipment`). |
 | `/bf npc <name> memory <on\|off\|open\|clear>` | Configure or inspect AI memory. `clear` erases saved facts and runtime memory. |
 | `/bf npc <name> events` | Open the NPC's event behaviour editor. |
 | `/bf npc <name> combat` | Open Fighting & Survival. |
-| `/bf npc <name> equipment` | Open Equipment & Loot. |
+| `/bf npc <name> equipment` | Open Equipment & Inventory. |
 | `/bf npc <name> delete` | Delete the preset, its instances, and its owned routes. |
 | `/bf npc <name> spawn [here\|location]` | Spawn a persistent instance at your position or a saved location. |
 | `/bf npc <name> duplicate [new name]` | Copy the preset under a new name, which also becomes the copy's key. Without a name, you are asked in chat. |

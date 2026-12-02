@@ -34,12 +34,9 @@ class VariantGuiServiceTest {
         World town = mock(World.class);
         World nether = mock(World.class);
         Location viewer = new Location(town, 0, 64, 0);
-        Map<String, Location> where = Map.of(
-                "far", new Location(town, 100, 64, 0),
-                "netherA", new Location(nether, 1, 64, 0),
-                "near", new Location(town, 5, 64, 0),
-                "netherB", new Location(nether, 0, 64, 0),
-                "mid", new Location(town, 0, 64, 30));
+        Map<String, Location> where = Map.of("far", new Location(town, 100, 64, 0), "netherA",
+                new Location(nether, 1, 64, 0), "near", new Location(town, 5, 64, 0), "netherB",
+                new Location(nether, 0, 64, 0), "mid", new Location(town, 0, 64, 30));
 
         List<String> sorted = VariantGuiService.nearestFirst(List.of("far", "netherA", "near", "netherB", "mid"),
                 where::get, viewer);

@@ -78,6 +78,8 @@ import dev.blockfolk.model.FightOptions;
 import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcInventory;
+import dev.blockfolk.gui.InventoryRows;
 import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -98,6 +100,8 @@ public final class NpcBehaviourService implements Listener {
     private static final double FOLLOW_STOP_RANGE_SQUARED = 3.0 * 3.0;
     private static final double FOLLOW_RESUME_RANGE_SQUARED = 5.0 * 5.0;
     private static final double FOLLOW_CATCH_UP_RANGE_SQUARED = 6.0 * 6.0;
+    /** Rows of nine that hold an NPC inventory as a Bukkit inventory. */
+    private static final int CARRIED_SIZE = (NpcInventory.SIZE + 8) / 9 * 9;
     private static final int FOLLOW_REPATH_TICKS = 10;
     private static final int PLAYER_LOOK_INTERVAL_TICKS = 5;
     private static final int ITEM_PICKUP_INTERVAL_TICKS = 5;
@@ -640,23 +644,25 @@ public final class NpcBehaviourService implements Listener {
      * Updates an instance inventory and emits events for items entering or leaving
      * it.
      */
-    public void updateTemporaryInventory(NpcInstance instance, ItemStack[] contents, Entity actor) {
+    public void updateInventory(NpcInstance instance, ItemStack[] contents, Entity actor) {
         if (actor instanceof Player player)
-            updateTemporaryInventory(instance, contents, actor, InventoryChange.Cause.EDITED_BY_PLAYER,
-                    player.getName());
+            updateInventory(instance, contents, actor, InventoryChange.Cause.EDITED_BY_PLAYER, player.getName());
         else if (actor instanceof Item)
-            updateTemporaryInventory(instance, contents, actor, InventoryChange.Cause.PICKED_UP, null);
+            updateInventory(instance, contents, actor, InventoryChange.Cause.PICKED_UP, null);
         else
-            updateTemporaryInventory(instance, contents, actor, InventoryChange.Cause.OTHER, null);
+            updateInventory(instance, contents, actor, InventoryChange.Cause.OTHER, null);
     }
 
     /**
      * Updates an instance inventory on behalf of another plugin, running the NPC's
      * Receive Item and Drop Item behaviours; {@code counterpart} names who or what
-     * the items came from or went to and may be null.
+     * the items came from or went to and may be null. {@code contents} replaces
+     * only as many slots as it has, so a caller that knows fewer slots leaves the
+     * rest alone.
      */
-    public void exchangeTemporaryInventory(NpcInstance instance, ItemStack[] contents, String counterpart) {
-        updateTemporaryInventory(instance, contents, null, InventoryChange.Cause.OTHER, counterpart);
+    public void exchangeInventory(NpcInstance instance, ItemStack[] contents, String counterpart) {
+        updateInventory(instance, NpcInventory.overlay(instance.getInventoryContents(), contents), null,
+                InventoryChange.Cause.OTHER, counterpart);
     }
 
     /**
@@ -681,13 +687,14 @@ public final class NpcBehaviourService implements Listener {
      * left it; {@code counterpart} names who or what the items came from or went
      * to.
      */
-    private void updateTemporaryInventory(NpcInstance instance, ItemStack[] contents, Entity actor,
-            InventoryChange.Cause cause, String counterpart) {
-        ItemStack[] before = instance.getTemporaryInventoryContents();
-        ItemStack[] after = contents == null ? new ItemStack[0] : contents;
+    private void updateInventory(NpcInstance instance, ItemStack[] contents, Entity actor, InventoryChange.Cause cause,
+            String counterpart) {
+        ItemStack[] before = instance.getInventoryContents();
+        ItemStack[] after = NpcInventory.copy(contents);
         List<InventoryChange.Moved> lost = unmatchedItems(before, after);
         List<InventoryChange.Moved> received = unmatchedItems(after, before);
-        instance.setTemporaryInventoryContents(after);
+        instance.setInventoryContents(after);
+        instances.save(instance);
         if (!lost.isEmpty())
             trigger(BehaviourEvent.DROP_ITEM, instance, actor, InventoryChange.describeLost(cause, counterpart, lost));
         if (!received.isEmpty())
@@ -1511,7 +1518,7 @@ public final class NpcBehaviourService implements Listener {
                 case HARVEST -> {
                     if (harvestNearbyCrops(instance))
                         aiControlService.noteAction(instance, "You harvested or planted nearby crops, using planting "
-                                + "items from your temporary inventory.");
+                                + "items from your inventory.");
                     else
                         aiControlService.noteOutcome(instance, "harvest failed: no mature crops could be harvested "
                                 + "and no empty suitable soil could be planted with your carried seeds or planting items.");
@@ -1659,7 +1666,7 @@ public final class NpcBehaviourService implements Listener {
         if (target == null || !target.startsWith("inventory_slot_"))
             return;
         int slot = targetIndex(target);
-        ItemStack[] contents = instance.getTemporaryInventoryContents();
+        ItemStack[] contents = instance.getInventoryContents();
         if (slot < 0 || slot >= contents.length)
             return;
         ItemStack item = contents[slot];
@@ -1668,7 +1675,7 @@ public final class NpcBehaviourService implements Listener {
             return;
         contents[slot] = null;
         dropItemForNpc(instance, item);
-        updateTemporaryInventory(instance, contents, null, InventoryChange.Cause.DROPPED, null);
+        updateInventory(instance, contents, null, InventoryChange.Cause.DROPPED, null);
     }
 
     private void playAiAnimation(NpcInstance instance, String animation) {
@@ -2295,7 +2302,7 @@ public final class NpcBehaviourService implements Listener {
             }
             return false;
         }
-        for (ItemStack carried : instance.getTemporaryInventoryContents()) {
+        for (ItemStack carried : instance.getInventoryContents()) {
             if (carried == null || carried.getType().isAir() || (item != null && carried.getType() != item))
                 continue;
             if (inventory.firstEmpty() >= 0)
@@ -2393,8 +2400,7 @@ public final class NpcBehaviourService implements Listener {
         ItemStack tool = entity == null || entity.getEquipment() == null
                 ? null
                 : entity.getEquipment().getItemInMainHand();
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         String target = requestedTarget == null
                 ? "mineable_blocks"
                 : requestedTarget.trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_');
@@ -2418,8 +2424,7 @@ public final class NpcBehaviourService implements Listener {
                         List<ItemStack> drops = new ArrayList<>(block.getDrops(effectiveTool, entity));
                         if (drops.isEmpty())
                             continue;
-                        updated = Bukkit.createInventory(null, 27);
-                        updated.setContents(carried.getContents());
+                        updated = carriedInventory(carriedContents(carried));
                         boolean fits = true;
                         for (ItemStack drop : drops) {
                             if (!updated.addItem(drop.clone()).isEmpty()) {
@@ -2445,7 +2450,7 @@ public final class NpcBehaviourService implements Listener {
         }
         if (mined) {
             if (collectDrops)
-                updateTemporaryInventory(instance, carried.getContents(), entity, InventoryChange.Cause.MINED, null);
+                updateInventory(instance, carriedContents(carried), entity, InventoryChange.Cause.MINED, null);
             if (entity != null)
                 entity.swingMainHand();
         }
@@ -2480,8 +2485,7 @@ public final class NpcBehaviourService implements Listener {
                     + " failed: it holds none. It holds " + describeContents(source.getContents()) + ".");
             return;
         }
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         int wanted = amount == null ? Integer.MAX_VALUE : amount;
         int taken = 0;
         boolean refused = false;
@@ -2518,7 +2522,7 @@ public final class NpcBehaviourService implements Listener {
             }
         }
         if (taken > 0)
-            updateTemporaryInventory(instance, carried.getContents(), null, InventoryChange.Cause.TAKEN, name);
+            updateInventory(instance, carriedContents(carried), null, InventoryChange.Cause.TAKEN, name);
         String reason = refused ? "the container refused" : full ? "your inventory is full" : null;
         if (taken == 0)
             noteInteractionOutcome(instance, "Taking " + itemName + " from " + name + " failed: "
@@ -2533,8 +2537,7 @@ public final class NpcBehaviourService implements Listener {
 
     private void takeFromInventory(NpcInstance instance, Inventory source, Location containerLocation, Entity actor) {
 
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         animateContainerInteraction(containerLocation);
         for (int slot = 0; slot < source.getSize(); slot++) {
             ItemStack item = source.getItem(slot);
@@ -2559,7 +2562,7 @@ public final class NpcBehaviourService implements Listener {
             String from = source.getHolder() instanceof Player owner
                     ? "the player " + owner.getName()
                     : containerName(containerLocation);
-            updateTemporaryInventory(instance, carried.getContents(), actor, InventoryChange.Cause.TAKEN, from);
+            updateInventory(instance, carriedContents(carried), actor, InventoryChange.Cause.TAKEN, from);
             return;
         }
     }
@@ -2569,14 +2572,13 @@ public final class NpcBehaviourService implements Listener {
      * carried when {@code filter} is null, and tells the AI what fell short.
      */
     private void storeInContainer(NpcInstance instance, Container container, Material filter, Integer amount) {
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         Inventory destination = container.getInventory();
         String name = containerName(container.getLocation());
         String what = filter == null ? "your items" : readableMaterial(filter);
         int carriedAmount = filter == null
-                ? countItems(carried.getContents())
-                : countItem(carried.getContents(), filter);
+                ? countItems(carriedContents(carried))
+                : countItem(carriedContents(carried), filter);
         if (carriedAmount == 0) {
             noteInteractionOutcome(instance, "Storing " + what + " in " + name + " failed: you carry none.");
             return;
@@ -2584,7 +2586,7 @@ public final class NpcBehaviourService implements Listener {
         int wanted = amount == null ? Integer.MAX_VALUE : amount;
         int stored = 0;
         boolean moved = false;
-        for (int slot = 0; slot < carried.getSize() && stored < wanted; slot++) {
+        for (int slot = 0; slot < NpcInventory.SIZE && stored < wanted; slot++) {
             ItemStack carriedStack = carried.getItem(slot);
             if (carriedStack == null || carriedStack.getType().isAir()
                     || (filter != null && carriedStack.getType() != filter))
@@ -2614,7 +2616,7 @@ public final class NpcBehaviourService implements Listener {
         }
         animateContainerInteraction(container.getLocation());
         if (moved)
-            updateTemporaryInventory(instance, carried.getContents(), null, InventoryChange.Cause.STORED, name);
+            updateInventory(instance, carriedContents(carried), null, InventoryChange.Cause.STORED, name);
         int target = amount == null ? carriedAmount : Math.min(amount, carriedAmount);
         if (!moved)
             noteInteractionOutcome(instance,
@@ -2709,9 +2711,9 @@ public final class NpcBehaviourService implements Listener {
         Player player = actor instanceof Player direct ? direct : nearestPlayer(instance).orElse(null);
         if (player == null)
             return;
-        Inventory inventory = Bukkit.createInventory(new NpcInventoryHolder(instance.getId()), 27,
+        Inventory inventory = Bukkit.createInventory(new NpcInventoryHolder(instance.getId()), NpcInventory.LAYOUT_SIZE,
                 UiText.title("NPC Inventory"));
-        inventory.setContents(instance.getTemporaryInventoryContents());
+        InventoryRows.fill(inventory, instance.getInventoryContents());
         player.openInventory(inventory);
     }
 
@@ -2720,8 +2722,7 @@ public final class NpcBehaviourService implements Listener {
         if (center.getWorld() == null)
             return;
 
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         List<Container> containers = new ArrayList<>();
         for (int x = -3; x <= 3; x++) {
             for (int y = -3; y <= 3; y++) {
@@ -2740,7 +2741,7 @@ public final class NpcBehaviourService implements Listener {
             if (!visited.add(destination))
                 continue;
             boolean inspected = false;
-            for (int slot = 0; slot < carried.getSize(); slot++) {
+            for (int slot = 0; slot < NpcInventory.SIZE; slot++) {
                 ItemStack item = carried.getItem(slot);
                 if (item == null || item.getType().isAir())
                     continue;
@@ -2768,11 +2769,11 @@ public final class NpcBehaviourService implements Listener {
             if (inspected)
                 animateContainerInteraction(container.getLocation());
         }
-        for (ItemStack item : carried.getContents()) {
+        for (ItemStack item : carriedContents(carried)) {
             if (item != null && !item.getType().isAir())
                 dropItemForNpc(instance, item);
         }
-        updateTemporaryInventory(instance, new ItemStack[27], null, InventoryChange.Cause.EMPTIED, null);
+        updateInventory(instance, null, null, InventoryChange.Cause.EMPTIED, null);
     }
 
     private void dropItemForNpc(NpcInstance instance, ItemStack item) {
@@ -2787,8 +2788,7 @@ public final class NpcBehaviourService implements Listener {
         Location center = instance.getLocation();
         if (center.getWorld() == null)
             return false;
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         LivingEntity entity = instances.findEntity(instance).orElse(null);
         boolean worked = false;
 
@@ -2846,7 +2846,7 @@ public final class NpcBehaviourService implements Listener {
                 }
             }
         }
-        updateTemporaryInventory(instance, carried.getContents(), null, InventoryChange.Cause.FARMED, null);
+        updateInventory(instance, carriedContents(carried), null, InventoryChange.Cause.FARMED, null);
         if (worked && entity != null)
             entity.swingMainHand();
         return worked;
@@ -3000,6 +3000,25 @@ public final class NpcBehaviourService implements Listener {
         }, CONTAINER_CLOSE_DELAY_TICKS);
     }
 
+    /**
+     * A working copy of an NPC inventory for Bukkit item moves. Bukkit inventories
+     * come in rows of nine, so the slots past {@link NpcInventory#SIZE} hold full
+     * stacks that nothing can be added to; read the result with
+     * {@link #carriedContents}.
+     */
+    private static Inventory carriedInventory(ItemStack[] contents) {
+        Inventory carried = Bukkit.createInventory(null, CARRIED_SIZE);
+        ItemStack[] slots = java.util.Arrays.copyOf(NpcInventory.copy(contents), CARRIED_SIZE);
+        for (int slot = NpcInventory.SIZE; slot < CARRIED_SIZE; slot++)
+            slots[slot] = new ItemStack(Material.BARRIER, Material.BARRIER.getMaxStackSize());
+        carried.setContents(slots);
+        return carried;
+    }
+
+    private static ItemStack[] carriedContents(Inventory carried) {
+        return java.util.Arrays.copyOf(carried.getContents(), NpcInventory.SIZE);
+    }
+
     public record NpcInventoryHolder(UUID instanceId) implements InventoryHolder {
         @Override
         public Inventory getInventory() {
@@ -3084,8 +3103,7 @@ public final class NpcBehaviourService implements Listener {
         if (owner != null && !owner.equals(npc.getUniqueId()))
             return;
 
-        Inventory carried = Bukkit.createInventory(null, 27);
-        carried.setContents(instance.getTemporaryInventoryContents());
+        Inventory carried = carriedInventory(instance.getInventoryContents());
         ItemStack offered = item.getItemStack().clone();
         Map<Integer, ItemStack> leftovers = carried.addItem(offered);
         int remaining = leftovers.values().stream().mapToInt(ItemStack::getAmount).sum();
@@ -3098,7 +3116,7 @@ public final class NpcBehaviourService implements Listener {
         if (event.isCancelled())
             return;
 
-        updateTemporaryInventory(instance, carried.getContents(), item);
+        updateInventory(instance, carriedContents(carried), item);
         if (remaining == 0) {
             item.remove();
         } else {

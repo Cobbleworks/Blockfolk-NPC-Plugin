@@ -35,6 +35,7 @@ import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import dev.blockfolk.dialog.DialogService;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.NpcInstanceRepository;
@@ -192,8 +193,8 @@ public final class NpcInstanceRegistry implements Listener {
             instances.put(instance.getId(), instance);
             Optional<NpcDefinition> definition = definitionRepository.find(instance.getDefinitionKey());
             if (definition.isPresent()) {
-                if (!instance.isAwaitingRespawn()) {
-                    instance.setTemporaryInventoryContents(definition.get().getInitialTemporaryInventoryContents());
+                if (!instance.isAwaitingRespawn() && instanceRepository.lacksStoredInventory(instance.getId())) {
+                    instance.setInventoryContents(definition.get().getStartingInventory());
                 }
             } else {
                 plugin.getLogger().warning("Keeping NPC instance " + instance.getId() + " unresolved because preset '"
@@ -204,7 +205,7 @@ public final class NpcInstanceRegistry implements Listener {
 
     public NpcInstance spawnPersistent(NpcDefinition definition, Location location) {
         NpcInstance instance = new NpcInstance(UUID.randomUUID(), definition.getKey(), location);
-        instance.setTemporaryInventoryContents(definition.getInitialTemporaryInventoryContents());
+        instance.setInventoryContents(definition.getStartingInventory());
         if (!renderer.spawn(instance, definition)) {
             return null;
         }
@@ -242,6 +243,24 @@ public final class NpcInstanceRegistry implements Listener {
                 indexEntity(instance);
             }
         }
+    }
+
+    /**
+     * Carries a change to the preset's starting inventory over to its living NPCs:
+     * slots they have not changed take the new starting items, and what they gained
+     * or gave away stays as it is.
+     */
+    public void rebaseInventories(NpcDefinition definition, org.bukkit.inventory.ItemStack[] oldStart) {
+        org.bukkit.inventory.ItemStack[] newStart = definition.getStartingInventory();
+        boolean changed = false;
+        for (NpcInstance instance : instances.values()) {
+            if (!instance.getDefinitionKey().equals(definition.getKey()) || instance.isAwaitingRespawn())
+                continue;
+            instance.setInventoryContents(NpcInventory.rebase(oldStart, newStart, instance.getInventoryContents()));
+            changed = true;
+        }
+        if (changed)
+            instanceRepository.saveAll(instances.values());
     }
 
     /** Recreates living variants in place and runs their spawn behaviours. */
@@ -334,7 +353,7 @@ public final class NpcInstanceRegistry implements Listener {
         instancesByEntityId.values().remove(instance.getId());
         navigationService.destroy(instance);
         dialogService.detach(instance.getId());
-        instance.setTemporaryInventoryContents(new org.bukkit.inventory.ItemStack[0]);
+        instance.setInventoryContents(null);
         instance.setRespawnAtEpochMillis(respawnAtEpochMillis);
         instanceRepository.saveAll(instances.values());
     }
@@ -344,7 +363,7 @@ public final class NpcInstanceRegistry implements Listener {
             return false;
         instance.returnToSpawn();
         instance.setRespawnAtEpochMillis(0L);
-        instance.setTemporaryInventoryContents(definition.getInitialTemporaryInventoryContents());
+        instance.setInventoryContents(definition.getStartingInventory());
         if (!renderer.spawn(instance, definition)) {
             instance.setRespawnAtEpochMillis(System.currentTimeMillis() + 5_000L);
             instanceRepository.saveAll(instances.values());
@@ -562,9 +581,9 @@ public final class NpcInstanceRegistry implements Listener {
     }
 
     /**
-     * A preset's main variant is the first of its variants in registry order:
-     * the oldest, unless another was made main. instances.yml keeps that order,
-     * and removing the main one passes the role to the next.
+     * A preset's main variant is the first of its variants in registry order: the
+     * oldest, unless another was made main. instances.yml keeps that order, and
+     * removing the main one passes the role to the next.
      */
     public Optional<NpcInstance> findMain(String definitionKey) {
         return instances.values().stream().filter(instance -> instance.getDefinitionKey().equals(definitionKey))
@@ -575,7 +594,9 @@ public final class NpcInstanceRegistry implements Listener {
         return findMain(instance.getDefinitionKey()).filter(main -> main == instance).isPresent();
     }
 
-    /** Moves a variant ahead of its siblings so it becomes its preset's main one. */
+    /**
+     * Moves a variant ahead of its siblings so it becomes its preset's main one.
+     */
     public boolean makeMain(NpcInstance instance) {
         if (instances.get(instance.getId()) != instance)
             return false;

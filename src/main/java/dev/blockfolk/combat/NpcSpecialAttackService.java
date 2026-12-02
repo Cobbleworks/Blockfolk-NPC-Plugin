@@ -138,8 +138,8 @@ public final class NpcSpecialAttackService {
         if (needsTarget && target == null)
             return -1;
         // Scripted casts ignore the cooldown but still start it for automatic casts.
-        schedulers.computeIfAbsent(instanceId, ignored -> new SpecialAttackScheduler(tick, options))
-                .markUsed(attack, tick);
+        schedulers.computeIfAbsent(instanceId, ignored -> new SpecialAttackScheduler(tick, options)).markUsed(attack,
+                tick);
         begin(instanceId, npc, target, attack, canHit, tick, true);
         return attack.delayTicks();
     }

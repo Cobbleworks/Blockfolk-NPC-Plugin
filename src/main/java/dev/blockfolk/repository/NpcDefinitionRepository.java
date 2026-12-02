@@ -34,6 +34,7 @@ import dev.blockfolk.model.CombatProfile;
 import dev.blockfolk.model.SpecialAttackOptions;
 import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
+import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.NpcColor;
 import dev.blockfolk.model.NpcPose;
 import dev.blockfolk.model.StoredLocation;
@@ -52,6 +53,8 @@ public final class NpcDefinitionRepository {
     private final Map<String, NpcDefinition> definitions = new LinkedHashMap<>();
     private final List<String> definitionOrder = new ArrayList<>();
     private final Map<String, Shop> legacyShops = new LinkedHashMap<>();
+    /** Presets whose old temporary inventory was merged in while loading. */
+    private final Set<String> migratedTemporaryInventories = new HashSet<>();
 
     public NpcDefinitionRepository(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -64,6 +67,7 @@ public final class NpcDefinitionRepository {
         definitions.clear();
         definitionOrder.clear();
         legacyShops.clear();
+        migratedTemporaryInventories.clear();
         if (!definitionsFolder.exists() && !definitionsFolder.mkdirs()) {
             plugin.getLogger().warning("Could not create definitions folder.");
             return;
@@ -81,6 +85,10 @@ public final class NpcDefinitionRepository {
             }
         }
         loadOrder();
+        // Saved once in the merged form, so the migration and its warnings run once.
+        for (String key : migratedTemporaryInventories)
+            find(key).ifPresent(this::save);
+        migratedTemporaryInventories.clear();
     }
 
     /**
@@ -178,9 +186,8 @@ public final class NpcDefinitionRepository {
         if (definition.getStoredSpawnpoint() != null) {
             LocationCodec.write(configuration.createSection("spawnpoint"), definition.getStoredSpawnpoint());
         }
-        configuration.set("inventory.contents", Arrays.asList(definition.getInventoryContents()));
-        configuration.set("inventory.initial-temporary-contents",
-                Arrays.asList(definition.getInitialTemporaryInventoryContents()));
+        configuration.set("inventory.contents",
+                Arrays.asList(NpcInventory.toLayout(definition.getStartingInventory())));
         configuration.set("inventory.armor", Arrays.asList(definition.getArmorContents()));
         configuration.set("inventory.main-hand", definition.getMainHand());
         configuration.set("inventory.off-hand", definition.getOffHand());
@@ -342,9 +349,7 @@ public final class NpcDefinitionRepository {
         definition.setResolvedSkin(configuration.getString("skin-url"), configuration.getString("skin-texture-value"),
                 configuration.getString("skin-texture-signature"));
         definition.setStoredSpawnpoint(LocationCodec.readStored(configuration.getConfigurationSection("spawnpoint")));
-        definition.setInventoryContents(readItemArray(configuration, "inventory.contents", 36));
-        definition.setInitialTemporaryInventoryContents(
-                readItemArray(configuration, "inventory.initial-temporary-contents", 27));
+        definition.setStartingInventory(readStartingInventory(configuration, definition.getKey()));
         definition.setArmorContents(readItemArray(configuration, "inventory.armor", 4));
         definition.setMainHand(configuration.getItemStack("inventory.main-hand"));
         definition.setOffHand(configuration.getItemStack("inventory.off-hand"));
@@ -498,6 +503,39 @@ public final class NpcDefinitionRepository {
 
     private static String decodeEventName(String value) {
         return new String(java.util.Base64.getUrlDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    /**
+     * The starting inventory, stored in editor rows. Presets saved before the
+     * temporary inventory merged into it get its items in their first empty slots,
+     * so the Common row (always dropped) fills first.
+     */
+    private ItemStack[] readStartingInventory(YamlConfiguration configuration, String key) {
+        ItemStack[] contents = NpcInventory
+                .fromLayout(readItemArray(configuration, "inventory.contents", NpcInventory.LAYOUT_SIZE));
+        List<ItemStack> legacy = new ArrayList<>();
+        for (ItemStack item : readItemArray(configuration, "inventory.initial-temporary-contents", 27)) {
+            if (!NpcInventory.isEmpty(item))
+                legacy.add(item);
+        }
+        if (legacy.isEmpty())
+            return contents;
+        int free = 0;
+        for (int slot = 0; slot < NpcInventory.SLOTS_PER_ROW; slot++) {
+            if (NpcInventory.isEmpty(contents[slot]))
+                free++;
+        }
+        List<ItemStack> lost = NpcInventory.addToEmptySlots(contents, legacy);
+        migratedTemporaryInventories.add(key);
+        if (legacy.size() > free)
+            plugin.getLogger()
+                    .warning("Preset '" + key + "': " + (legacy.size() - free - lost.size())
+                            + " of its temporary-inventory stacks moved to inventory rows below Common and now drop"
+                            + " at that row's chance.");
+        if (!lost.isEmpty())
+            plugin.getLogger().warning("Preset '" + key + "': " + lost.size()
+                    + " temporary-inventory stacks did not fit its inventory and were removed: " + lost);
+        return contents;
     }
 
     private ItemStack[] readItemArray(YamlConfiguration configuration, String path, int size) {

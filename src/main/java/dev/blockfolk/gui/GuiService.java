@@ -55,7 +55,6 @@ import dev.blockfolk.model.TargetCategory;
 import dev.blockfolk.model.Scene;
 import dev.blockfolk.model.SceneBeat;
 import dev.blockfolk.model.SceneRole;
-import dev.blockfolk.model.LootTier;
 import dev.blockfolk.model.NamedLocation;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcColor;
@@ -200,6 +199,7 @@ public final class GuiService implements Listener {
     private static final int SCENE_BEAT_NEXT_SLOT = 26;
     private static final String AI_TRIGGER_PROMPT_INPUT = "ai_trigger_prompt";
     private static final int AI_TRIGGER_PROMPT_MAX_LENGTH = 2048;
+    private static final int EQUIPMENT_INFO_SLOT = 44;
     private static final Set<Integer> INVENTORY_EDIT_SLOTS = Set.of(1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16,
             17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 45, 46, 47, 48, 50, 51);
 
@@ -565,7 +565,7 @@ public final class GuiService implements Listener {
             return;
         }
         detached.setStoredSpawnLocation(variant.getStoredSpawnLocation());
-        detached.setTemporaryInventoryContents(variant.getTemporaryInventoryContents());
+        detached.setInventoryContents(variant.getInventoryContents());
         instanceRegistry.save(detached);
         instanceRegistry.deleteInstance(variant.getId());
         player.sendMessage(UiText.success("Detached the variant as " + copy.getDisplayName() + " (/bf npc "
@@ -723,8 +723,8 @@ public final class GuiService implements Listener {
                         onOff("Boards vehicles", definition.isAutoBoardVehicles()),
                         onOff("Keeps chunks loaded", definition.isKeepChunksLoaded()), "",
                         GuiItems.hint("Click", "configure"))));
-        inventory.setItem(EDITOR_EQUIPMENT_SLOT, item(Material.CHEST, "Equipment & Loot", List.of(
-                LegacyText.GRAY + "Armor, hands, loot, and temporary inventory", "", GuiItems.hint("Click", "edit"))));
+        inventory.setItem(EDITOR_EQUIPMENT_SLOT, item(Material.CHEST, "Equipment & Inventory", List
+                .of(LegacyText.GRAY + "Armor, hands, and the items it carries", "", GuiItems.hint("Click", "edit"))));
         inventory.setItem(EDITOR_SPAWN_SLOT,
                 item(Material.RED_BED, "Preset Spawnpoint",
                         List.of(LegacyText.WHITE + formatLocation(definition.getStoredSpawnpoint()), "",
@@ -843,7 +843,7 @@ public final class GuiService implements Listener {
         inventory.setItem(PROPERTY_PICKUP_SLOT,
                 GuiItems.toggle(Material.HOPPER, Material.CAULDRON, "Item Pickup", definition.isItemPickup(),
                         "collects nearby dropped items", "ignores dropped items",
-                        List.of("Items go to the instance's temporary inventory")));
+                        List.of("Items go into the NPC's inventory", "and always drop when it dies")));
         inventory.setItem(PROPERTY_VEHICLES_SLOT,
                 GuiItems.toggle(Material.MINECART, Material.RAIL, "Board Vehicles", definition.isAutoBoardVehicles(),
                         "gets into empty minecarts and boats it passes", "ignores minecarts and boats",
@@ -883,25 +883,24 @@ public final class GuiService implements Listener {
     public void openInventoryEditor(Player player, NpcDefinition definition) {
         Inventory inventory = Bukkit.createInventory(
                 new EquipmentHolder(definition.getKey(), equipmentFingerprint(definition)), 54,
-                UiText.title("Equipment & Loot", definition.getDisplayName()));
-        ItemStack[] contents = definition.getInventoryContents();
-        for (int index = 0; index < contents.length; index++) {
-            if (!LootTier.isRowStarterSlot(index)) {
-                inventory.setItem(index, contents[index]);
-            }
-        }
-        for (LootTier tier : LootTier.values()) {
-            inventory.setItem(tier.rowStarterSlot(), item(tier.icon(), tier.displayName(),
-                    List.of(LegacyText.GRAY + "" + tier.dropChancePercent() + "% chance per item slot")));
-        }
+                UiText.title("Equipment & Inventory", definition.getDisplayName()));
+        InventoryRows.fill(inventory, definition.getStartingInventory());
         inventory.setItem(36, label("Helmet", Material.CHAINMAIL_HELMET));
         inventory.setItem(37, label("Chestplate", Material.CHAINMAIL_CHESTPLATE));
         inventory.setItem(38, label("Leggings", Material.CHAINMAIL_LEGGINGS));
         inventory.setItem(39, label("Boots", Material.CHAINMAIL_BOOTS));
         inventory.setItem(41, label("Main Hand", Material.IRON_SWORD));
         inventory.setItem(42, label("Off Hand", Material.SHIELD));
-        inventory.setItem(44, item(Material.BARREL, "Temporary Inventory",
-                List.of(LegacyText.GRAY + "Pre-fill the NPC's carried items", GuiItems.hint("Click", "edit"))));
+        inventory.setItem(EQUIPMENT_INFO_SLOT,
+                item(Material.BOOK, "Inventory",
+                        List.of(LegacyText.GRAY + "The rows above are what the NPC carries.",
+                                LegacyText.GRAY + "It spawns and respawns with these items;",
+                                LegacyText.GRAY + "behaviours and AI may use or give them away.", "",
+                                LegacyText.GRAY + "On death, each item placed here drops at",
+                                LegacyText.GRAY + "its row's chance. Items it picks up,",
+                                LegacyText.GRAY + "mines, or is given always drop.", "",
+                                LegacyText.DARK_GRAY + "Edits reach spawned NPCs in slots",
+                                LegacyText.DARK_GRAY + "they have not changed")));
         ItemStack[] armor = definition.getArmorContents();
         inventory.setItem(45, armor[3]);
         inventory.setItem(46, armor[2]);
@@ -914,21 +913,6 @@ public final class GuiService implements Listener {
                         List.of(LegacyText.GRAY + "Saves, refreshes every instance, and",
                                 LegacyText.GRAY + "returns to the NPC menu",
                                 LegacyText.DARK_GRAY + "Closing the menu also saves")));
-        openInventory(player, inventory);
-    }
-
-    public void openTemporaryInventoryEditor(Player player, NpcDefinition definition) {
-        Inventory inventory = Bukkit.createInventory(
-                new TemporaryInventoryHolder(definition.getKey(),
-                        java.util.Arrays.hashCode(definition.getInitialTemporaryInventoryContents())),
-                36, UiText.title("Temporary Inventory", definition.getDisplayName()));
-        ItemStack[] contents = definition.getInitialTemporaryInventoryContents();
-        for (int slot = 0; slot < contents.length; slot++) {
-            inventory.setItem(slot, contents[slot]);
-        }
-        inventory.setItem(31, item(Material.BARRIER, "Back to Equipment & Loot", List.of()));
-        inventory.setItem(35, item(Material.LIME_DYE, "Save Temporary Inventory",
-                List.of(LegacyText.GRAY + "Used by new and respawned NPCs")));
         openInventory(player, inventory);
     }
 
@@ -1648,8 +1632,8 @@ public final class GuiService implements Listener {
         List<NpcInstance> instances = VariantGuiService.nearestFirst(registryOrder, locations::get, viewer);
         int pages = Math.max(1, (instances.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
-        Inventory inventory = Bukkit.createInventory(new InstancesHolder(definition.getKey(), page,
-                instances.stream().map(NpcInstance::getId).toList()), 54,
+        Inventory inventory = Bukkit.createInventory(
+                new InstancesHolder(definition.getKey(), page, instances.stream().map(NpcInstance::getId).toList()), 54,
                 UiText.title("Variants", definition.getDisplayName()));
         int from = page * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, instances.size());
@@ -1662,8 +1646,8 @@ public final class GuiService implements Listener {
             List<String> lore = new ArrayList<>();
             if (main)
                 lore.add(LegacyText.GOLD + "★ Main NPC");
-            lore.add(LegacyText.WHITE + VariantGuiService.distanceText(location,
-                    instance.getStoredLocation().worldName(), viewer)
+            lore.add(LegacyText.WHITE
+                    + VariantGuiService.distanceText(location, instance.getStoredLocation().worldName(), viewer)
                     + (closest && instances.size() > 1 ? LegacyText.AQUA + " · closest to you" : ""));
             lore.add(LegacyText.GRAY + (location != null && location.getWorld() != null
                     ? formatLocation(location)
@@ -1727,8 +1711,6 @@ public final class GuiService implements Listener {
             handleFightOptionsActionClick(event, player, fightOptionsHolder);
         } else if (holder instanceof EquipmentHolder equipmentHolder) {
             handleEquipmentClick(event, player, equipmentHolder.key());
-        } else if (holder instanceof TemporaryInventoryHolder temporaryHolder) {
-            handleTemporaryInventoryClick(event, player, temporaryHolder);
         } else if (holder instanceof InstancesHolder instancesHolder) {
             handleInstancesClick(event, player, instancesHolder);
         } else if (holder instanceof BehaviourHolder behaviourHolder) {
@@ -1766,7 +1748,9 @@ public final class GuiService implements Listener {
         } else if (holder instanceof ConfirmationHolder confirmationHolder) {
             handleConfirmationClick(event, player, confirmationHolder);
         } else if (holder instanceof NpcInventoryHolder) {
-            // This is a real, editable container. Bukkit handles normal transfers.
+            // A real, editable container: Bukkit handles transfers outside the tier icons.
+            if (isTopInventoryClick(event) && InventoryRows.isIconSlot(event.getRawSlot()))
+                event.setCancelled(true);
         }
     }
 
@@ -1806,8 +1790,8 @@ public final class GuiService implements Listener {
             if (event.getRawSlots().stream().anyMatch(slot -> slot < topSize && !INVENTORY_EDIT_SLOTS.contains(slot))) {
                 event.setCancelled(true);
             }
-        } else if (holder instanceof TemporaryInventoryHolder) {
-            if (event.getRawSlots().stream().anyMatch(slot -> slot < 36 && slot >= 27)) {
+        } else if (holder instanceof NpcInventoryHolder) {
+            if (event.getRawSlots().stream().anyMatch(InventoryRows::isIconSlot)) {
                 event.setCancelled(true);
             }
         } else if (isManagedHolder(holder)) {
@@ -1823,29 +1807,12 @@ public final class GuiService implements Listener {
         }
         if (event.getInventory().getHolder() instanceof NpcInventoryHolder holder) {
             instanceRegistry.findById(holder.instanceId()).ifPresent(instance -> {
+                ItemStack[] contents = InventoryRows.read(event.getInventory());
                 if (behaviourService != null) {
-                    behaviourService.updateTemporaryInventory(instance, event.getInventory().getContents(),
-                            event.getPlayer());
+                    behaviourService.updateInventory(instance, contents, event.getPlayer());
                 } else {
-                    instance.setTemporaryInventoryContents(event.getInventory().getContents());
+                    instance.setInventoryContents(contents);
                 }
-            });
-            return;
-        }
-        if (event.getInventory().getHolder() instanceof TemporaryInventoryHolder holder) {
-            if (event.getPlayer() instanceof Player player && explicitInventorySaves.remove(player.getUniqueId())) {
-                return;
-            }
-            definitionRepository.find(holder.key()).ifPresent(definition -> {
-                if (holder.fingerprint() != java.util.Arrays
-                        .hashCode(definition.getInitialTemporaryInventoryContents())) {
-                    event.getPlayer().sendMessage(UiText.warning(
-                            "Temporary inventory changed while you were editing; your stale copy was not saved."));
-                    return;
-                }
-                definition.setInitialTemporaryInventoryContents(
-                        java.util.Arrays.copyOf(event.getInventory().getContents(), 27));
-                definitionRepository.save(definition);
             });
             return;
         }
@@ -2342,24 +2309,6 @@ public final class GuiService implements Listener {
             return;
         }
         int slot = event.getRawSlot();
-        if (slot == 44) {
-            event.setCancelled(true);
-            definitionRepository.find(key).ifPresent(definition -> {
-                EquipmentHolder holder = (EquipmentHolder) event.getView().getTopInventory().getHolder();
-                if (holder.fingerprint() != equipmentFingerprint(definition)) {
-                    player.sendMessage(UiText.warning(
-                            "Equipment changed while you were editing; review the current version and try again."));
-                    explicitInventorySaves.add(player.getUniqueId());
-                    openInventoryEditor(player, definition);
-                    return;
-                }
-                readEquipmentEditor(event.getView().getTopInventory(), definition);
-                saveRefresh(definition);
-                explicitInventorySaves.add(player.getUniqueId());
-                openTemporaryInventoryEditor(player, definition);
-            });
-            return;
-        }
         if (slot == 53) {
             event.setCancelled(true);
             definitionRepository.find(key).ifPresent(definition -> {
@@ -2380,47 +2329,6 @@ public final class GuiService implements Listener {
         }
         if (!INVENTORY_EDIT_SLOTS.contains(slot)) {
             event.setCancelled(true);
-        }
-    }
-
-    private void handleTemporaryInventoryClick(InventoryClickEvent event, Player player,
-            TemporaryInventoryHolder holder) {
-        if (event.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY
-                || event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
-            event.setCancelled(true);
-            return;
-        }
-        if (!isTopInventoryClick(event)) {
-            return;
-        }
-        int slot = event.getRawSlot();
-        if (slot < 27) {
-            return;
-        }
-        event.setCancelled(true);
-        if (slot != 31 && slot != 35) {
-            return;
-        }
-        NpcDefinition definition = definitionRepository.find(holder.key()).orElse(null);
-        if (definition == null) {
-            player.closeInventory();
-            return;
-        }
-        if (holder.fingerprint() != java.util.Arrays.hashCode(definition.getInitialTemporaryInventoryContents())) {
-            player.sendMessage(UiText.warning(
-                    "Temporary inventory changed while you were editing; review the current version and try again."));
-            explicitInventorySaves.add(player.getUniqueId());
-            openTemporaryInventoryEditor(player, definition);
-            return;
-        }
-        definition.setInitialTemporaryInventoryContents(
-                java.util.Arrays.copyOf(event.getView().getTopInventory().getContents(), 27));
-        definitionRepository.save(definition);
-        explicitInventorySaves.add(player.getUniqueId());
-        if (slot == 31) {
-            openInventoryEditor(player, definition);
-        } else {
-            openEditor(player, definition);
         }
     }
 
@@ -4292,13 +4200,9 @@ public final class GuiService implements Listener {
     }
 
     private void readEquipmentEditor(Inventory inventory, NpcDefinition definition) {
-        ItemStack[] contents = new ItemStack[36];
-        for (int index = 0; index < contents.length; index++) {
-            if (!LootTier.isRowStarterSlot(index)) {
-                contents[index] = inventory.getItem(index);
-            }
-        }
-        definition.setInventoryContents(contents);
+        ItemStack[] before = definition.getStartingInventory();
+        definition.setStartingInventory(InventoryRows.read(inventory));
+        instanceRegistry.rebaseInventories(definition, before);
         definition.setArmorContents(new ItemStack[]{inventory.getItem(48), inventory.getItem(47), inventory.getItem(46),
                 inventory.getItem(45)});
         definition.setMainHand(inventory.getItem(50));
@@ -4306,7 +4210,7 @@ public final class GuiService implements Listener {
     }
 
     private int equipmentFingerprint(NpcDefinition definition) {
-        int result = java.util.Arrays.hashCode(definition.getInventoryContents());
+        int result = java.util.Arrays.hashCode(definition.getStartingInventory());
         result = 31 * result + java.util.Arrays.hashCode(definition.getArmorContents());
         result = 31 * result + java.util.Objects.hashCode(definition.getMainHand());
         return 31 * result + java.util.Objects.hashCode(definition.getOffHand());
@@ -4808,9 +4712,6 @@ public final class GuiService implements Listener {
     }
 
     private record EquipmentHolder(String key, int fingerprint) implements GuiHolder {
-    }
-
-    private record TemporaryInventoryHolder(String key, int fingerprint) implements GuiHolder {
     }
 
     /** {@code order} is the variants as shown, so clicks match their icons. */

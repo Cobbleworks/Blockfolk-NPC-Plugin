@@ -2,6 +2,7 @@ package dev.blockfolk.repository;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -12,11 +13,13 @@ import java.util.Map;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import dev.blockfolk.ai.CharacterSection;
 import dev.blockfolk.model.BehaviourEvent;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.StoredLocation;
 import dev.blockfolk.util.LocationCodec;
 
@@ -26,6 +29,8 @@ public final class NpcInstanceRepository {
     private final DebouncedYamlWriter writer;
     private final JavaPlugin plugin;
     private final Map<String, Map<String, Object>> preservedMalformed = new LinkedHashMap<>();
+    /** Instances saved before their inventory was saved with them. */
+    private final java.util.Set<UUID> withoutStoredInventory = new java.util.HashSet<>();
 
     public NpcInstanceRepository(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -36,6 +41,7 @@ public final class NpcInstanceRepository {
     public List<NpcInstance> loadAll() {
         List<NpcInstance> instances = new ArrayList<>();
         preservedMalformed.clear();
+        withoutStoredInventory.clear();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection root = configuration.getConfigurationSection("instances");
         if (root == null) {
@@ -61,6 +67,10 @@ public final class NpcInstanceRepository {
                 NpcInstance instance = new NpcInstance(UUID.fromString(key), definitionKey, location,
                         spawnLocation == null ? location : spawnLocation, section.getLong("respawn-at", 0L));
                 readOverrides(section, instance);
+                if (section.isList("inventory"))
+                    instance.setInventoryContents(readInventory(section.getList("inventory")));
+                else
+                    withoutStoredInventory.add(instance.getId());
                 instances.add(instance);
             } catch (IllegalArgumentException exception) {
                 preserveMalformed(key, section, exception.getMessage());
@@ -88,8 +98,26 @@ public final class NpcInstanceRepository {
             if (instance.isAwaitingRespawn())
                 section.set("respawn-at", instance.getRespawnAtEpochMillis());
             writeOverrides(section, instance);
+            section.set("inventory", Arrays.asList(instance.getInventoryContents()));
         }
         return configuration;
+    }
+
+    /**
+     * Whether {@code instance} was loaded without a saved inventory, as instances
+     * saved by older versions are; those start from their preset's inventory.
+     */
+    public boolean lacksStoredInventory(UUID instance) {
+        return withoutStoredInventory.contains(instance);
+    }
+
+    static ItemStack[] readInventory(List<?> values) {
+        ItemStack[] contents = new ItemStack[NpcInventory.SIZE];
+        for (int slot = 0; slot < Math.min(values.size(), contents.length); slot++) {
+            if (values.get(slot) instanceof ItemStack item)
+                contents[slot] = item;
+        }
+        return contents;
     }
 
     /**

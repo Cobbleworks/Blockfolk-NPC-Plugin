@@ -22,11 +22,11 @@ import dev.blockfolk.runtime.NpcInstanceRegistry;
 
 /**
  * Lets other plugins work with the persistent NPCs administrators placed: find
- * them, read and change their temporary inventory, and let them speak or move
- * their arm, and borrow them for a while to walk them somewhere. NPCs are
- * addressed by their persistent instance UUID. Every method uses only Bukkit
- * and JDK types, so callers can resolve it by reflection without bundling
- * Blockfolk. Call on the server thread.
+ * them, read and change their inventory, and let them speak or move their arm,
+ * and borrow them for a while to walk them somewhere. NPCs are addressed by
+ * their persistent instance UUID. Every method uses only Bukkit and JDK types,
+ * so callers can resolve it by reflection without bundling Blockfolk. Call on
+ * the server thread.
  */
 public final class NpcService implements Listener {
 
@@ -130,25 +130,43 @@ public final class NpcService implements Listener {
     }
 
     /**
-     * A copy of the NPC's 27 temporary inventory slots, or null when there is no
-     * such NPC.
+     * A copy of the NPC's inventory: {@code NpcInventory.SIZE} slots, row by row
+     * from the Common row of its Equipment & Inventory editor. Null when there is
+     * no such NPC.
      */
-    public ItemStack[] getTemporaryInventory(UUID npc) {
+    public ItemStack[] getInventory(UUID npc) {
         requireMainThread();
-        return npc == null ? null : registry.findById(npc).map(NpcInstance::getTemporaryInventoryContents).orElse(null);
+        return npc == null ? null : registry.findById(npc).map(NpcInstance::getInventoryContents).orElse(null);
     }
 
     /**
-     * Replaces the NPC's temporary inventory and runs its Receive Item and Drop
-     * Item behaviours for what changed. {@code counterpart} names who or what the
-     * items came from or went to (for example "the casino") and may be null.
-     * Returns false when there is no such NPC.
+     * Replaces the NPC's inventory and runs its Receive Item and Drop Item
+     * behaviours for what changed. {@code contents} replaces only as many slots as
+     * it holds, so a shorter array leaves the later slots alone.
+     * {@code counterpart} names who or what the items came from or went to (for
+     * example "the casino") and may be null. Returns false when there is no such
+     * NPC.
      */
-    public boolean setTemporaryInventory(UUID npc, ItemStack[] contents, String counterpart) {
+    public boolean setInventory(UUID npc, ItemStack[] contents, String counterpart) {
         return resolve(npc).map(found -> {
-            behaviours.exchangeTemporaryInventory(found.instance(), contents, counterpart);
+            behaviours.exchangeInventory(found.instance(), contents, counterpart);
             return true;
         }).orElse(false);
+    }
+
+    /**
+     * Same as {@link #getInventory}; kept for plugins written before the temporary
+     * inventory became the NPC's one inventory.
+     */
+    @Deprecated
+    public ItemStack[] getTemporaryInventory(UUID npc) {
+        return getInventory(npc);
+    }
+
+    /** Same as {@link #setInventory}; kept for older callers. */
+    @Deprecated
+    public boolean setTemporaryInventory(UUID npc, ItemStack[] contents, String counterpart) {
+        return setInventory(npc, contents, counterpart);
     }
 
     /**

@@ -324,8 +324,9 @@ class NpcSpecialAttackServiceTest {
         assertFalse(
                 local.onSuccessfulWeaponHit(instanceId, token, npc.entity, target.entity, options, victim -> true, 67));
         assertEquals(16, target.health);
-        assertEquals(0, local.useAbility(instanceId, npc.entity, target.entity, charge.key(), options, victim -> true,
-                67), "scripted casts ignore the cooldown");
+        assertEquals(0,
+                local.useAbility(instanceId, npc.entity, target.entity, charge.key(), options, victim -> true, 67),
+                "scripted casts ignore the cooldown");
     }
 
     @Test

@@ -175,7 +175,7 @@ class NpcDefinitionTest {
     @Test
     void copyPreservesEveryVisibleProperty() {
         NpcDefinition source = NpcDefinition.create("Guard");
-        source.setInitialTemporaryInventoryContents(new ItemStack[27]);
+        source.setStartingInventory(new ItemStack[3]);
         source.setShowName(false);
         source.setLookAtPlayer(false);
         source.setItemPickup(true);
@@ -201,7 +201,7 @@ class NpcDefinitionTest {
         assertEquals(NpcColor.BLUE, copy.getColor());
         assertEquals(source.getBehaviourActions(BehaviourEvent.RIGHT_CLICK),
                 copy.getBehaviourActions(BehaviourEvent.RIGHT_CLICK));
-        assertEquals(27, copy.getInitialTemporaryInventoryContents().length);
+        assertEquals(NpcInventory.SIZE, copy.getStartingInventory().length);
     }
 
     @Test
@@ -225,14 +225,14 @@ class NpcDefinitionTest {
     }
 
     @Test
-    void temporaryInventoryTemplateKeepsTwentySevenIndependentSlots() {
+    void startingInventoryKeepsEveryRowSlotIndependent() {
         NpcDefinition definition = NpcDefinition.create("Guard");
         ItemStack[] template = new ItemStack[3];
-        definition.setInitialTemporaryInventoryContents(template);
+        definition.setStartingInventory(template);
 
-        ItemStack[] contents = definition.getInitialTemporaryInventoryContents();
-        assertEquals(27, contents.length);
+        ItemStack[] contents = definition.getStartingInventory();
+        assertEquals(NpcInventory.SIZE, contents.length);
         assertNotSame(template, contents);
-        assertNotSame(contents, definition.getInitialTemporaryInventoryContents());
+        assertNotSame(contents, definition.getStartingInventory());
     }
 }

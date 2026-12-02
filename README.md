@@ -140,7 +140,7 @@ API usage may incur charges under the selected provider's terms. Keep the API ke
 
 ## **Configuration**
 
-The default `config.yml` controls input timeouts, proximity transition cooldowns, MineSkin access, OpenRouter requests, AI throttling, conversation history, perception limits, mining limits, and temporary-inventory capacity.
+The default `config.yml` controls input timeouts, proximity transition cooldowns, MineSkin access, OpenRouter requests, AI throttling, conversation history, perception limits, and mining limits.
 
 | Setting                                 | Purpose                                                                    |
 | --------------------------------------- | -------------------------------------------------------------------------- |

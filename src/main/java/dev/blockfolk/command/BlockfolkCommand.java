@@ -367,15 +367,10 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
                     return false;
                 guiService.openFightingEditor(player, definition);
             }
-            case "equipment" -> {
+            case "equipment", "inventory" -> {
                 if (args.length != 3)
                     return false;
                 guiService.openInventoryEditor(player, definition);
-            }
-            case "inventory" -> {
-                if (args.length != 3)
-                    return false;
-                guiService.openTemporaryInventoryEditor(player, definition);
             }
             case "delete" -> {
                 if (args.length != 3)

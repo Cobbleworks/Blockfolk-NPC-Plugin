@@ -2114,7 +2114,7 @@ public final class AiControlService {
     }
 
     private void appendInventory(StringBuilder out, NpcInstance instance) {
-        ItemStack[] contents = instance.getTemporaryInventoryContents();
+        ItemStack[] contents = instance.getInventoryContents();
         boolean heading = false;
         for (int slot = 0; slot < contents.length; slot++) {
             ItemStack item = contents[slot];
@@ -2122,7 +2122,7 @@ public final class AiControlService {
                 continue;
             }
             if (!heading) {
-                out.append("Temporary inventory:\n");
+                out.append("Inventory:\n");
                 heading = true;
             }
             out.append("- inventory_slot_").append(slot + 1).append(": ").append(item.getAmount()).append(' ')
@@ -2131,7 +2131,7 @@ public final class AiControlService {
     }
 
     private static boolean hasInventoryItems(NpcInstance instance) {
-        for (ItemStack item : instance.getTemporaryInventoryContents()) {
+        for (ItemStack item : instance.getInventoryContents()) {
             if (item != null && !item.getType().isAir() && item.getAmount() > 0) {
                 return true;
             }

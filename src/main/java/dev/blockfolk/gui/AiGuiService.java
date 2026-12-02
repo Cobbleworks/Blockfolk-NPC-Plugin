@@ -626,13 +626,13 @@ final class AiGuiService {
             case INTERACT -> "Uses nearby buttons, levers, or containers";
             case MOVE_TO -> "Walks to a known location, player, NPC, or entity";
             case MINE_BLOCKS -> "Mines nearby resources; collects drops when item pickup is enabled";
-            case HARVEST -> "Harvests and plants nearby crops using seeds from Temporary Inventory";
+            case HARVEST -> "Harvests and plants nearby crops using seeds it carries";
             case RETURN_HOME -> "Walks back to this instance's respawn location";
             case START_ROUTE -> "Starts one of this NPC's routes, resumes or pauses the current one";
             case PAUSE_ROUTE -> "Pauses the route this instance is walking";
             case REMEMBER_FACT -> "Saves a durable fact for future conversations";
             case REMEMBER_LOCATION -> "Saves this NPC's position with a label for all NPCs to use";
-            case DROP_ITEM -> "Drops a carried item from Temporary Inventory";
+            case DROP_ITEM -> "Drops an item it carries";
             case ENTER_VEHICLE -> "Gets into a nearby minecart or boat, or out again";
             case EXIT_VEHICLE -> "Gets out of the minecart or boat it is riding";
             case DO_NOTHING -> "Takes no action when a response is not needed";

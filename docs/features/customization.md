@@ -11,7 +11,7 @@ Click the NPC head in the preset editor to open **NPC Properties**, where you ca
 | Pushable | Allows players to move the NPC by colliding with it. |
 | Show Name | Displays the name hologram above the NPC. |
 | Look at Player | Turns toward the nearest player with a subtle body turn. |
-| Item Pickup | Collects nearby item entities into that instance's temporary inventory. |
+| Item Pickup | Collects nearby item entities into that instance's inventory. Picked-up items always drop when it dies. |
 | Board Vehicles | Gets into an empty minecart or boat it walks or stands next to, including while following a route. Off by default. |
 | Keep Chunks Loaded | Keeps the chunks around each instance loaded as it moves, so it keeps walking with no player nearby. Off by default. |
 | Pose | Standing, Crouching, Sleeping, Sitting, Swimming / Crawling, or Fall Flying. |
@@ -59,25 +59,30 @@ The setting also keeps the NPC's pathfinding running when no player is within th
 
 How many chunks each NPC keeps loaded is set by `chunk-loading.radius` in `config.yml`: `0` is only its own chunk, `1` (the default) a 3×3 area, up to `3` for 7×7. Every loaded chunk costs server performance, so enable the setting only for presets that need it. Turning it off, deleting the NPC, or a pending respawn releases its chunks.
 
-## Equipment & Loot
+## Equipment & Inventory
 
-The **Equipment & Loot** editor stores helmet, chestplate, leggings, boots, main-hand item, and off-hand item. Select **Save Equipment & Loot** to persist the contents and refresh every spawned instance.
+The **Equipment & Inventory** editor stores helmet, chestplate, leggings, boots, main-hand item, and off-hand item, and above them the NPC's inventory. Select **Save & Back** to persist the contents; closing the menu also saves.
 
-![Blockfolk equipment and loot editor](../screenshots/screenshot-equipment-menu.jpeg)
+![Blockfolk equipment and inventory editor](../screenshots/screenshot-equipment-menu.jpeg)
 
-## Loot
+## Inventory
 
-The upper part of the equipment editor is a loot table. Every filled slot rolls independently when the NPC dies. Rows use these chances:
+The four upper rows are the NPC's inventory: 32 slots, eight per row. What you place there is what each instance starts with when it spawns or respawns. At runtime, items the NPC picks up, mines, harvests, takes from containers, or is given land in the first empty slot. Behaviours and AI can use, store, drop, or hand over any of it, including the items you placed.
 
-| Tier | Chance per filled slot |
+When the NPC dies, every slot is dropped or kept on its own:
+
+- An item you placed drops at its row's chance, rolled once per slot.
+- Anything the NPC gained always drops, whichever row it sits in. If a placed stack grew, the added items always drop and only the original amount rolls.
+
+| Row | Chance for placed items |
 | --- | ---: |
 | Common | 100% |
 | Uncommon | 50% |
 | Rare | 25% |
 | Legendary | 10% |
 
-Loot is separate from the armor and held-item slots below it.
+Each instance's inventory is saved in `instances.yml`, so it survives restarts. Editing the rows updates spawned instances only in the slots they have not changed since they spawned; slots they emptied, filled, or swapped keep what they hold until the next respawn.
 
-## Temporary inventory
+Armor and held items are separate from the inventory and never drop.
 
-Every instance can carry a temporary 27-slot inventory at runtime. Item pickup and several AI capabilities use it. Click the barrel in **Equipment & Loot** to pre-fill a preset's temporary inventory. New and respawned instances start with these items; existing active instances keep their current contents. Changes in this editor save when you leave it. The preset's **Temporary Inventory** AI option controls whether AI can perceive and manipulate those contents.
+Presets saved by earlier versions had a separate temporary inventory. When the plugin loads them, its items move into the first empty inventory slots. The Common row fills first, so they keep dropping on death; any that spill into later rows drop at that row's chance, and the server log names the preset.

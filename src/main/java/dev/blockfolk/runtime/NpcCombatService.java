@@ -44,7 +44,7 @@ import dev.blockfolk.model.AttackReaction;
 import dev.blockfolk.model.CombatProfile;
 import dev.blockfolk.model.FightOptions;
 import dev.blockfolk.model.TargetCategory;
-import dev.blockfolk.model.LootTier;
+import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.WalkingSpeed;
@@ -521,25 +521,11 @@ public final class NpcCombatService implements Listener {
         }
         event.getDrops().clear();
         NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
-        if (definition != null) {
-            ItemStack[] contents = definition.getInventoryContents();
-            for (int slot = 0; slot < contents.length; slot++) {
-                if (LootTier.isRowStarterSlot(slot)) {
-                    continue;
-                }
-                ItemStack item = contents[slot];
-                LootTier tier = LootTier.forInventorySlot(slot);
-                if (item != null && !item.getType().isAir() && item.getAmount() > 0
-                        && tier.shouldDrop(ThreadLocalRandom.current().nextDouble())) {
-                    event.getDrops().add(item);
-                }
-            }
-        }
-        for (ItemStack item : instance.getTemporaryInventoryContents()) {
-            if (item != null && !item.getType().isAir() && item.getAmount() > 0) {
-                event.getDrops().add(item);
-            }
-        }
+        // Starting items roll their row's chance; anything the NPC gained always drops.
+        ItemStack[] start = definition == null ? null : definition.getStartingInventory();
+        event.getDrops().addAll(NpcInventory.deathDrops(start, instance.getInventoryContents(),
+                ThreadLocalRandom.current()::nextDouble));
+        instance.setInventoryContents(null);
         event.setDroppedExp(definition == null ? 0 : definition.getCombatProfile().droppedExperience());
         clearState(instance, CombatExitReason.NPC_DIED);
         threats.remove(instance.getId());

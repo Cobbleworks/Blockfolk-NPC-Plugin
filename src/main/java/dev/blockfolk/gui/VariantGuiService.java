@@ -129,9 +129,9 @@ public final class VariantGuiService implements Listener {
     }
 
     /**
-     * The name a variant is listed under: its label, else "Main" for the first
-     * of its preset's variants and "Variant N" for the others. {@code index} is
-     * its place in registry order, not in a sorted list.
+     * The name a variant is listed under: its label, else "Main" for the first of
+     * its preset's variants and "Variant N" for the others. {@code index} is its
+     * place in registry order, not in a sorted list.
      */
     public static String variantName(NpcInstance instance, int index) {
         if (instance.getLabel() != null)
@@ -147,8 +147,8 @@ public final class VariantGuiService implements Listener {
     }
 
     /**
-     * Variants in the viewer's world first, nearest first; those elsewhere
-     * follow in their original order.
+     * Variants in the viewer's world first, nearest first; those elsewhere follow
+     * in their original order.
      */
     public static <T> List<T> nearestFirst(List<T> variants, Function<T, Location> where, Location from) {
         World world = from.getWorld();
