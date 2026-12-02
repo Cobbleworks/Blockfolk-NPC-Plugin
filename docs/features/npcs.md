@@ -42,6 +42,14 @@ A variant is the same character in another place. It shares its identity with th
 | **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
 | **AI Character** | Its own text for any of the five AI Character sections, such as local knowledge about the village. Only available while the preset's AI Behaviour is on. |
 
+### Main NPC and finding a variant
+
+One variant is the **main NPC**, marked with a ★ in the list: the oldest copy, until you click **Make Main** in another variant's editor. When the main one is removed, the next oldest takes over. Sneak-right-clicking the main NPC in the world opens the preset editor. Sneak-right-clicking any other variant opens that variant's editor, so you always land on the copy you clicked. Click the head at the top of a variant editor to get to the preset editor from there. `/bf npc <name> tp` goes to the main NPC.
+
+Unlabeled variants are listed as **Main** and **Variant 1**, **Variant 2**, and so on, in the order they were spawned.
+
+The **Variants** list shows the variants nearest to you first, with their distance (**12 blocks away**). The closest one glows and says **closest to you**. Variants in other worlds come last, with the world they are in.
+
 Each variant's tooltip shows which skin, behaviour, and AI character it uses. **Reset to Preset** in the variant editor drops its own skin, behaviour rows, and AI Character sections after a confirmation; its label and spawn point stay.
 
 - Left-click opens the variant editor.

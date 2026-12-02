@@ -561,6 +561,35 @@ public final class NpcInstanceRegistry implements Listener {
                 .toList();
     }
 
+    /**
+     * A preset's main variant is the first of its variants in registry order:
+     * the oldest, unless another was made main. instances.yml keeps that order,
+     * and removing the main one passes the role to the next.
+     */
+    public Optional<NpcInstance> findMain(String definitionKey) {
+        return instances.values().stream().filter(instance -> instance.getDefinitionKey().equals(definitionKey))
+                .findFirst();
+    }
+
+    public boolean isMain(NpcInstance instance) {
+        return findMain(instance.getDefinitionKey()).filter(main -> main == instance).isPresent();
+    }
+
+    /** Moves a variant ahead of its siblings so it becomes its preset's main one. */
+    public boolean makeMain(NpcInstance instance) {
+        if (instances.get(instance.getId()) != instance)
+            return false;
+        if (isMain(instance))
+            return true;
+        Map<UUID, NpcInstance> reordered = new LinkedHashMap<>();
+        reordered.put(instance.getId(), instance);
+        reordered.putAll(instances);
+        instances.clear();
+        instances.putAll(reordered);
+        instanceRepository.saveAll(instances.values());
+        return true;
+    }
+
     public boolean deleteInstance(UUID instanceId) {
         NpcInstance instance = instances.remove(instanceId);
         if (instance == null) {

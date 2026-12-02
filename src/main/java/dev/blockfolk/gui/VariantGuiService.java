@@ -1,16 +1,19 @@
 package dev.blockfolk.gui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -67,6 +70,7 @@ public final class VariantGuiService implements Listener {
     private static final int RESET_SLOT = 18;
     private static final int EDITOR_BACK_SLOT = 22;
     private static final int DETACH_SLOT = 26;
+    private static final int MAIN_SLOT = 20;
     /** The five sections sit in slots 11-15 of the AI Character menu. */
     private static final int AI_FIRST_SECTION_SLOT = 11;
     private static final int AI_BACK_SLOT = 22;
@@ -79,6 +83,7 @@ public final class VariantGuiService implements Listener {
     private final ChatInputService input;
     private final SkinResolver skinResolver;
     private final BiConsumer<Player, NpcDefinition> openVariantList;
+    private final BiConsumer<Player, NpcDefinition> openMainMenu;
     private final VariantAction openBehaviour;
     private final VariantAction beginDetach;
     private final Map<UUID, String> pendingSkinUrls = new HashMap<>();
@@ -111,20 +116,61 @@ public final class VariantGuiService implements Listener {
 
     public VariantGuiService(Plugin plugin, NpcDefinitionRepository definitions, NpcInstanceRegistry instances,
             ChatInputService input, SkinResolver skinResolver, BiConsumer<Player, NpcDefinition> openVariantList,
-            VariantAction openBehaviour, VariantAction beginDetach) {
+            BiConsumer<Player, NpcDefinition> openMainMenu, VariantAction openBehaviour, VariantAction beginDetach) {
         this.plugin = plugin;
         this.definitions = definitions;
         this.instances = instances;
         this.input = input;
         this.skinResolver = skinResolver;
         this.openVariantList = openVariantList;
+        this.openMainMenu = openMainMenu;
         this.openBehaviour = openBehaviour;
         this.beginDetach = beginDetach;
     }
 
-    /** The name a variant is listed under: its label, else "Variant N". */
+    /**
+     * The name a variant is listed under: its label, else "Main" for the first
+     * of its preset's variants and "Variant N" for the others. {@code index} is
+     * its place in registry order, not in a sorted list.
+     */
     public static String variantName(NpcInstance instance, int index) {
-        return instance.getLabel() != null ? instance.getLabel() : "Variant " + (index + 1);
+        if (instance.getLabel() != null)
+            return instance.getLabel();
+        return index <= 0 ? "Main" : "Variant " + index;
+    }
+
+    /** {@link #variantName(NpcInstance, int)} with its place looked up. */
+    public String nameOf(NpcInstance instance) {
+        List<NpcInstance> siblings = instances.findAll().stream()
+                .filter(other -> other.getDefinitionKey().equals(instance.getDefinitionKey())).toList();
+        return variantName(instance, Math.max(0, siblings.indexOf(instance)));
+    }
+
+    /**
+     * Variants in the viewer's world first, nearest first; those elsewhere
+     * follow in their original order.
+     */
+    public static <T> List<T> nearestFirst(List<T> variants, Function<T, Location> where, Location from) {
+        World world = from.getWorld();
+        Map<T, Double> distances = new HashMap<>();
+        for (T variant : variants) {
+            Location location = where.apply(variant);
+            if (world != null && location != null && world.equals(location.getWorld()))
+                distances.put(variant, location.distanceSquared(from));
+        }
+        List<T> sorted = new ArrayList<>(variants);
+        sorted.sort(Comparator.comparingDouble(variant -> distances.getOrDefault(variant, Double.MAX_VALUE)));
+        return sorted;
+    }
+
+    /** "12 blocks away", or the world it is in when that is not the viewer's. */
+    public static String distanceText(Location where, String worldName, Location from) {
+        if (where == null || where.getWorld() == null || !where.getWorld().equals(from.getWorld()))
+            return "In " + worldName;
+        long blocks = Math.round(where.distance(from));
+        if (blocks < 2)
+            return "Right here";
+        return blocks + " blocks away";
     }
 
     /** One-line summaries of what a variant overrides, for list lore. */
@@ -163,18 +209,23 @@ public final class VariantGuiService implements Listener {
     }
 
     public void open(Player player, NpcDefinition definition, NpcInstance instance) {
-        List<NpcInstance> siblings = new ArrayList<>(instances.findByDefinition(definition));
-        String name = variantName(instance, Math.max(0, siblings.indexOf(instance)));
+        String name = nameOf(instance);
+        boolean main = instances.isMain(instance);
         Inventory inventory = Bukkit.createInventory(new EditorHolder(definition.getKey(), instance.getId()), 27,
                 UiText.title("Variant", definition.getDisplayName() + " · " + name));
 
         List<String> info = new ArrayList<>();
+        if (main)
+            info.add(LegacyText.GOLD + "★ Main NPC");
         info.add(LegacyText.DARK_GRAY + instance.getId().toString());
         info.add(LegacyText.GRAY + formatLocation(instance.getStoredLocation()));
         info.add("");
         info.add(LegacyText.GRAY + "Shares name, equipment, AI settings, memories,");
         info.add(LegacyText.GRAY + "and combat with " + LegacyText.WHITE + definition.getDisplayName());
+        info.add("");
+        info.add(GuiItems.hint("Click", "open the main NPC menu"));
         inventory.setItem(INFO_SLOT, variantIcon(instance, definition, name, info));
+        inventory.setItem(MAIN_SLOT, mainItem(definition, instance, main));
 
         inventory.setItem(LABEL_SLOT,
                 GuiItems.item(Material.NAME_TAG, "Label",
@@ -245,6 +296,21 @@ public final class VariantGuiService implements Listener {
         lore.add(GuiItems.hint("Click", "edit this variant's AI character"));
         ItemStack icon = GuiItems.item(Material.KNOWLEDGE_BOOK, "AI Character", lore);
         return own == 0 ? icon : GuiItems.glint(icon);
+    }
+
+    private ItemStack mainItem(NpcDefinition definition, NpcInstance instance, boolean main) {
+        if (main)
+            return GuiItems.glint(GuiItems.item(Material.NETHER_STAR, LegacyText.GOLD + "Main NPC",
+                    List.of(LegacyText.GRAY + "Sneak-right-clicking it opens the",
+                            LegacyText.GRAY + "main NPC menu; other variants open",
+                            LegacyText.GRAY + "their own editor",
+                            LegacyText.DARK_GRAY + "Make another variant main to move this")));
+        String current = instances.findMain(definition.getKey()).map(this::nameOf).orElse("None");
+        return GuiItems.item(Material.NETHER_STAR, "Make Main",
+                List.of(LegacyText.GRAY + "Main now: " + LegacyText.WHITE + current,
+                        LegacyText.DARK_GRAY + "Sneak-right-clicking the main NPC opens",
+                        LegacyText.DARK_GRAY + "the main NPC menu instead of its own editor", "",
+                        GuiItems.hint("Click", "make this variant the main NPC")));
     }
 
     private ItemStack resetItem(NpcInstance instance) {
@@ -482,6 +548,17 @@ public final class VariantGuiService implements Listener {
                     player.sendMessage(UiText.error("Could not teleport to the variant; its world may not be loaded."));
             }
             case EDITOR_BACK_SLOT -> openVariantList.accept(player, definition);
+            case INFO_SLOT -> openMainMenu.accept(player, definition);
+            case MAIN_SLOT -> {
+                if (instances.isMain(instance))
+                    return;
+                if (instances.makeMain(instance)) {
+                    GuiItems.click(player);
+                    player.sendMessage(UiText.success("This variant is now the main " + definition.getDisplayName()
+                            + "; sneak-right-click it for the main NPC menu."));
+                }
+                open(player, definition, instance);
+            }
             default -> {
             }
         }

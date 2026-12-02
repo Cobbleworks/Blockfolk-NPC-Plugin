@@ -67,6 +67,7 @@ class BeautyQuestsClickTest {
         when(server.getPluginManager()).thenReturn(manager);
         when(entity.getEntityId()).thenReturn(42);
         when(instances.findByEntityId(42)).thenReturn(Optional.of(instance));
+        when(instances.isMain(instance)).thenReturn(true);
         when(definitions.find("guard")).thenReturn(Optional.of(new NpcDefinition("guard")));
 
         behaviours = spy(new NpcBehaviourService(plugin, definitions, instances, null, null, 0));

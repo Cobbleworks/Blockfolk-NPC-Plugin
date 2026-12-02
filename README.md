@@ -161,7 +161,7 @@ Btw: If `plugins/Blockfolk/<world-name>.md` exists, its Markdown is appended as 
 
 A preset stores shared appearance and behavior. Each spawned instance has its own persistent UUID, position, inventory, conversation state, and respawn deadline. Editing a preset updates its spawned copies while preserving the identities used by integrations.
 
-The **Manage Instances** menu provides shortcuts for teleporting to an NPC, moving it and its respawn point, or removing it with confirmation. Shift-right-clicking a spawned NPC opens its preset editor directly.
+The **Manage Instances** menu provides shortcuts for teleporting to an NPC, moving it and its respawn point, or removing it with confirmation. Shift-right-clicking the main NPC opens its preset editor directly; shift-right-clicking any other variant opens that variant's editor.
 
 ### **Behaviors and Routes**
 

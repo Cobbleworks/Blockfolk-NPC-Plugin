@@ -16,6 +16,8 @@ Notable changes to Blockfolk are documented in GitHub release notes.
 
 ### Changed
 
+- **Sneak-right-click opens the variant you clicked.** Each preset has one **main NPC** (the oldest variant, or the one picked with **Make Main** in the variant editor). Sneak-right-clicking it still opens the preset editor; sneak-right-clicking any other variant opens that variant's editor. The head at the top of the variant editor leads to the preset editor. Unlabeled variants are now listed as **Main**, **Variant 1**, **Variant 2**, …
+- **Variants list shows the nearest first.** Each variant shows how far away it is, and the closest one glows. Variants in other worlds come last.
 - **Abilities open on a dashboard.** Shape, Effects, Look & Sound, and Casting each have a colored column like the NPC and Scene menus. Shape, Effects, and Casting group related controls into rows. Middle-click or right-click the ability icon to rename it. The world preview links back to the editor.
 - **Use Ability ignores cooldowns.** A scripted cast now always goes off, even while the ability is cooling down. It still starts the cooldown for the NPC's automatic casts.
 - **Blink moved to Shape.** The Dash ability's **Blink** toggle now sits with the other Dash settings in **Shape** instead of **Casting**.

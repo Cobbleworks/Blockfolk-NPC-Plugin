@@ -259,7 +259,7 @@ public final class GuiService implements Listener {
         this.creationDialog = new NpcCreationDialog(plugin, definitionRepository, instanceRegistry, this::openEditor,
                 this::updateSkin);
         this.variantGuiService = new VariantGuiService(plugin, definitionRepository, instanceRegistry, chatInputService,
-                skinResolver, (player, definition) -> openInstances(player, definition, 0),
+                skinResolver, (player, definition) -> openInstances(player, definition, 0), this::openEditor,
                 (player, definition, variant) -> openBehaviours(player, definition, variant, 0), this::beginDetach);
         this.aiGuiService.setSceneTriggerCheck(
                 definition -> sceneRepository.findAll().stream().flatMap(scene -> scene.getRoles().stream())
@@ -1148,9 +1148,7 @@ public final class GuiService implements Listener {
     }
 
     private String variantName(NpcInstance variant) {
-        List<NpcInstance> siblings = new ArrayList<>(instanceRegistry.findAll().stream()
-                .filter(instance -> instance.getDefinitionKey().equals(variant.getDefinitionKey())).toList());
-        return VariantGuiService.variantName(variant, Math.max(0, siblings.indexOf(variant)));
+        return variantGuiService.nameOf(variant);
     }
 
     private List<String> sceneRolesLore(NpcDefinition definition) {
@@ -1641,18 +1639,34 @@ public final class GuiService implements Listener {
     }
 
     public void openInstances(Player player, NpcDefinition definition, int requestedPage) {
-        List<NpcInstance> instances = new ArrayList<>(instanceRegistry.findByDefinition(definition));
+        // Registry order decides the names (the first is the main one); the list
+        // itself shows the nearest variants first.
+        List<NpcInstance> registryOrder = new ArrayList<>(instanceRegistry.findByDefinition(definition));
+        Map<NpcInstance, Location> locations = new HashMap<>();
+        registryOrder.forEach(instance -> locations.put(instance, instanceRegistry.currentLocation(instance)));
+        Location viewer = player.getLocation();
+        List<NpcInstance> instances = VariantGuiService.nearestFirst(registryOrder, locations::get, viewer);
         int pages = Math.max(1, (instances.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(requestedPage, pages - 1));
-        Inventory inventory = Bukkit.createInventory(new InstancesHolder(definition.getKey(), page), 54,
+        Inventory inventory = Bukkit.createInventory(new InstancesHolder(definition.getKey(), page,
+                instances.stream().map(NpcInstance::getId).toList()), 54,
                 UiText.title("Variants", definition.getDisplayName()));
         int from = page * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, instances.size());
         for (int index = from; index < to; index++) {
             NpcInstance instance = instances.get(index);
+            Location location = locations.get(instance);
+            boolean closest = index == 0 && location != null && location.getWorld() != null
+                    && location.getWorld().equals(viewer.getWorld());
             List<String> lore = new ArrayList<>();
-            lore.add(LegacyText.DARK_GRAY + instance.getId().toString());
-            lore.add(LegacyText.GRAY + formatLocation(instance.getStoredLocation()));
+            if (registryOrder.size() > 1 && registryOrder.getFirst() == instance)
+                lore.add(LegacyText.GOLD + "★ Main NPC");
+            lore.add(LegacyText.WHITE + VariantGuiService.distanceText(location,
+                    instance.getStoredLocation().worldName(), viewer)
+                    + (closest && instances.size() > 1 ? LegacyText.AQUA + " · closest to you" : ""));
+            lore.add(LegacyText.GRAY + (location != null && location.getWorld() != null
+                    ? formatLocation(location)
+                    : formatLocation(instance.getStoredLocation())));
             lore.addAll(variantGuiService.overrideSummary(instance, definition));
             lore.add("");
             lore.add(GuiItems.hint("Left-click", "edit this variant"));
@@ -1660,8 +1674,8 @@ public final class GuiService implements Listener {
             lore.add(GuiItems.hint("Middle-click", "move it to you"));
             lore.add(GuiItems.danger("Shift-right-click", "remove (asks first)"));
             ItemStack icon = variantGuiService.variantIcon(instance, definition,
-                    VariantGuiService.variantName(instance, index), lore);
-            inventory.setItem(index - from, icon);
+                    VariantGuiService.variantName(instance, registryOrder.indexOf(instance)), lore);
+            inventory.setItem(index - from, closest && instances.size() > 1 ? GuiItems.glint(icon) : icon);
         }
         if (instances.isEmpty()) {
             inventory.setItem(22, GuiItems.empty("No Variants", "Use Spawn Here below to create one"));
@@ -1770,7 +1784,12 @@ public final class GuiService implements Listener {
             return;
         }
         if (event.getPlayer().isSneaking() && event.getPlayer().hasPermission("blockfolk.admin")) {
-            openEditor(event.getPlayer(), definition);
+            // The main variant stands for the NPC itself; any other opens its own
+            // editor, whose head leads to the main menu.
+            if (instanceRegistry.isMain(instance))
+                openEditor(event.getPlayer(), definition);
+            else
+                variantGuiService.open(event.getPlayer(), definition, instance);
             return;
         }
         if (behaviourService != null) {
@@ -2443,15 +2462,21 @@ public final class GuiService implements Listener {
             }
             case 53 -> openInstances(player, definition, holder.page() + 1);
             default -> {
-                List<NpcInstance> instances = new ArrayList<>(instanceRegistry.findByDefinition(definition));
+                // The shown order, not today's distances: variants walk around while
+                // the menu is open.
                 int index = holder.page() * PAGE_SIZE + event.getRawSlot();
-                if (event.getRawSlot() >= PAGE_SIZE || index < 0 || index >= instances.size()) {
+                if (event.getRawSlot() >= PAGE_SIZE || index < 0 || index >= holder.order().size()) {
                     return;
                 }
-                NpcInstance instance = instances.get(index);
+                NpcInstance instance = instanceRegistry.findById(holder.order().get(index)).orElse(null);
+                if (instance == null) {
+                    player.sendMessage(UiText.warning("That variant no longer exists."));
+                    openInstances(player, definition, holder.page());
+                    return;
+                }
                 switch (event.getClick()) {
                     case LEFT -> variantGuiService.open(player, definition, instance);
-                    case RIGHT -> teleportToInstance(player, instance, VariantGuiService.variantName(instance, index));
+                    case RIGHT -> teleportToInstance(player, instance, variantName(instance));
                     case MIDDLE -> {
                         switch (instanceRegistry.relocate(instance, player.getLocation())) {
                             case MOVED ->
@@ -4787,7 +4812,8 @@ public final class GuiService implements Listener {
     private record TemporaryInventoryHolder(String key, int fingerprint) implements GuiHolder {
     }
 
-    private record InstancesHolder(String key, int page) implements GuiHolder {
+    /** {@code order} is the variants as shown, so clicks match their icons. */
+    private record InstancesHolder(String key, int page, List<UUID> order) implements GuiHolder {
     }
 
     /** Preset behaviour, or a variant's when {@code variantId} is set. */

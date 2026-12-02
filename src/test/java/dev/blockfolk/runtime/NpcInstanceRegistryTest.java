@@ -124,4 +124,37 @@ class NpcInstanceRegistryTest {
             verify(renderer, never()).stand(variant);
         }
     }
+
+    @Test
+    void oldestVariantIsMainUntilAnotherIsMadeMainAndTheRoleMovesOnWhenItIsRemoved() {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.namespace()).thenReturn("blockfolk");
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("town");
+        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        Location here = new Location(world, 1, 64, 2);
+        NpcDefinition definition = new NpcDefinition("guard");
+        NpcInstanceRepository repository = mock(NpcInstanceRepository.class);
+        NpcInstance other = new NpcInstance(UUID.randomUUID(), "smith", here);
+        NpcInstance first = new NpcInstance(UUID.randomUUID(), definition.getKey(), here);
+        NpcInstance second = new NpcInstance(UUID.randomUUID(), definition.getKey(), here);
+        NpcInstance third = new NpcInstance(UUID.randomUUID(), definition.getKey(), here);
+        when(repository.loadAll()).thenReturn(List.of(other, first, second, third));
+        NpcInstanceRegistry registry = new NpcInstanceRegistry(plugin, mock(NpcDefinitionRepository.class), repository,
+                mock(NpcRenderer.class), mock(NativeNpcNavigationService.class), mock(DialogService.class));
+        registry.loadPersistedInstances();
+
+        assertEquals(Optional.of(first), registry.findMain(definition.getKey()));
+        assertTrue(registry.isMain(first));
+        assertTrue(registry.isMain(other));
+
+        assertTrue(registry.makeMain(third));
+        assertTrue(registry.isMain(third));
+        assertEquals(List.of(third, first, second), registry.findByDefinition(definition));
+        assertTrue(registry.isMain(other));
+        verify(repository).saveAll(any());
+
+        registry.deleteInstance(third.getId());
+        assertTrue(registry.isMain(first));
+    }
 }
