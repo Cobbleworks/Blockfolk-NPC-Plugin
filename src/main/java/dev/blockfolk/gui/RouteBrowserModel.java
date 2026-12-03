@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcRoute;
@@ -18,7 +19,13 @@ final class RouteBrowserModel {
     private RouteBrowserModel() {
     }
 
-    static List<Entry> entries(Collection<NpcRoute> routes, Collection<NpcDefinition> definitions, String folder) {
+    /**
+     * {@code usesZone} tells whether a preset (by key), or one of its variants, has
+     * a zone assigned. An NPC's folder lists those zones after its own routes, so
+     * the link shows from both sides.
+     */
+    static List<Entry> entries(Collection<NpcRoute> routes, Collection<NpcDefinition> definitions, String folder,
+            BiPredicate<String, NpcRoute> usesZone) {
         List<NpcRoute> orderedRoutes = List.copyOf(routes);
         List<NpcDefinition> orderedDefinitions = List.copyOf(definitions);
         if (folder.isEmpty()) {
@@ -26,7 +33,8 @@ final class RouteBrowserModel {
             // Always shown, so there is a place to create the first zone.
             result.add(Entry.zonesFolder((int) orderedRoutes.stream().filter(NpcRoute::isZone).count()));
             for (NpcDefinition definition : orderedDefinitions) {
-                long count = orderedRoutes.stream().filter(route -> route.isOwnedBy(definition.getKey())).count();
+                long count = orderedRoutes.stream()
+                        .filter(route -> belongsTo(route, definition.getKey(), usesZone)).count();
                 if (count > 0) {
                     result.add(
                             Entry.npcFolder(npcFolder(definition.getKey()), definition.getDisplayName(), (int) count));
@@ -42,9 +50,19 @@ final class RouteBrowserModel {
             return zoneEntries(orderedRoutes, zoneGroup(folder));
         if (isNpcFolder(folder)) {
             String npcKey = npcKey(folder);
-            return orderedRoutes.stream().filter(route -> route.isOwnedBy(npcKey)).map(Entry::route).toList();
+            List<Entry> result = new ArrayList<>();
+            orderedRoutes.stream().filter(route -> !route.isZone() && route.isOwnedBy(npcKey)).map(Entry::route)
+                    .forEach(result::add);
+            orderedRoutes.stream().filter(route -> route.isZone() && usesZone.test(npcKey, route)).map(Entry::route)
+                    .forEach(result::add);
+            return result;
         }
         return List.of();
+    }
+
+    /** An NPC's own route, or a zone it has assigned. */
+    private static boolean belongsTo(NpcRoute route, String npcKey, BiPredicate<String, NpcRoute> usesZone) {
+        return route.isZone() ? usesZone.test(npcKey, route) : route.isOwnedBy(npcKey);
     }
 
     /**

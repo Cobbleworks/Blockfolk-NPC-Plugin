@@ -13,7 +13,8 @@ import java.util.Optional;
  *
  * <p>
  * {@code target} depends on the kind: a location value for Go To, a mob type
- * key or {@code npc:<preset>} for Defeat (empty means any hostile mob), an item
+ * key, {@code npc:<preset>} or {@code role:<id>} (only the NPCs playing that
+ * role in the same scene run) for Defeat (empty means any hostile mob), an item
  * type key or {@code item:<data>} (one exact item) for Deliver, and
  * {@code world|x|y|z} for Use Block. {@code npc} names who receives a delivery
  * or must be talked to: {@code role:<id>} for a role of the same scene,

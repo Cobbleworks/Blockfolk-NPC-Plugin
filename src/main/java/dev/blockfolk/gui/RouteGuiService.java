@@ -270,7 +270,8 @@ public final class RouteGuiService implements Listener {
                 boolean zoneFolder = entry.zonesFolder() || entry.zoneGroup();
                 folderLore.add(LegacyText.GRAY + "" + entry.childCount() + (zoneFolder ? " zone(s)" : " route(s)"));
                 if (entry.npcFolder())
-                    folderLore.add(LegacyText.DARK_GRAY + "Routes owned by this NPC");
+                    folderLore.add(LegacyText.DARK_GRAY + "Routes owned by this NPC,");
+                    folderLore.add(LegacyText.DARK_GRAY + "and the zones it walks in");
                 if (entry.zonesFolder()) {
                     folderLore.add(LegacyText.DARK_GRAY + "Areas NPCs wander around in,");
                     folderLore.add(LegacyText.DARK_GRAY + "shared by every NPC");
@@ -298,6 +299,13 @@ public final class RouteGuiService implements Listener {
                 routeLore.add(LegacyText.GRAY + "Corners: " + LegacyText.WHITE + pointCount
                         + (route.zoneShape() == null ? LegacyText.RED + " (needs at least 3)" : ""));
                 routeLore.add(LegacyText.GRAY + "Used by: " + LegacyText.WHITE + usersOf(route) + " preset(s)");
+                if (RouteBrowserModel.isNpcFolder(folder)) {
+                    routeLore.add(LegacyText.AQUA + "Assigned to "
+                            + routeBrowserLabel(folder) + LegacyText.GRAY + " (shared zone,");
+                    routeLore.add(LegacyText.GRAY + "find it under Zones" + (route.getFolder().isEmpty()
+                            ? ")"
+                            : "/" + route.getFolder() + ")"));
+                }
             } else {
                 routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + pointCount);
             }
@@ -1112,16 +1120,22 @@ public final class RouteGuiService implements Listener {
     private int usersOf(NpcRoute route) {
         int count = 0;
         for (NpcDefinition definition : definitionRepository.findAll()) {
-            if (definition.getReferencedRouteKeys().contains(route.getKey())
-                    || instanceRegistry.findByDefinition(definition).stream()
-                            .anyMatch(instance -> instance.referencesRoute(route.getKey())))
+            if (uses(definition, route))
                 count++;
         }
         return count;
     }
 
+    /** Whether the preset's own actions, or a variant's behaviour rows, use it. */
+    private boolean uses(NpcDefinition definition, NpcRoute route) {
+        return definition.getReferencedRouteKeys().contains(route.getKey()) || instanceRegistry
+                .findByDefinition(definition).stream().anyMatch(instance -> instance.referencesRoute(route.getKey()));
+    }
+
     private List<RouteBrowserModel.Entry> routeEntries(String folder) {
-        return RouteBrowserModel.entries(routeRepository.findAll(), definitionRepository.findAll(), folder);
+        return RouteBrowserModel.entries(routeRepository.findAll(), definitionRepository.findAll(), folder,
+                (npcKey, zone) -> definitionRepository.find(npcKey).map(definition -> uses(definition, zone))
+                        .orElse(false));
     }
 
     private List<LocationBrowserModel.Entry> locationEntries(String folder) {

@@ -73,12 +73,11 @@ class AbilitiesGuiServiceTest {
         try (Editor editor = new Editor(attack().build())) {
             editor.openFromLibrary();
             assertFalse(editor.has("Rename"));
-            PlayerInventory inventory = mock(PlayerInventory.class);
-            when(editor.player.getInventory()).thenReturn(inventory);
-            ItemStack icon = new ItemStack(Material.CONDUIT);
-            when(inventory.getItemInMainHand()).thenReturn(icon);
-            editor.click("Test Ability", ClickType.DROP);
+            editor.click("Test Ability", ClickType.LEFT);
+            assertTrue(editor.has("Choose an Item"));
+            editor.pickIcon(new ItemStack(Material.CONDUIT));
             assertEquals(Material.CONDUIT, editor.saved().icon().getType());
+            assertEquals(Material.CONDUIT, editor.materialAt("Test Ability", 4));
             verifyNoInteractions(editor.input);
 
             editor.click("Test Ability", click);
@@ -498,6 +497,15 @@ class AbilitiesGuiServiceTest {
         private void click(int slot, ClickType button) {
             var event = new InventoryClickEvent(view, SlotType.CONTAINER, slot, button, InventoryAction.NOTHING);
             gui.onClick(event);
+            assertTrue(event.isCancelled());
+        }
+
+        /** Picks {@code icon} in the open item picker, as if clicked in the inventory. */
+        void pickIcon(ItemStack icon) {
+            when(view.getCursor()).thenReturn(icon);
+            var event = new InventoryClickEvent(view, SlotType.CONTAINER, ItemPickerMenu.ITEM_SLOT, ClickType.LEFT,
+                    InventoryAction.NOTHING);
+            new ItemPickerMenu().onClick(event);
             assertTrue(event.isCancelled());
         }
 

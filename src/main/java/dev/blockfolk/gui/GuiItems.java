@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemFlag;
@@ -207,7 +206,7 @@ final class GuiItems {
 
     /** Short audible feedback after a setting changes. */
     static void click(Player player) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.6f);
+        player.playSound(player.getLocation(), "minecraft:ui.button.click", 0.35f, 1.6f);
     }
 
     private static String optionLine(String name, String summary, boolean selected) {

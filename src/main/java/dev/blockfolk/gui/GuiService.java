@@ -1031,10 +1031,15 @@ public final class GuiService implements Listener {
     }
 
     private ItemStack specialAttacksItem(SpecialAttackOptions options) {
-        return item(Material.BLAZE_POWDER, "Abilities",
-                List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + options.assignedAttackKeys().size(),
+        int assigned = options.assignedAttackKeys().size();
+        ItemStack icon = item(assigned == 0 ? Material.GUNPOWDER : Material.BLAZE_POWDER,
+                assigned == 0 ? "Abilities" : "Abilities (" + assigned + ")",
+                List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + (assigned == 0 ? "none" : assigned),
                         LegacyText.GRAY + "Interval: about " + options.intervalSeconds() + " seconds", "",
                         GuiItems.hint("Click", "configure")));
+        // The stack size shows how many are assigned at a glance.
+        icon.setAmount(Math.clamp(assigned, 1, icon.getMaxStackSize()));
+        return icon;
     }
 
     private void openSpecialAttacks(Player player, SpecialAttacksHolder context) {

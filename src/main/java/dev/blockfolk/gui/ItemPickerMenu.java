@@ -98,7 +98,7 @@ public final class ItemPickerMenu implements Listener {
         int topSize = event.getView().getTopInventory().getSize();
         if (slot >= topSize || slot == ITEM_SLOT) {
             ItemStack clicked = slot >= topSize ? event.getCurrentItem() : event.getCursor();
-            if (clicked == null || clicked.getType().isAir())
+            if (clicked == null || clicked.isEmpty())
                 return;
             ItemStack copy = clicked.clone();
             copy.setAmount(1);

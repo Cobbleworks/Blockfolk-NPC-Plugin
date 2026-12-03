@@ -324,11 +324,11 @@ public final class AbilitiesGuiService implements Listener {
     private void dashboard(Screen screen, EditHolder holder, FighterAttack attack) {
         List<String> iconDetails = new ArrayList<>(
                 List.of(kind(attack.key()), "Edits apply to all NPCs using this ability"));
-        iconDetails.addAll(iconHints());
+        iconDetails.add(hint("Left-click", "Choose the icon"));
         iconDetails.add(hint("Middle-click or right-click", "Rename"));
         screen.control(4, abilityItem(attack, attack.name(), iconDetails), (event, p) -> {
-            if (isIconClick(event))
-                change(p, holder, a -> a.withIcon(p.getInventory().getItemInMainHand()));
+            if (event.getClick() == ClickType.LEFT || event.getClick() == ClickType.SHIFT_LEFT || isIconClick(event))
+                openIconPicker(p, holder.key(), q -> edit(q, holder), "the ability");
             else if (event.getClick() == ClickType.MIDDLE || event.getClick() == ClickType.RIGHT)
                 input.request(p, "Enter the ability display name:", name -> change(p, holder, a -> a.withName(name)),
                         () -> edit(p, holder));
@@ -689,10 +689,10 @@ public final class AbilitiesGuiService implements Listener {
             List<FighterAttack> attacks = repository.findAll();
             if (slot < PAGE_SIZE && library.page() * PAGE_SIZE + slot < attacks.size()) {
                 FighterAttack attack = attacks.get(library.page() * PAGE_SIZE + slot);
-                if (isIconClick(event)) {
-                    repository.save(attack.withIcon(player.getInventory().getItemInMainHand()));
-                    library(player, library.page(), library.back());
-                } else if (event.isShiftClick() && event.isRightClick())
+                if (isIconClick(event))
+                    openIconPicker(player, attack.key(), p -> library(p, library.page(), library.back()),
+                            "the ability library");
+                else if (event.isShiftClick() && event.isRightClick())
                     confirmDelete(player,
                             new EditHolder(attack.key(), EditorPage.DASHBOARD,
                                     p -> library(p, library.page(), library.back())),
@@ -719,11 +719,9 @@ public final class AbilitiesGuiService implements Listener {
                 boolean exists = repository.find(key).isPresent();
                 if (!exists)
                     saveAssignment(player, assign, assign.options().toggle(key));
-                else if (isIconClick(event)) {
-                    repository.save(
-                            repository.find(key).orElseThrow().withIcon(player.getInventory().getItemInMainHand()));
-                    assignments(player, assign);
-                } else if (event.isRightClick())
+                else if (isIconClick(event))
+                    openIconPicker(player, key, p -> assignments(p, assign), "the abilities");
+                else if (event.isRightClick())
                     edit(player, new EditHolder(key, EditorPage.DASHBOARD, p -> assignments(p, assign)));
                 else if (event.isLeftClick()) {
                     player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
@@ -956,8 +954,39 @@ public final class AbilitiesGuiService implements Listener {
     }
 
     private static List<String> iconHints() {
-        return List.of(LegacyText.GOLD + "Q / Drop: " + LegacyText.GRAY + "Set icon from main-hand item",
-                LegacyText.DARK_GRAY + "Empty hand: " + LegacyText.GRAY + "Restore the default icon");
+        return List.of(LegacyText.GOLD + "Q / Drop: " + LegacyText.GRAY + "Choose the icon");
+    }
+
+    /**
+     * Choose the ability's icon by clicking an item in your inventory, as for scene
+     * icons; a custom icon can be reset to the default one.
+     */
+    private void openIconPicker(Player player, String key, Consumer<Player> back, String backTo) {
+        FighterAttack attack = repository.find(key).orElse(null);
+        if (attack == null) {
+            back.accept(player);
+            return;
+        }
+        ItemPickerMenu.Button reset = attack.icon() == null
+                ? null
+                : new ItemPickerMenu.Button(
+                        item(icon(attack), "Default Icon",
+                                List.of(LegacyText.GRAY + "Go back to the icon of its", LegacyText.GRAY + "shape or look",
+                                        "", hint("Click", "reset"))),
+                        (clicker, event) -> setIcon(clicker, key, null, back, backTo));
+        ItemStack current = attack.icon() == null ? new ItemStack(icon(attack)) : attack.icon();
+        ItemPickerMenu.open(player,
+                new ItemPickerMenu.Request("Ability Icon", current, attack.name(),
+                        List.of(LegacyText.GRAY + "Shown in ability lists"), null, reset,
+                        (clicker, picked) -> setIcon(clicker, key, picked, back, backTo), back, backTo));
+    }
+
+    private void setIcon(Player player, String key, ItemStack icon, Consumer<Player> back, String backTo) {
+        repository.find(key).ifPresent(attack -> {
+            repository.save(attack.withIcon(icon));
+            player.sendMessage(UiText.info(icon == null ? "Ability icon reset." : "Ability icon set."));
+        });
+        back.accept(player);
     }
 
     private static ItemStack abilityItem(FighterAttack attack, String name, List<String> lore) {

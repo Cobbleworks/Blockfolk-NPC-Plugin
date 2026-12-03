@@ -101,6 +101,19 @@ public final class PlayerTaskGuiService implements Listener {
     private record BlockPick(Consumer<Block> picked, Runnable cancelled, BukkitTask timeout) {
     }
 
+    /** The NPC list for a Defeat task's enemy. */
+    private record EnemyPickerHolder(EditorHolder editor, int page) implements InventoryHolder {
+
+        @Override
+        public Inventory getInventory() {
+            return null;
+        }
+    }
+
+    private static final int ENEMY_PAGE_SIZE = 45;
+    private static final int ENEMY_ANY_SLOT = 47;
+    private static final int ENEMY_TYPE_SLOT = 51;
+
     /**
      * Opens the editor; {@code save} receives every change, {@code back} returns to
      * the action row. {@code roleId} is the role giving the task.
@@ -120,7 +133,7 @@ public final class PlayerTaskGuiService implements Listener {
                     .or(() -> PlayerTask.roleId(task.npc()).map(text::presetName)).orElse("this NPC");
             base = switch (task.kind()) {
                 case GO_TO -> "Go to " + text.locationName(task.target());
-                case KILL -> "Defeat " + text.killName(task.target());
+                case KILL -> "Defeat " + text.killName(task.target(), null);
                 case DELIVER -> "Bring " + text.itemName(task.target()) + " to " + npc;
                 case TALK -> "Talk to " + npc;
                 case USE_BLOCK -> "Use the " + text.blockName(task.target());
@@ -141,7 +154,7 @@ public final class PlayerTaskGuiService implements Listener {
                 .map(kind -> new GuiItems.Option(kindMaterial(kind), kind.displayName(), kind.summary())).toList();
         inventory.setItem(KIND_SLOT,
                 GuiItems.cycle("Task", kinds, task.kind().ordinal(), List.of("Changing the kind clears its target")));
-        ItemStack target = targetItem(task);
+        ItemStack target = targetItem(holder);
         if (target != null)
             inventory.setItem(TARGET_SLOT, target);
         if (task.namesNpc())
@@ -187,7 +200,8 @@ public final class PlayerTaskGuiService implements Listener {
         };
     }
 
-    private ItemStack targetItem(PlayerTask task) {
+    private ItemStack targetItem(EditorHolder holder) {
+        PlayerTask task = holder.task();
         String unset = LegacyText.RED + "Not chosen yet";
         return switch (task.kind()) {
             case GO_TO -> GuiItems.item(Material.RECOVERY_COMPASS, "Place",
@@ -196,10 +210,11 @@ public final class PlayerTaskGuiService implements Listener {
                             GuiItems.hint("Right-click", "use where you stand"),
                             GuiItems.hint("Shift-click", "choose a saved location")));
             case KILL -> GuiItems.item(Material.ZOMBIE_HEAD, "Enemy",
-                    List.of(LegacyText.WHITE + text.killName(task.target()), "",
-                            LegacyText.GRAY + "A mob type, or an NPC preset",
-                            LegacyText.GRAY + "Other NPCs never count",
-                            GuiItems.hint("Left-click", "type a mob or NPC name"),
+                    List.of(LegacyText.WHITE + text.killName(task.target(), holder.sceneKey()), "",
+                            LegacyText.GRAY + "A mob type, a role of this scene,",
+                            LegacyText.GRAY + "or any NPC. Other NPCs never count",
+                            GuiItems.hint("Left-click", "choose an NPC"),
+                            GuiItems.hint("Shift-click", "type a mob type"),
                             GuiItems.hint("Right-click", "any hostile mob")));
             case DELIVER -> {
                 ItemStack sample = DeliveryItem.sample(task.target());
@@ -374,10 +389,12 @@ public final class PlayerTaskGuiService implements Listener {
                     }, () -> open(player, holder));
             }
             case KILL -> {
-                if (event.isRightClick())
+                if (event.isShiftClick())
+                    requestEnemy(player, holder);
+                else if (event.isRightClick())
                     update(player, holder, task.withTarget(null));
                 else
-                    requestEnemy(player, holder);
+                    openEnemyPicker(player, holder, 0);
             }
             case DELIVER -> {
                 if (event.isShiftClick())
@@ -401,8 +418,106 @@ public final class PlayerTaskGuiService implements Listener {
 
     @EventHandler
     public void onDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof EditorHolder)
+        InventoryHolder holder = event.getView().getTopInventory().getHolder();
+        if (holder instanceof EditorHolder || holder instanceof EnemyPickerHolder)
             event.setCancelled(true);
+    }
+
+    // --------------------------------------------------------- enemy picker
+
+    private record EnemyChoice(String value, NpcDefinition preset, String note) {
+    }
+
+    /**
+     * Every role of the scene first (only the NPCs playing it in this run count),
+     * then every NPC preset (any of its NPCs counts, wherever it is).
+     */
+    private List<EnemyChoice> enemyChoices(EditorHolder holder) {
+        List<EnemyChoice> choices = new ArrayList<>();
+        Scene scene = holder.sceneKey() == null ? null : scenes.find(holder.sceneKey()).orElse(null);
+        if (scene != null) {
+            for (SceneRole role : scene.getRoles()) {
+                NpcDefinition preset = role.getPresetKey() == null
+                        ? null
+                        : definitions.find(role.getPresetKey()).orElse(null);
+                if (preset != null)
+                    choices.add(new EnemyChoice(PlayerTask.ROLE_PREFIX + role.getId(), preset,
+                            role.getId().equals(holder.roleId()) ? "Scene role (gives this task)" : "Scene role"));
+            }
+        }
+        for (NpcDefinition preset : definitions.findAll())
+            choices.add(new EnemyChoice(PlayerTask.NPC_PREFIX + preset.getKey(), preset, "Anywhere"));
+        return choices;
+    }
+
+    private void openEnemyPicker(Player player, EditorHolder editor, int requestedPage) {
+        List<EnemyChoice> choices = enemyChoices(editor);
+        int pages = Math.max(1, (choices.size() + ENEMY_PAGE_SIZE - 1) / ENEMY_PAGE_SIZE);
+        int page = Math.clamp(requestedPage, 0, pages - 1);
+        Inventory inventory = Bukkit.createInventory(new EnemyPickerHolder(editor, page), 54,
+                UiText.title("Enemy to Defeat"));
+        String current = editor.task().target();
+        int from = page * ENEMY_PAGE_SIZE;
+        for (int index = from; index < Math.min(from + ENEMY_PAGE_SIZE, choices.size()); index++) {
+            EnemyChoice choice = choices.get(index);
+            boolean role = choice.value().startsWith(PlayerTask.ROLE_PREFIX);
+            List<String> lore = new ArrayList<>();
+            lore.add((role ? LegacyText.AQUA : LegacyText.GRAY) + choice.note());
+            lore.add(LegacyText.DARK_GRAY + "Key: " + choice.preset().getKey());
+            lore.add("");
+            if (role) {
+                lore.add(LegacyText.GRAY + "Counts the NPCs playing this");
+                lore.add(LegacyText.GRAY + "role in this scene run only");
+            } else {
+                lore.add(LegacyText.GRAY + "Counts any NPC of this preset,");
+                lore.add(LegacyText.GRAY + "in a scene or not");
+            }
+            lore.add("");
+            boolean selected = choice.value().equals(current);
+            lore.add(selected ? LegacyText.GREEN + "Chosen now" : GuiItems.hint("Click", "choose"));
+            ItemStack icon = NpcHeadUtil.applySkin(
+                    GuiItems.item(Material.PLAYER_HEAD, choice.preset().getDisplayName(), lore), choice.preset());
+            inventory.setItem(index - from, selected ? GuiItems.glint(icon) : icon);
+        }
+        if (choices.isEmpty())
+            inventory.setItem(22, GuiItems.empty("No NPC Presets", "Create an NPC preset first"));
+        if (page > 0)
+            inventory.setItem(GuiItems.PREVIOUS_SLOT, GuiItems.previousPage(page, pages));
+        inventory.setItem(ENEMY_ANY_SLOT, GuiItems.item(Material.ZOMBIE_HEAD, "Any Hostile Mob",
+                List.of(LegacyText.GRAY + "Zombies, skeletons, creepers...", LegacyText.GRAY + "NPCs never count", "",
+                        current == null ? LegacyText.GREEN + "Chosen now" : GuiItems.hint("Click", "choose"))));
+        inventory.setItem(GuiItems.BACK_SLOT, GuiItems.back("the Player Task"));
+        inventory.setItem(ENEMY_TYPE_SLOT, GuiItems.item(Material.OAK_SIGN, "Type a Mob Type",
+                List.of(LegacyText.GRAY + "Such as zombie or pillager", "", GuiItems.hint("Click", "type it"))));
+        if (page + 1 < pages)
+            inventory.setItem(GuiItems.NEXT_SLOT, GuiItems.nextPage(page, pages));
+        GuiLayout.fillMainBar(inventory);
+        player.openInventory(inventory);
+    }
+
+    @EventHandler
+    public void onEnemyPickerClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)
+                || !(event.getView().getTopInventory().getHolder() instanceof EnemyPickerHolder holder))
+            return;
+        event.setCancelled(true);
+        EditorHolder editor = holder.editor();
+        int slot = event.getRawSlot();
+        switch (slot) {
+            case GuiItems.BACK_SLOT -> open(player, editor);
+            case GuiItems.PREVIOUS_SLOT -> openEnemyPicker(player, editor, holder.page() - 1);
+            case GuiItems.NEXT_SLOT -> openEnemyPicker(player, editor, holder.page() + 1);
+            case ENEMY_ANY_SLOT -> update(player, editor, editor.task().withTarget(null));
+            case ENEMY_TYPE_SLOT -> requestEnemy(player, editor);
+            default -> {
+                if (slot < 0 || slot >= ENEMY_PAGE_SIZE)
+                    return;
+                List<EnemyChoice> choices = enemyChoices(editor);
+                int index = holder.page() * ENEMY_PAGE_SIZE + slot;
+                if (index < choices.size())
+                    update(player, editor, editor.task().withTarget(choices.get(index).value()));
+            }
+        }
     }
 
     // -------------------------------------------------------------- typed in

@@ -306,13 +306,19 @@ public final class SceneTaskService implements Listener {
         if (killer == null)
             return;
         for (ActiveTask task : tasksOf(killer)) {
-            if (task.task.kind() == PlayerTask.Kind.KILL && killCounts(task.task.target(), event.getEntity()))
+            if (task.task.kind() == PlayerTask.Kind.KILL && killCounts(task, event.getEntity()))
                 progress(task, killer, 1);
         }
     }
 
-    private boolean killCounts(String target, LivingEntity victim) {
+    private boolean killCounts(ActiveTask task, LivingEntity victim) {
+        String target = task.task.target();
         NpcInstance npc = instances.findByEntityId(victim.getEntityId()).orElse(null);
+        // A scene role counts only the NPCs playing it in this run.
+        Optional<String> role = PlayerTask.roleId(target);
+        if (role.isPresent())
+            return npc != null && scenes.sceneToken(npc) == task.run
+                    && role.get().equals(scenes.roleOf(npc).orElse(null));
         Optional<String> preset = PlayerTask.presetKey(target);
         if (preset.isPresent())
             return npc != null && npc.getDefinitionKey().equals(NpcDefinition.toKey(preset.get()));

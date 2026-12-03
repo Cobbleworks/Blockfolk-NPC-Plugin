@@ -45,7 +45,7 @@ public final class PlayerTaskText {
     public String generated(PlayerTask task, String sceneKey, String roleId) {
         return switch (task.kind()) {
             case GO_TO -> "Go to " + locationName(task.target());
-            case KILL -> "Defeat " + killName(task.target());
+            case KILL -> "Defeat " + killName(task.target(), sceneKey);
             case DELIVER -> "Bring " + itemName(task.target()) + " to " + npcName(task.npc(), sceneKey, roleId);
             case TALK -> "Talk to " + npcName(task.npc(), sceneKey, roleId);
             case USE_BLOCK -> "Use the " + blockName(task.target());
@@ -62,12 +62,24 @@ public final class PlayerTaskText {
                 .orElse("a place");
     }
 
-    public String killName(String target) {
+    /**
+     * What a Defeat task asks for: a mob type, an NPC preset, or a role of the scene
+     * ({@code sceneKey} may be null when no scene is at hand).
+     */
+    public String killName(String target, String sceneKey) {
         if (target == null)
             return "hostile mobs";
         Optional<String> preset = PlayerTask.presetKey(target);
         if (preset.isPresent())
             return presetName(preset.get());
+        Optional<String> role = PlayerTask.roleId(target);
+        if (role.isPresent()) {
+            Scene scene = sceneKey == null ? null : scenes.find(sceneKey).orElse(null);
+            String presetKey = scene == null
+                    ? null
+                    : scene.findRole(role.get()).map(found -> found.getPresetKey()).orElse(null);
+            return presetName(presetKey == null ? role.get() : presetKey);
+        }
         return pretty(target);
     }
 
