@@ -774,12 +774,24 @@ public final class GuiService implements Listener {
         inventory.setItem(EDITOR_AI_SLOT,
                 item(ai.enabled() ? Material.OXIDIZED_COPPER_GOLEM_STATUE : Material.COPPER_GOLEM_STATUE,
                         "AI Behaviour", aiLore));
-        long routeCount = routeRepository.findAll().stream().filter(route -> route.isOwnedBy(definition.getKey()))
-                .count();
-        inventory.setItem(EDITOR_ROUTES_SLOT,
-                item(Material.POWERED_RAIL, "Routes",
-                        List.of(LegacyText.GRAY + "Routes owned by this NPC: " + LegacyText.WHITE + routeCount, "",
-                                GuiItems.hint("Click", "manage routes"))));
+        long routeCount = routeRepository.findAll().stream()
+                .filter(route -> !route.isZone() && route.isOwnedBy(definition.getKey())).count();
+        // Zones are shared, so they are the ones the preset or one of its variants uses.
+        Set<String> referenced = definition.getReferencedRouteKeys();
+        Collection<NpcInstance> variants = instanceRegistry.findByDefinition(definition);
+        List<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone)
+                .filter(zone -> referenced.contains(zone.getKey())
+                        || variants.stream().anyMatch(instance -> instance.referencesRoute(zone.getKey())))
+                .toList();
+        List<String> routesLore = new ArrayList<>();
+        routesLore.add(LegacyText.GRAY + "Routes owned by this NPC: " + LegacyText.WHITE + routeCount);
+        routesLore.add(LegacyText.GRAY + "Zones it walks in: " + LegacyText.WHITE + zones.size());
+        zones.stream().limit(5).forEach(zone -> routesLore.add(LegacyText.DARK_GRAY + " • " + zone.getDisplayName()));
+        if (zones.size() > 5)
+            routesLore.add(LegacyText.DARK_GRAY + " • and " + (zones.size() - 5) + " more");
+        routesLore.add("");
+        routesLore.add(GuiItems.hint("Click", "manage routes"));
+        inventory.setItem(EDITOR_ROUTES_SLOT, item(Material.POWERED_RAIL, "Routes", routesLore));
         CombatProfile combat = definition.getCombatProfile();
         List<String> combatLore = new ArrayList<>(
                 List.of(LegacyText.GRAY + "Health: " + LegacyText.WHITE + healthLabel(combat),
