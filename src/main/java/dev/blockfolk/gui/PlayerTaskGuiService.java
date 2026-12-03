@@ -209,13 +209,15 @@ public final class PlayerTaskGuiService implements Listener {
                             GuiItems.hint("Left-click", "right-click a block or location marker"),
                             GuiItems.hint("Right-click", "use where you stand"),
                             GuiItems.hint("Shift-click", "choose a saved location")));
-            case KILL -> GuiItems.item(Material.ZOMBIE_HEAD, "Enemy",
+            case KILL -> enemyIcon(holder, GuiItems.item(enemyPreset(holder) == null
+                    ? Material.ZOMBIE_HEAD
+                    : Material.PLAYER_HEAD, "Enemy",
                     List.of(LegacyText.WHITE + text.killName(task.target(), holder.sceneKey()), "",
                             LegacyText.GRAY + "A mob type, a role of this scene,",
                             LegacyText.GRAY + "or any NPC. Other NPCs never count",
                             GuiItems.hint("Left-click", "choose an NPC"),
                             GuiItems.hint("Shift-click", "type a mob type"),
-                            GuiItems.hint("Right-click", "any hostile mob")));
+                            GuiItems.hint("Right-click", "any hostile mob"))));
             case DELIVER -> {
                 ItemStack sample = DeliveryItem.sample(task.target());
                 yield GuiItems.item(sample == null ? new ItemStack(Material.BUNDLE) : sample, LegacyText.GOLD + "Item",
@@ -233,6 +235,21 @@ public final class PlayerTaskGuiService implements Listener {
                             GuiItems.hint("Click", "right-click the block in the world")));
             case TALK -> null;
         };
+    }
+
+    /** The NPC preset a Defeat task names, directly or through a scene role. */
+    private NpcDefinition enemyPreset(EditorHolder holder) {
+        String target = holder.task().target();
+        String presetKey = PlayerTask.presetKey(target)
+                .or(() -> PlayerTask.roleId(target).flatMap(role -> rolePreset(holder.sceneKey(), role)))
+                .orElse(null);
+        return presetKey == null ? null : definitions.find(presetKey).orElse(null);
+    }
+
+    /** Shows the chosen NPC's head on the Enemy button. */
+    private ItemStack enemyIcon(EditorHolder holder, ItemStack icon) {
+        NpcDefinition preset = enemyPreset(holder);
+        return preset == null ? icon : NpcHeadUtil.applySkin(icon, preset);
     }
 
     private ItemStack npcItem(EditorHolder holder) {
