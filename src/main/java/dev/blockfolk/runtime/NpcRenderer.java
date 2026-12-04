@@ -36,6 +36,13 @@ public interface NpcRenderer {
     Optional<LivingEntity> findLivingEntity(NpcInstance instance);
 
     /**
+     * Tracks {@code entity} as the instance's entity. Used when a tagged entity loads in a chunk
+     * other than the one at the instance's stored location, where a lookup would not search.
+     */
+    default void adopt(NpcInstance instance, LivingEntity entity) {
+    }
+
+    /**
      * The vehicle the NPC is riding, if any: a minecart, a boat, or another
      * plugin's seat. The sitting seat is not a vehicle.
      */

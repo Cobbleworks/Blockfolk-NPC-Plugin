@@ -290,6 +290,14 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
     }
 
     @Override
+    public void adopt(NpcInstance instance, LivingEntity entity) {
+        if (!(entity instanceof Mannequin mannequin) || !mannequin.isValid())
+            return;
+        entityIdsByInstance.put(instance.getId(), mannequin.getUniqueId());
+        instance.setEntityId(mannequin.getEntityId());
+    }
+
+    @Override
     public Optional<Entity> vehicle(NpcInstance instance) {
         Mannequin mannequin = findEntity(instance);
         return mannequin == null ? Optional.empty() : Optional.ofNullable(transport(mannequin));
@@ -642,12 +650,16 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         }
         entityIdsByInstance.remove(instance.getId());
 
-        if (!location.getChunk().isLoaded()) {
+        // Location#isChunkLoaded, not getChunk().isLoaded(): getChunk() itself loads the chunk.
+        if (!location.isChunkLoaded()) {
             if (!loadChunk)
                 return null;
             // Spawn and permanent deletion are infrequent lifecycle operations;
             // routine lookups must never synchronously reload an idle NPC chunk.
             location.getChunk().load();
+        } else if (!loadChunk && !location.getChunk().isEntitiesLoaded()) {
+            // The mannequin cannot be found yet; NpcInstanceRegistry adopts it once it is added.
+            return null;
         }
         Mannequin found = null;
         for (Mannequin mannequin : location.getWorld().getEntitiesByClass(Mannequin.class)) {

@@ -292,7 +292,8 @@ public final class NativeNpcNavigationService {
         navigatorIdsByInstance.remove(instance.getId());
         configuredNavigators.remove(navigatorId);
 
-        if (!location.getChunk().isLoaded()) {
+        // Location#isChunkLoaded, not getChunk().isLoaded(): getChunk() itself loads the chunk.
+        if (!location.isChunkLoaded()) {
             if (!loadChunk)
                 return null;
             location.getChunk().load();

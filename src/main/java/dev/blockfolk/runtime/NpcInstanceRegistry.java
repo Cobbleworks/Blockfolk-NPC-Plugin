@@ -174,8 +174,14 @@ public final class NpcInstanceRegistry implements Listener {
             if (instance == null || instance.isAwaitingRespawn() || instance.getEntityId() == 0)
                 return;
             LivingEntity tracked = renderer.findLivingEntity(instance).orElse(null);
-            if (tracked == null)
-                return;
+            if (tracked == null) {
+                // Lookups only search the chunk at the stored location, which can lag behind
+                // an NPC that was pushed into a neighbouring chunk.
+                if (!(Bukkit.getEntity(addedId) instanceof LivingEntity added) || !added.isValid())
+                    return;
+                renderer.adopt(instance, added);
+                tracked = added;
+            }
             if (!tracked.getUniqueId().equals(addedId)) {
                 Entity duplicate = Bukkit.getEntity(addedId);
                 if (duplicate != null && duplicate.isValid())
@@ -643,7 +649,8 @@ public final class NpcInstanceRegistry implements Listener {
         if (location.getWorld() == null) {
             return;
         }
-        if (location.getChunk().isLoaded()) {
+        // Location#isChunkLoaded does not load the chunk, so unloaded chunks really load async.
+        if (location.isChunkLoaded()) {
             spawnInstance(instance, definition);
             return;
         }
