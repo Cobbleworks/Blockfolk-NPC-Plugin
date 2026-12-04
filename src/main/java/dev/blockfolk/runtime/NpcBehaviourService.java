@@ -114,6 +114,11 @@ public final class NpcBehaviourService implements Listener {
     private static final int MAX_QUEUED_AI_INTERACTIONS = 8;
     private static final double SWITCH_USE_RANGE_SQUARED = 2.5 * 2.5;
     private static final long IDLE_REPEAT_TICKS = 1L * 20L;
+    /**
+     * How long a pose switch (Sit, Stand, Sneak...) holds the sequence, so the
+     * next pose or animation does not replace it before it was seen.
+     */
+    static final long POSE_SWITCH_TICKS = 14L;
     private static final long MOVE_TO_TIMEOUT_TICKS = 30L * 20L;
     private static final List<BlockFace> HORIZONTAL_FACES = List.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH,
             BlockFace.WEST);
@@ -1048,7 +1053,10 @@ public final class NpcBehaviourService implements Listener {
         if (action.type() == BehaviourActionType.SEND_DIALOG || action.type() == BehaviourActionType.SHOW_HOLO_DIALOG) {
             return DialogService.lineDurationSeconds(action.value()) * 20L;
         }
-        return 0L;
+        return switch (action.type()) {
+            case SIT, STAND, SNEAK, SLEEP, SWIM, FALL_FLY -> POSE_SWITCH_TICKS;
+            default -> 0L;
+        };
     }
 
     static long secondsToTicks(String value) {

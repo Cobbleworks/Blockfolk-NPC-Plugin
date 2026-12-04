@@ -101,6 +101,11 @@ class SceneRouteTest {
             Runnable tick = routeTick(bukkit);
             assertTrue(scenes.startManually(scene.getKey(), null, null));
             tick.run();
+            // The Sit at the first waypoint holds a moment before the walk goes on.
+            ArgumentCaptor<Runnable> afterSit = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(),
+                    eq(NpcBehaviourService.POSE_SWITCH_TICKS));
+            afterSit.getValue().run();
             tick.run();
             assertTrue(scenes.isRunning(scene.getKey()));
             verify(instances, never()).jump(instance);
@@ -173,13 +178,13 @@ class SceneRouteTest {
     }
 
     @Test
-    void animationsPlayOutBeforeTheNextAction() {
+    void animationsAndPoseSwitchesPlayOutBeforeTheNextAction() {
         scene.getBeats().getFirst().setActions(scene.getRoles().getFirst().getId(),
                 List.of(new BehaviourAction(BehaviourActionType.JUMP, null),
                         new BehaviourAction(BehaviourActionType.JUMP, null),
                         new BehaviourAction(BehaviourActionType.WAVE, null),
                         new BehaviourAction(BehaviourActionType.SIT, null)));
-        when(instances.jump(instance)).thenReturn(14);
+        when(instances.jump(instance)).thenReturn(13);
         when(instances.wave(instance)).thenReturn(24);
         try (var bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
@@ -187,12 +192,12 @@ class SceneRouteTest {
 
             ArgumentCaptor<Runnable> afterJump = ArgumentCaptor.forClass(Runnable.class);
             verify(instances, times(1)).jump(instance);
-            verify(scheduler).runTaskLater(eq(plugin), afterJump.capture(), eq(14L));
+            verify(scheduler).runTaskLater(eq(plugin), afterJump.capture(), eq(13L));
             afterJump.getValue().run();
 
             verify(instances, times(2)).jump(instance);
             verify(instances, never()).wave(instance);
-            verify(scheduler, times(2)).runTaskLater(eq(plugin), afterJump.capture(), eq(14L));
+            verify(scheduler, times(2)).runTaskLater(eq(plugin), afterJump.capture(), eq(13L));
             afterJump.getValue().run();
 
             verify(instances).wave(instance);
@@ -202,6 +207,13 @@ class SceneRouteTest {
             afterWave.getValue().run();
 
             verify(instances).sit(instance);
+            // A pose switch holds too, so a following pose does not replace it unseen.
+            assertTrue(scenes.isRunning(scene.getKey()));
+            ArgumentCaptor<Runnable> afterSit = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(),
+                    eq(NpcBehaviourService.POSE_SWITCH_TICKS));
+            afterSit.getValue().run();
+
             assertFalse(scenes.isRunning(scene.getKey()));
         }
     }

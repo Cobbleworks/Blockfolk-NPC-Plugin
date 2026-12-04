@@ -115,10 +115,14 @@ class NpcInstanceRegistryTest {
             verify(renderer).sit(variant);
 
             assertEquals(1, registry.respawnVariants(definition));
+            // The hold after the replaced Sit finds its sequence gone.
             scheduled.removeFirst().run();
             verify(renderer, never()).wave(variant);
             scheduled.removeFirst().run();
             verify(renderer, times(2)).sit(variant);
+            // The Sit holds before the spawn sequence ends and idling starts.
+            scheduled.removeFirst().run();
+            verify(renderer, never()).wave(variant);
             scheduled.removeFirst().run();
             verify(renderer).wave(variant);
             verify(renderer, never()).stand(variant);
