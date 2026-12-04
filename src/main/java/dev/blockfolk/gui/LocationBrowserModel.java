@@ -6,7 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+
 import dev.blockfolk.model.NamedLocation;
+import dev.blockfolk.repository.LocationRepository;
 
 final class LocationBrowserModel {
 
@@ -35,6 +39,12 @@ final class LocationBrowserModel {
             }
         }
         return new ArrayList<>(result.values());
+    }
+
+    /** A group's chosen icon, or the default chest. */
+    static ItemStack groupIcon(LocationRepository locations, String path) {
+        ItemStack icon = locations.groupIcon(path);
+        return icon == null ? new ItemStack(Material.CHEST) : icon;
     }
 
     static String parent(String path) {

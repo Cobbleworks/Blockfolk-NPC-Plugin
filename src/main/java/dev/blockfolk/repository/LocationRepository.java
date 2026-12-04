@@ -13,6 +13,7 @@ import java.util.Set;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import dev.blockfolk.model.ActionLocation;
@@ -25,6 +26,8 @@ public final class LocationRepository {
     private final DebouncedYamlWriter writer;
     private final Map<String, NamedLocation> locations = new LinkedHashMap<>();
     private final List<String> locationOrder = new java.util.ArrayList<>();
+    /** Icons of location groups, by group path (the key part before a location's last /). */
+    private final Map<String, ItemStack> groupIcons = new LinkedHashMap<>();
 
     public LocationRepository(JavaPlugin plugin) {
         this.file = new File(plugin.getDataFolder(), "locations.yml");
@@ -34,7 +37,9 @@ public final class LocationRepository {
     public void loadAll() {
         locations.clear();
         locationOrder.clear();
+        groupIcons.clear();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
+        loadGroupIcons(configuration);
         ConfigurationSection root = configuration.getConfigurationSection("locations");
         if (root == null) {
             loadOrder(configuration);
@@ -131,6 +136,45 @@ public final class LocationRepository {
         return true;
     }
 
+    /** The icon chosen for a location group, or {@code null} for the default chest. */
+    public ItemStack groupIcon(String groupPath) {
+        ItemStack icon = groupIcons.get(groupPath);
+        return icon == null ? null : icon.clone();
+    }
+
+    /** Sets a location group's icon; {@code null} goes back to the default. */
+    public void setGroupIcon(String groupPath, ItemStack icon) {
+        if (icon == null || icon.getType().isAir()) {
+            groupIcons.remove(groupPath);
+        } else {
+            ItemStack copy = icon.clone();
+            copy.setAmount(1);
+            groupIcons.put(groupPath, copy);
+        }
+        saveAll();
+    }
+
+    private void loadGroupIcons(YamlConfiguration configuration) {
+        ConfigurationSection root = configuration.getConfigurationSection("group-icons");
+        if (root == null)
+            return;
+        for (String storedKey : root.getKeys(false)) {
+            ConfigurationSection section = root.getConfigurationSection(storedKey);
+            if (section == null)
+                continue;
+            String group = section.getString("group");
+            ItemStack icon = section.getItemStack("icon");
+            if (group != null && !group.isBlank() && icon != null && !icon.getType().isAir())
+                groupIcons.put(group, icon);
+        }
+    }
+
+    /** Whether any location still sits in this group, directly or deeper. */
+    private boolean groupExists(String groupPath) {
+        String prefix = groupPath + "/";
+        return locations.keySet().stream().anyMatch(key -> key.startsWith(prefix));
+    }
+
     private void loadOrder(YamlConfiguration configuration) {
         Set<String> seen = new HashSet<>();
         for (String storedKey : configuration.getStringList("order")) {
@@ -162,6 +206,15 @@ public final class LocationRepository {
             section.set("y", named.location().y());
             section.set("z", named.location().z());
             section.set("icon", named.icon());
+        }
+        // Icons of groups that no longer hold any location are dropped.
+        groupIcons.keySet().removeIf(group -> !groupExists(group));
+        ConfigurationSection icons = configuration.createSection("group-icons");
+        index = 0;
+        for (Map.Entry<String, ItemStack> entry : groupIcons.entrySet()) {
+            ConfigurationSection section = icons.createSection(Integer.toString(index++));
+            section.set("group", entry.getKey());
+            section.set("icon", entry.getValue());
         }
         return configuration;
     }

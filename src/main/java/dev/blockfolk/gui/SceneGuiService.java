@@ -1524,8 +1524,11 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         for (int index = from; index < Math.min(from + PAGE_SIZE, entries.size()); index++) {
             LocationBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
-                inventory.setItem(index - from, GuiItems.item(Material.CHEST, entry.label(), List.of(
-                        LegacyText.GRAY + "" + entry.childCount() + " location(s)", GuiItems.hint("Click", "open"))));
+                inventory.setItem(index - from,
+                        GuiItems.item(LocationBrowserModel.groupIcon(locations, entry.path()),
+                                LegacyText.GOLD + entry.label(),
+                                List.of(LegacyText.GRAY + "" + entry.childCount() + " location(s)",
+                                        GuiItems.hint("Click", "open"))));
                 continue;
             }
             NamedLocation location = entry.location();

@@ -396,9 +396,11 @@ public final class RouteGuiService implements Listener {
             LocationBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
                 inventory.setItem(index - from,
-                        item(Material.CHEST, entry.label(),
+                        GuiItems.item(LocationBrowserModel.groupIcon(locationRepository, entry.path()),
+                                LegacyText.GOLD + entry.label(),
                                 List.of(LegacyText.GRAY + "" + entry.childCount() + " location(s)",
-                                        LegacyText.DARK_GRAY + entry.path(), "", GuiItems.hint("Click", "open"))));
+                                        LegacyText.DARK_GRAY + entry.path(), "", GuiItems.hint("Left-click", "open"),
+                                        GuiItems.hint("Right-click", "choose the icon"))));
                 continue;
             }
             NamedLocation named = entry.location();
@@ -933,7 +935,11 @@ public final class RouteGuiService implements Listener {
             return;
         LocationBrowserModel.Entry entry = entries.get(index);
         if (entry.folder()) {
-            openLocations(player, entry.path(), 0, holder.returnFolder(), holder.returnPage(), holder.returnNpcKey());
+            if (event.isRightClick())
+                openGroupIconPicker(player, entry.path(), entry.label(), holder);
+            else
+                openLocations(player, entry.path(), 0, holder.returnFolder(), holder.returnPage(),
+                        holder.returnNpcKey());
             return;
         }
         NamedLocation named = entry.location();
@@ -959,6 +965,30 @@ public final class RouteGuiService implements Listener {
             player.teleport(destination);
             player.sendMessage(UiText.success("Teleported to '" + named.displayName() + "'."));
         }
+    }
+
+    /** Choose a location group's icon by clicking an item in your inventory. */
+    private void openGroupIconPicker(Player player, String group, String label, LocationsHolder back) {
+        Consumer<Player> reopen = clicker -> openLocations(clicker, back.folder(), back.page(), back.returnFolder(),
+                back.returnPage(), back.returnNpcKey());
+        ItemPickerMenu.Button reset = locationRepository.groupIcon(group) == null
+                ? null
+                : new ItemPickerMenu.Button(
+                        GuiItems.item(Material.CHEST, "Default Icon",
+                                List.of(LegacyText.GRAY + "Go back to the chest", "",
+                                        GuiItems.hint("Click", "reset"))),
+                        (clicker, event) -> setGroupIcon(clicker, group, null, reopen));
+        ItemPickerMenu.open(player,
+                new ItemPickerMenu.Request("Group Icon", LocationBrowserModel.groupIcon(locationRepository, group),
+                        label, List.of(LegacyText.GRAY + "Shown wherever this location", LegacyText.GRAY + "group is listed"),
+                        null, reset, (clicker, picked) -> setGroupIcon(clicker, group, picked, reopen), reopen,
+                        "the locations"));
+    }
+
+    private void setGroupIcon(Player player, String group, ItemStack icon, Consumer<Player> reopen) {
+        locationRepository.setGroupIcon(group, icon);
+        player.sendMessage(UiText.info(icon == null ? "Group icon reset." : "Group icon set."));
+        reopen.accept(player);
     }
 
     private void beginLocationEditing(Player player, LocationsHolder back) {

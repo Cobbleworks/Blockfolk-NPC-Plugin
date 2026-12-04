@@ -3432,8 +3432,10 @@ public final class GuiService implements Listener {
         for (int index = from; index < to; index++) {
             LocationBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
-                inventory.setItem(index - from, item(Material.CHEST, entry.label(), List.of(
-                        LegacyText.GRAY + "" + entry.childCount() + " location(s)", GuiItems.hint("Click", "open"))));
+                inventory.setItem(index - from,
+                        item(LocationBrowserModel.groupIcon(locationRepository, entry.path()), entry.label(), List.of(
+                                LegacyText.GRAY + "" + entry.childCount() + " location(s)",
+                                GuiItems.hint("Click", "open"))));
                 continue;
             }
             NamedLocation named = entry.location();
