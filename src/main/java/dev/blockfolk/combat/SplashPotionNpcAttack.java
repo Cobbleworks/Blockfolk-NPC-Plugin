@@ -26,7 +26,7 @@ final class SplashPotionNpcAttack implements NpcAttack {
     }
 
     @Override
-    public void execute(LivingEntity attacker, LivingEntity target) {
+    public void execute(LivingEntity attacker, LivingEntity target, double baseDamage) {
         ItemStack potionItem = attacker.getEquipment().getItemInMainHand().asOne();
         Vector destination = target.getLocation().add(0.0, 0.6, 0.0).toVector();
         ThrownPotion potion = attacker.launchProjectile(ThrownPotion.class,

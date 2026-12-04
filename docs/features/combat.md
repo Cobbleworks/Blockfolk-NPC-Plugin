@@ -24,6 +24,10 @@ Health, respawn time, and dropped experience each use one icon. **Left-click** d
 
 Pending combat respawns survive server restarts and keep the persistent instance UUID.
 
+## Damage
+
+**Damage** sets the NPC's base hit damage: what an unarmed hit deals, from `0` to `100` HP. A held weapon adds its usual bonus on top, so an iron sword adds 4 HP and the default base of 2 HP gives vanilla weapon damage. Arrows from a bow or crossbow start from the same value before their speed is applied. Splash potions and abilities are not affected; abilities set their own damage. Weakness still lowers melee hits. The icon works like the health icon: left-click decreases, right-click increases, shift-click uses five steps, and middle-click lets you enter a number.
+
 ## Aggression
 
 | Mode | Behaviour |

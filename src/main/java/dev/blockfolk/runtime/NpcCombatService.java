@@ -872,7 +872,7 @@ public final class NpcCombatService implements Listener {
         state.retreating = false;
         face(npc, target);
         if (currentTick >= state.nextAttackAt && npc.hasLineOfSight(target)) {
-            attack.execute(npc, target);
+            attack.execute(npc, target, definition.getCombatProfile().attackDamage());
             state.nextAttackAt = currentTick + attack.cooldownTicks();
         }
     }

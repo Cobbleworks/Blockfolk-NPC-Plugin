@@ -33,13 +33,14 @@ final class ArrowNpcAttack implements NpcAttack {
     }
 
     @Override
-    public void execute(LivingEntity attacker, LivingEntity target) {
+    public void execute(LivingEntity attacker, LivingEntity target, double baseDamage) {
         ItemStack weapon = attacker.getEquipment().getItemInMainHand();
         double speed = crossbow ? 3.15 : 3.0;
         Arrow arrow = attacker.launchProjectile(Arrow.class, aimedVelocity(attacker, target, speed, 0.045));
         arrow.setWeapon(weapon.clone());
         int power = weapon.getEnchantmentLevel(Enchantment.POWER);
-        arrow.setDamage(2.0 + (power == 0 ? 0.0 : 0.5 * power + 0.5));
+        // Vanilla arrows start at 2; the velocity multiplier is applied on impact.
+        arrow.setDamage(baseDamage + (power == 0 ? 0.0 : 0.5 * power + 0.5));
         arrow.setFireTicks(weapon.containsEnchantment(Enchantment.FLAME) ? 100 : 0);
         arrow.setPierceLevel(crossbow ? weapon.getEnchantmentLevel(Enchantment.PIERCING) : 0);
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);

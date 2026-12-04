@@ -110,6 +110,9 @@ public final class AbilitiesGuiService implements Listener {
     private record AssignHolder(SpecialAttackOptions options, Consumer<SpecialAttackOptions> save,
             Consumer<Player> back, int page) implements Holder {
     }
+    /** The Add Ability picker opened from an NPC's assigned-abilities list. */
+    private record PickHolder(AssignHolder list, int page) implements Holder {
+    }
     private record Screen(Inventory inventory, Map<Integer, Action> actions) {
         void button(int slot, ItemStack item, Action action) {
             control(slot, item, (event, player) -> {
@@ -199,39 +202,35 @@ public final class AbilitiesGuiService implements Listener {
         show(player, inventory);
     }
     /**
-     * Every library ability as a toggle: presets first, then custom abilities
-     * starting on a fresh row, then assignments whose definition was deleted.
+     * The abilities assigned to an NPC: presets first, then custom abilities,
+     * then assignments whose definition was deleted. Add Ability opens the picker.
      */
     private void assignments(Player player, AssignHolder holder) {
-        List<String> slots = assignmentSlots(holder.options());
-        int page = page(holder.page(), slots.size());
+        List<String> keys = assignedKeys(holder.options());
+        int page = page(holder.page(), keys.size());
         holder = new AssignHolder(holder.options(), holder.save(), holder.back(), page);
-        Set<String> assigned = holder.options().assignedAttackKeys();
-        Inventory inventory = menu(holder, "Abilities · Assign Abilities");
-        for (int i = page * PAGE_SIZE; i < Math.min(slots.size(), (page + 1) * PAGE_SIZE); i++) {
-            String key = slots.get(i);
-            if (key == null)
-                continue;
+        Inventory inventory = menu(holder, "Abilities · Assigned Abilities");
+        for (int i = page * PAGE_SIZE; i < Math.min(keys.size(), (page + 1) * PAGE_SIZE); i++) {
+            String key = keys.get(i);
             FighterAttack attack = repository.find(key).orElse(null);
             if (attack == null) {
                 inventory.setItem(i % PAGE_SIZE, item(Material.BARRIER, key + " (missing)",
                         List.of(LegacyText.RED + "Definition was deleted", hint("Click", "Remove assignment"))));
                 continue;
             }
-            boolean on = assigned.contains(key);
             List<String> lore = summary(attack);
-            lore.add(0, on ? LegacyText.GREEN + "✔ Assigned" : LegacyText.DARK_GRAY + "✘ Not assigned");
-            lore.add(1, kind(key));
+            lore.add(0, kind(key));
             lore.add("");
-            lore.add(hint("Left-click", on ? "Unassign from this NPC" : "Assign to this NPC"));
-            lore.add(hint("Right-click", "Edit shared ability"));
+            lore.add(hint("Left-click", "Edit shared ability"));
+            lore.add(hint("Right-click", "Remove from this NPC"));
             lore.addAll(iconHints());
-            ItemStack item = abilityItem(attack, on ? LegacyText.GREEN + attack.name() : attack.name(), lore);
-            inventory.setItem(i % PAGE_SIZE, on ? GuiItems.glint(item) : item);
+            inventory.setItem(i % PAGE_SIZE, abilityItem(attack, attack.name(), lore));
         }
-        inventory.setItem(46, GuiItems.create("Create Ability", "Start a custom ability from a template"));
+        if (keys.isEmpty())
+            inventory.setItem(22, GuiItems.empty("No Abilities Assigned", "Use Add Ability below to choose some"));
+        inventory.setItem(46, GuiItems.create("Add Ability", "Choose preset or custom abilities"));
         List<String> intervalLore = new ArrayList<>(
-                List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + assigned.size(),
+                List.of(LegacyText.GRAY + "Assigned: " + LegacyText.WHITE + keys.size(),
                         "Mixes ready attacks with weapon combat", "Each NPC has independent cooldowns",
                         "Abilities whose trigger is met are preferred",
                         "Avoids repeats when an equally eligible ability is ready", "Requires Max Health above 0",
@@ -242,16 +241,59 @@ public final class AbilitiesGuiService implements Listener {
                 intervalLore));
         inventory.setItem(50,
                 item(Material.BOOK, "Manage Ability Library", List.of("Create and edit attacks for all NPCs")));
+        footer(inventory, page, keys.size());
+        show(player, inventory);
+    }
+    /** Assigned keys in display order: presets, custom abilities, then missing ones. */
+    private List<String> assignedKeys(SpecialAttackOptions options) {
+        Set<String> assigned = options.assignedAttackKeys();
+        List<String> keys = new ArrayList<>();
+        librarySlots().stream().filter(key -> key != null && assigned.contains(key)).forEach(keys::add);
+        assigned.stream().filter(key -> repository.find(key).isEmpty()).sorted().forEach(keys::add);
+        return keys;
+    }
+    /**
+     * Every library ability to add: presets first, then custom abilities starting
+     * on a fresh row. Abilities the NPC already has are marked.
+     */
+    private void picker(Player player, PickHolder holder) {
+        List<String> slots = librarySlots();
+        int page = page(holder.page(), slots.size());
+        holder = new PickHolder(holder.list(), page);
+        Set<String> assigned = holder.list().options().assignedAttackKeys();
+        Inventory inventory = menu(holder, "Abilities · Add Ability");
+        for (int i = page * PAGE_SIZE; i < Math.min(slots.size(), (page + 1) * PAGE_SIZE); i++) {
+            String key = slots.get(i);
+            FighterAttack attack = key == null ? null : repository.find(key).orElse(null);
+            if (attack == null)
+                continue;
+            boolean on = assigned.contains(key);
+            List<String> lore = summary(attack);
+            if (on)
+                lore.add(0, LegacyText.GREEN + "✔ Already assigned");
+            lore.add(on ? 1 : 0, kind(key));
+            lore.add("");
+            if (!on) {
+                lore.add(hint("Left-click", "Add to this NPC"));
+                lore.add(hint("Shift-left-click", "Add and keep choosing"));
+            }
+            lore.add(hint("Right-click", "Edit shared ability"));
+            lore.addAll(iconHints());
+            ItemStack item = abilityItem(attack, on ? LegacyText.GREEN + attack.name() : attack.name(), lore);
+            inventory.setItem(i % PAGE_SIZE, on ? GuiItems.glint(item) : item);
+        }
+        if (slots.isEmpty())
+            inventory.setItem(22, GuiItems.empty("No Abilities Yet", "Use Create Ability below to add one"));
+        inventory.setItem(51, GuiItems.create("Create Ability", "Start a custom ability from a template"));
         footer(inventory, page, slots.size());
         show(player, inventory);
     }
-    /** Keys in display order; {@code null} entries are blank spacer slots. */
-    private List<String> assignmentSlots(SpecialAttackOptions options) {
+    /** Library keys in picker order; {@code null} entries are blank spacer slots. */
+    private List<String> librarySlots() {
         List<String> presets = new ArrayList<>();
         List<String> rest = new ArrayList<>();
         for (FighterAttack attack : repository.findAll())
             (FighterTemplates.isPreset(attack.key()) ? presets : rest).add(attack.key());
-        options.assignedAttackKeys().stream().filter(key -> repository.find(key).isEmpty()).sorted().forEach(rest::add);
         List<String> slots = new ArrayList<>(presets);
         if (!rest.isEmpty())
             while (slots.size() % 9 != 0)
@@ -712,27 +754,26 @@ public final class AbilitiesGuiService implements Listener {
             else if (slot < FighterTemplates.defaults().size())
                 create(player, FighterTemplates.defaults().get(slot), template.back());
         } else if (holder instanceof AssignHolder assign) {
-            List<String> slots = assignmentSlots(assign.options());
+            List<String> keys = assignedKeys(assign.options());
             int index = assign.page() * PAGE_SIZE + slot;
-            if (slot < PAGE_SIZE && index < slots.size() && slots.get(index) != null) {
-                String key = slots.get(index);
+            if (slot < PAGE_SIZE && index < keys.size()) {
+                String key = keys.get(index);
                 boolean exists = repository.find(key).isPresent();
                 if (!exists)
                     saveAssignment(player, assign, assign.options().toggle(key));
                 else if (isIconClick(event))
                     openIconPicker(player, key, p -> assignments(p, assign), "the abilities");
-                else if (event.isRightClick())
-                    edit(player, new EditHolder(key, EditorPage.DASHBOARD, p -> assignments(p, assign)));
-                else if (event.isLeftClick()) {
+                else if (event.isRightClick()) {
                     player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
                     saveAssignment(player, assign, assign.options().toggle(key));
-                }
+                } else if (event.isLeftClick())
+                    edit(player, new EditHolder(key, EditorPage.DASHBOARD, p -> assignments(p, assign)));
             } else if (slot == 49)
                 assign.back().accept(player);
             else if (slot == 50)
                 library(player, 0, p -> assignments(p, assign));
             else if (slot == 46)
-                templates(player, p -> assignments(p, assign));
+                picker(player, new PickHolder(assign, 0));
             else if (slot == 48) {
                 int direction = NumericControl.direction(event.getClick());
                 if (direction != 0)
@@ -741,6 +782,32 @@ public final class AbilitiesGuiService implements Listener {
             } else if (slot == 45 || slot == 53)
                 assignments(player, new AssignHolder(assign.options(), assign.save(), assign.back(),
                         assign.page() + (slot == 45 ? -1 : 1)));
+        } else if (holder instanceof PickHolder pick) {
+            List<String> slots = librarySlots();
+            int index = pick.page() * PAGE_SIZE + slot;
+            String key = slot < PAGE_SIZE && index < slots.size() ? slots.get(index) : null;
+            if (key != null && repository.find(key).isPresent()) {
+                AssignHolder list = pick.list();
+                if (isIconClick(event))
+                    openIconPicker(player, key, p -> picker(p, pick), "the ability picker");
+                else if (event.isRightClick())
+                    edit(player, new EditHolder(key, EditorPage.DASHBOARD, p -> picker(p, pick)));
+                else if (event.isLeftClick() && !list.options().assignedAttackKeys().contains(key)) {
+                    player.playSound(player.getLocation(), CLICK_SOUND, 0.35f, 1.6f);
+                    SpecialAttackOptions options = list.options().toggle(key);
+                    list.save().accept(options);
+                    AssignHolder updated = new AssignHolder(options, list.save(), list.back(), list.page());
+                    if (event.isShiftClick())
+                        picker(player, new PickHolder(updated, pick.page()));
+                    else
+                        assignments(player, updated);
+                }
+            } else if (slot == 49)
+                assignments(player, pick.list());
+            else if (slot == 51)
+                templates(player, p -> picker(p, pick));
+            else if (slot == 45 || slot == 53)
+                picker(player, new PickHolder(pick.list(), pick.page() + (slot == 45 ? -1 : 1)));
         } else if (holder instanceof DeleteHolder delete) {
             if (slot == 11) {
                 String name = abilityName(delete.key());

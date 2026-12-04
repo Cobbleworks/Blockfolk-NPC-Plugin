@@ -94,6 +94,8 @@ class CombatProfileTest {
         assertEquals(12, profile.withMaxHealth(20).withDroppedExperience(5).withRespawnSeconds(10).armor());
         assertEquals(0, profile.withArmor(-4).armor());
         assertEquals(CombatProfile.MAX_ARMOR, profile.withArmor(100).armor());
+        assertEquals(CombatProfile.MAX_ATTACK_DAMAGE, profile.withAttackDamage(1000).attackDamage());
+        assertEquals(0, profile.withAttackDamage(-3).attackDamage());
     }
 
     @Test

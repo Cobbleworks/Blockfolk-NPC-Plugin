@@ -22,10 +22,10 @@ final class MeleeNpcAttack implements NpcAttack {
     }
 
     @Override
-    public void execute(LivingEntity attacker, LivingEntity target) {
+    public void execute(LivingEntity attacker, LivingEntity target, double baseDamage) {
         attacker.swingMainHand();
         PotionEffect weakness = attacker.getPotionEffect(PotionEffectType.WEAKNESS);
-        double damage = weakenedDamage(damage(attacker.getEquipment().getItemInMainHand()),
+        double damage = weakenedDamage(damage(attacker.getEquipment().getItemInMainHand(), baseDamage),
                 weakness == null ? -1 : weakness.getAmplifier());
         if (damage > 0)
             target.damage(damage, attacker);
@@ -35,13 +35,17 @@ final class MeleeNpcAttack implements NpcAttack {
         return weaknessAmplifier < 0 ? damage : Math.max(0.0, damage - 4.0 * (weaknessAmplifier + 1.0));
     }
 
-    static double damage(ItemStack weapon) {
+    /**
+     * The NPC's base (unarmed) damage plus what the weapon adds over a bare fist,
+     * so the default base of 2 keeps vanilla weapon damage.
+     */
+    static double damage(ItemStack weapon, double base) {
         if (weapon == null || weapon.isEmpty()) {
-            return UNARMED_DAMAGE;
+            return base;
         }
         int sharpness = weapon.getEnchantmentLevel(Enchantment.SHARPNESS);
         double sharpnessBonus = sharpness == 0 ? 0.0 : 0.5 * sharpness + 0.5;
-        return baseDamage(weapon.getType()) + sharpnessBonus;
+        return base + baseDamage(weapon.getType()) - UNARMED_DAMAGE + sharpnessBonus;
     }
 
     static double baseDamage(Material material) {

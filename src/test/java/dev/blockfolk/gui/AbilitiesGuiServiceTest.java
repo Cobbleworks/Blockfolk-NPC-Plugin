@@ -349,7 +349,7 @@ class AbilitiesGuiServiceTest {
             var options = SpecialAttackOptions.disabled().toggle(preset.key());
             editor.gui.openAssignments(editor.player, options, ignored -> fail("Edited the assignment"), ignored -> {
             });
-            editor.click(preset.name(), ClickType.RIGHT);
+            editor.click(preset.name(), ClickType.LEFT);
             editor.openSection("Look & Sound");
             editor.click("Preview");
             assertNull(editor.inventory);
@@ -361,6 +361,35 @@ class AbilitiesGuiServiceTest {
             assertTrue(editor.has("Look & Sound"));
             editor.click("Back");
             assertTrue(editor.has("Manage Ability Library"));
+        }
+    }
+
+    @Test
+    void assignmentListShowsOnlyAssignedAbilitiesAndAddOpensThePicker() {
+        FighterAttack poison = FighterTemplates.preset("poison_cloud").orElseThrow();
+        FighterAttack custom = attack().build();
+        try (Editor editor = new Editor(poison)) {
+            editor.attacks.put(custom.key(), custom);
+            var saved = new AtomicReference<SpecialAttackOptions>();
+            editor.gui.openAssignments(editor.player, SpecialAttackOptions.disabled(), saved::set, ignored -> {
+            });
+            assertTrue(editor.has("No Abilities Assigned"));
+            assertFalse(editor.has(poison.name()));
+
+            editor.click("Add Ability");
+            assertTrue(editor.has(poison.name()));
+            assertTrue(editor.has(custom.name()));
+            editor.click(custom.name(), ClickType.SHIFT_LEFT);
+            assertTrue(saved.get().assignedAttackKeys().contains(custom.key()));
+            assertTrue(editor.has("Create Ability"));
+            editor.click(poison.name());
+            assertEquals(Set.of(poison.key(), custom.key()), saved.get().assignedAttackKeys());
+            assertTrue(editor.has("Add Ability"));
+            assertTrue(editor.has(poison.name()));
+
+            editor.click(poison.name(), ClickType.RIGHT);
+            assertEquals(Set.of(custom.key()), saved.get().assignedAttackKeys());
+            assertFalse(editor.has(poison.name()));
         }
     }
 

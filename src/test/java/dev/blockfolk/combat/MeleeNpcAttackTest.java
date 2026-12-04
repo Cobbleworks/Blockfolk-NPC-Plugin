@@ -27,4 +27,11 @@ class MeleeNpcAttackTest {
         assertEquals(2.0, MeleeNpcAttack.baseDamage(Material.AIR));
         assertEquals(2.0, MeleeNpcAttack.baseDamage(Material.STICK));
     }
+
+    @Test
+    void baseDamageReplacesTheFistAndWeaponsAddTheirBonusOnTop() {
+        assertEquals(2.0, MeleeNpcAttack.damage(null, 2.0));
+        assertEquals(7.0, MeleeNpcAttack.damage(null, 7.0));
+        assertEquals(0.0, MeleeNpcAttack.damage(null, 0.0));
+    }
 }

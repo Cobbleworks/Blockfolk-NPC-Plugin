@@ -169,11 +169,12 @@ public final class GuiService implements Listener {
     private static final int FIGHTING_RESPAWN_SLOT = 13;
     private static final int FIGHTING_EXPERIENCE_SLOT = 14;
     private static final int FIGHTING_COMBAT_HEADER_SLOT = 27;
-    private static final int FIGHTING_TARGETS_SLOT = 29;
-    private static final int FIGHTING_ALLIANCE_SLOT = 30;
-    private static final int FIGHTING_ABILITIES_SLOT = 31;
-    private static final int FIGHTING_BOSS_BAR_SLOT = 32;
-    private static final int FIGHTING_KNOCKBACK_SLOT = 33;
+    private static final int FIGHTING_DAMAGE_SLOT = 29;
+    private static final int FIGHTING_TARGETS_SLOT = 30;
+    private static final int FIGHTING_ALLIANCE_SLOT = 31;
+    private static final int FIGHTING_ABILITIES_SLOT = 32;
+    private static final int FIGHTING_BOSS_BAR_SLOT = 33;
+    private static final int FIGHTING_KNOCKBACK_SLOT = 34;
     private static final int FIGHTING_BACK_SLOT = FIGHTING_SIZE - 5;
     /**
      * NPC Properties: behaviour switches in the top row, appearance in the second.
@@ -796,6 +797,7 @@ public final class GuiService implements Listener {
         List<String> combatLore = new ArrayList<>(
                 List.of(LegacyText.GRAY + "Health: " + LegacyText.WHITE + healthLabel(combat),
                         LegacyText.GRAY + "Armor: " + LegacyText.WHITE + armorLabel(combat),
+                        LegacyText.GRAY + "Damage: " + LegacyText.WHITE + damageLabel(combat),
                         LegacyText.GRAY + "Respawn: " + LegacyText.WHITE + respawnLabel(combat)));
         addAggressionLore(combatLore, combat);
         combatLore.add(LegacyText.GRAY + "Abilities: " + LegacyText.WHITE
@@ -972,6 +974,18 @@ public final class GuiService implements Listener {
         experienceLore.addAll(NumericControl.lore());
         inventory.setItem(FIGHTING_EXPERIENCE_SLOT,
                 item(Material.EXPERIENCE_BOTTLE, "Dropped Experience: " + experienceLabel(combat), experienceLore));
+        List<String> damageLore = new ArrayList<>(List.of(
+                combat.attackDamage() == 0
+                        ? LegacyText.GRAY + "Unarmed hits deal no damage"
+                        : LegacyText.GRAY + "Damage of an unarmed hit",
+                LegacyText.GRAY + "A held weapon adds its usual bonus on top",
+                LegacyText.GRAY + "Also the base damage of its arrows",
+                LegacyText.DARK_GRAY + "Default " + CombatProfile.DEFAULT_ATTACK_DAMAGE
+                        + " HP matches vanilla weapon damage",
+                LegacyText.GRAY + "Step: " + CombatProfile.ATTACK_DAMAGE_STEP + " HP"));
+        damageLore.addAll(NumericControl.lore());
+        inventory.setItem(FIGHTING_DAMAGE_SLOT,
+                item(Material.IRON_SWORD, "Damage: " + damageLabel(combat), damageLore));
         inventory.setItem(FIGHTING_BOSS_BAR_SLOT,
                 GuiItems.toggle(Material.WITHER_SKELETON_SKULL, Material.SKELETON_SKULL, "Boss Bar",
                         combat.showBossBar(), "health bar for players within 16 blocks", "no health bar", List.of()));
@@ -2102,7 +2116,7 @@ public final class GuiService implements Listener {
         CombatProfile combat = definition.getCombatProfile();
         int slot = event.getRawSlot();
         if (slot == FIGHTING_HEALTH_SLOT || slot == FIGHTING_ARMOR_SLOT || slot == FIGHTING_RESPAWN_SLOT
-                || slot == FIGHTING_EXPERIENCE_SLOT) {
+                || slot == FIGHTING_EXPERIENCE_SLOT || slot == FIGHTING_DAMAGE_SLOT) {
             if (event.getClick() == ClickType.MIDDLE) {
                 requestCombatValue(player, key, slot);
                 return;
@@ -2114,12 +2128,14 @@ public final class GuiService implements Listener {
                 case FIGHTING_HEALTH_SLOT -> CombatProfile.HEALTH_STEP;
                 case FIGHTING_ARMOR_SLOT -> CombatProfile.ARMOR_STEP;
                 case FIGHTING_RESPAWN_SLOT -> CombatProfile.RESPAWN_STEP_SECONDS;
+                case FIGHTING_DAMAGE_SLOT -> CombatProfile.ATTACK_DAMAGE_STEP;
                 default -> CombatProfile.EXPERIENCE_STEP;
             };
             int current = switch (slot) {
                 case FIGHTING_HEALTH_SLOT -> combat.maxHealth();
                 case FIGHTING_ARMOR_SLOT -> combat.armor();
                 case FIGHTING_RESPAWN_SLOT -> combat.respawnSeconds();
+                case FIGHTING_DAMAGE_SLOT -> combat.attackDamage();
                 default -> combat.droppedExperience();
             };
             int value = (int) Math.clamp((long) current + (long) direction * step * (event.isShiftClick() ? 5 : 1), 0,
@@ -2162,6 +2178,7 @@ public final class GuiService implements Listener {
             case FIGHTING_HEALTH_SLOT -> "maximum health in HP";
             case FIGHTING_ARMOR_SLOT -> "armor points";
             case FIGHTING_RESPAWN_SLOT -> "respawn time in seconds";
+            case FIGHTING_DAMAGE_SLOT -> "unarmed hit damage in HP";
             default -> "dropped experience";
         };
         int max = combatValueMax(slot);
@@ -2187,6 +2204,7 @@ public final class GuiService implements Listener {
         return switch (slot) {
             case FIGHTING_HEALTH_SLOT -> CombatProfile.MAX_HEALTH;
             case FIGHTING_ARMOR_SLOT -> CombatProfile.MAX_ARMOR;
+            case FIGHTING_DAMAGE_SLOT -> CombatProfile.MAX_ATTACK_DAMAGE;
             default -> Integer.MAX_VALUE;
         };
     }
@@ -2198,6 +2216,7 @@ public final class GuiService implements Listener {
             case FIGHTING_ARMOR_SLOT -> current.withArmor(value);
             case FIGHTING_RESPAWN_SLOT -> current.withRespawnSeconds(value);
             case FIGHTING_EXPERIENCE_SLOT -> current.withDroppedExperience(value);
+            case FIGHTING_DAMAGE_SLOT -> current.withAttackDamage(value);
             default -> current;
         });
         // Health and armor are entity attributes, so live instances must be refreshed.
@@ -4392,6 +4411,10 @@ public final class GuiService implements Listener {
 
     private String armorLabel(CombatProfile combat) {
         return combat.armor() == 0 ? "None (0 points)" : combat.armor() + " points";
+    }
+
+    private String damageLabel(CombatProfile combat) {
+        return combat.attackDamage() + " HP";
     }
 
     private String respawnLabel(CombatProfile combat) {
