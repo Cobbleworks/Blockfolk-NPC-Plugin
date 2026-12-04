@@ -938,6 +938,16 @@ public final class NpcBehaviourService implements Listener {
             instances.stopNavigating(instance);
             return;
         }
+        if (action.type() == BehaviourActionType.JUMP || action.type() == BehaviourActionType.WAVE) {
+            // An animation plays out before the next action, so "Jump, Wave, Sit"
+            // shows each in turn and two Jumps are two jumps.
+            int ticks = playAnimation(action.type(), instance);
+            if (ticks > 0)
+                Bukkit.getScheduler().runTaskLater(plugin, next, ticks);
+            else
+                next.run();
+            return;
+        }
         Location previousMoveTarget = action.type() == BehaviourActionType.MOVE_TO
                 ? moveTargets.get(instance.getId())
                 : null;
@@ -1411,14 +1421,19 @@ public final class NpcBehaviourService implements Listener {
             case FALL_FLY -> instances.pose(instance, Pose.FALL_FLYING);
             case STAND -> instances.stand(instance);
             case SNEAK -> instances.pose(instance, Pose.SNEAKING);
-            case WAVE -> instances.wave(instance);
-            case JUMP -> {
-                instances.stand(instance);
-                instances.jump(instance);
-            }
+            // Played by executeSequence, which waits for them to finish.
+            case WAVE, JUMP -> playAnimation(action.type(), instance);
             case FOLLOW -> startFollowing(instance);
             case UNFOLLOW -> stopFollowing(instance);
         }
+    }
+
+    /** @return the ticks the animation plays, 0 when it was not played */
+    private int playAnimation(BehaviourActionType type, NpcInstance instance) {
+        if (type == BehaviourActionType.WAVE)
+            return instances.wave(instance);
+        instances.stand(instance);
+        return instances.jump(instance);
     }
 
     /**

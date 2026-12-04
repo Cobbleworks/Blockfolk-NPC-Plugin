@@ -563,12 +563,14 @@ public final class NpcInstanceRegistry implements Listener {
         renderer.stand(instance);
     }
 
-    public void wave(NpcInstance instance) {
-        renderer.wave(instance);
+    /** @return the ticks the wave plays, 0 when nothing was played */
+    public int wave(NpcInstance instance) {
+        return renderer.wave(instance);
     }
 
-    public void jump(NpcInstance instance) {
-        renderer.jump(instance);
+    /** @return the ticks until the NPC has landed, 0 when it cannot jump */
+    public int jump(NpcInstance instance) {
+        return renderer.jump(instance);
     }
 
     public void lookAt(NpcInstance instance, Location target) {

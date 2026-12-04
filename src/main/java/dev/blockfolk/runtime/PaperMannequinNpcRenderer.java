@@ -65,7 +65,15 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
     private BukkitTask animationTask;
 
     private static final int JUMP_DURATION_TICKS = 12;
+    /**
+     * After landing, gravity needs a physics tick to report the mannequin on the
+     * ground again; a jump right after would be refused before that.
+     */
+    private static final int JUMP_LANDING_TICKS = 2;
     private static final double JUMP_HEIGHT = 0.85;
+    /** Swings start at these ticks; a swing itself lasts 6 ticks. */
+    private static final long[] WAVE_SWING_TICKS = {0L, 6L, 12L, 18L};
+    private static final int WAVE_DURATION_TICKS = 24;
     private static final float HEALTH_BAR_SCALE = 0.8f;
     private static final int HEALTH_BAR_TELEPORT_TICKS = 3;
     /** Gap between the topmost label line and the health bar. */
@@ -92,8 +100,24 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
 
     private void tick() {
         tickJumps();
-        labels.tick(loadedMannequins());
+        Map<UUID, Mannequin> loaded = loadedMannequins();
+        restoreGravity(loaded);
+        labels.tick(loaded);
         tickHealthBars();
+    }
+
+    /**
+     * Only a jump turns gravity off. A jump cut short, by its chunk unloading
+     * mid-air or by a restart, cannot reach the mannequin to land it, and the
+     * mannequin is saved without gravity: it would hover and, never touching the
+     * ground again, refuse every later jump. It gets gravity back here once it
+     * is reachable again.
+     */
+    private void restoreGravity(Map<UUID, Mannequin> loaded) {
+        for (Map.Entry<UUID, Mannequin> entry : loaded.entrySet()) {
+            if (!entry.getValue().hasGravity() && !jumpTicksByInstance.containsKey(entry.getKey()))
+                entry.getValue().setGravity(true);
+        }
     }
 
     private Map<UUID, Mannequin> loadedMannequins() {
@@ -132,6 +156,15 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
             animationTask = null;
         }
         HandlerList.unregisterAll(this);
+        // Lands jumps still in the air, so no mannequin is saved hovering.
+        for (Map.Entry<UUID, Integer> jump : jumpTicksByInstance.entrySet()) {
+            UUID entityId = entityIdsByInstance.get(jump.getKey());
+            if (entityId != null && Bukkit.getEntity(entityId) instanceof Mannequin mannequin
+                    && mannequin.isValid()) {
+                teleport(mannequin, mannequin.getLocation().subtract(0.0, jumpOffset(jump.getValue()), 0.0));
+                mannequin.setGravity(true);
+            }
+        }
         jumpTicksByInstance.clear();
         for (UUID displayId : healthBarsByInstance.values()) {
             Entity display = Bukkit.getEntity(displayId);
@@ -272,8 +305,7 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         removeSeats(instance, mannequin);
         if (mannequin.isInsideVehicle())
             return false;
-        if (jumpTicksByInstance.remove(instance.getId()) != null)
-            mannequin.setGravity(true);
+        endJump(instance, mannequin);
         mannequin.setPose(Pose.STANDING, false);
         return vehicle.addPassenger(mannequin);
     }
@@ -346,6 +378,9 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
             return;
         }
         mannequin.setPose(Pose.STANDING, true);
+        // The seat is placed on the ground; a jump still under way would keep
+        // moving the seated mannequin.
+        endJump(instance, mannequin);
         // A minecart or boat rider already sits; a second seat cannot be added.
         if (seat(mannequin) != null || transport(mannequin) != null)
             return;
@@ -367,8 +402,10 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
     }
 
     @Override
-    public void wave(NpcInstance instance) {
-        for (long delay : new long[]{0L, 6L, 12L, 18L}) {
+    public int wave(NpcInstance instance) {
+        if (findEntity(instance) == null)
+            return 0;
+        for (long delay : WAVE_SWING_TICKS) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Mannequin mannequin = findEntity(instance);
                 if (mannequin != null && mannequin.isValid()) {
@@ -376,17 +413,37 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
                 }
             }, delay);
         }
+        return WAVE_DURATION_TICKS;
     }
 
     @Override
-    public void jump(NpcInstance instance) {
+    public int jump(NpcInstance instance) {
         Mannequin mannequin = findEntity(instance);
-        if (mannequin != null && !mannequin.isInsideVehicle() && mannequin.isOnGround()
-                && !jumpTicksByInstance.containsKey(instance.getId())) {
-            jumpTicksByInstance.putIfAbsent(instance.getId(), 0);
-            // The scripted jump supplies its own vertical motion for 12 ticks.
-            mannequin.setGravity(false);
-        }
+        if (mannequin == null || mannequin.isInsideVehicle())
+            return 0;
+        Integer elapsed = jumpTicksByInstance.get(instance.getId());
+        if (elapsed != null)
+            // Already in the air: the caller waits for this jump to land.
+            return Math.max(0, JUMP_DURATION_TICKS - elapsed) + JUMP_LANDING_TICKS;
+        if (!mannequin.isOnGround())
+            return 0;
+        jumpTicksByInstance.put(instance.getId(), 0);
+        // The scripted jump supplies its own vertical motion for 12 ticks.
+        mannequin.setGravity(false);
+        return JUMP_DURATION_TICKS + JUMP_LANDING_TICKS;
+    }
+
+    /**
+     * Lands a jump that is still under way at once, for anything that takes over
+     * the mannequin's position: a seat, a vehicle, or a refresh.
+     */
+    private void endJump(NpcInstance instance, Mannequin mannequin) {
+        Integer elapsed = jumpTicksByInstance.remove(instance.getId());
+        if (elapsed == null)
+            return;
+        if (!mannequin.isInsideVehicle())
+            teleport(mannequin, mannequin.getLocation().subtract(0.0, jumpOffset(elapsed), 0.0));
+        mannequin.setGravity(true);
     }
 
     @Override
@@ -613,6 +670,7 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
 
     private void applyDefinition(Mannequin mannequin, NpcInstance instance, NpcDefinition definition,
             boolean healToFull) {
+        endJump(instance, mannequin);
         removeSeats(instance, mannequin);
         // Teleporting a rider would pull it out of its minecart or boat; a
         // preset edit must not end the ride.
@@ -629,8 +687,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
                 definition.isShowName());
         mannequin.setInvisible(false);
         mannequin.setImmovable(!definition.isPushable());
-        // Also repairs mannequins spawned by older versions with NoGravity set.
-        mannequin.setGravity(!jumpTicksByInstance.containsKey(instance.getId()));
+        // Also repairs mannequins saved without gravity, by older versions or mid-jump.
+        mannequin.setGravity(true);
         mannequin.setCollidable(true);
         mannequin.setRotation(instance.getLocation().getYaw(), instance.getLocation().getPitch());
         mannequin.setProfile(createProfile(instance, definition));

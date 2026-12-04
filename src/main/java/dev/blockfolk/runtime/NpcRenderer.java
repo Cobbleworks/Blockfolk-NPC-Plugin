@@ -63,9 +63,18 @@ public interface NpcRenderer {
 
     void stand(NpcInstance instance);
 
-    void wave(NpcInstance instance);
+    /**
+     * Plays the wave. Returns how many ticks it plays, so an action sequence can
+     * let it finish before the next action; 0 when nothing was played.
+     */
+    int wave(NpcInstance instance);
 
-    void jump(NpcInstance instance);
+    /**
+     * Starts a jump. Returns how many ticks until the NPC has landed again, also
+     * when a jump was already under way; 0 when it cannot jump (riding, or in
+     * the air).
+     */
+    int jump(NpcInstance instance);
 
     void lookAt(NpcInstance instance, Location target);
 

@@ -172,6 +172,40 @@ class SceneRouteTest {
         }
     }
 
+    @Test
+    void animationsPlayOutBeforeTheNextAction() {
+        scene.getBeats().getFirst().setActions(scene.getRoles().getFirst().getId(),
+                List.of(new BehaviourAction(BehaviourActionType.JUMP, null),
+                        new BehaviourAction(BehaviourActionType.JUMP, null),
+                        new BehaviourAction(BehaviourActionType.WAVE, null),
+                        new BehaviourAction(BehaviourActionType.SIT, null)));
+        when(instances.jump(instance)).thenReturn(14);
+        when(instances.wave(instance)).thenReturn(24);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
+            assertTrue(scenes.startManually(scene.getKey(), null, null));
+
+            ArgumentCaptor<Runnable> afterJump = ArgumentCaptor.forClass(Runnable.class);
+            verify(instances, times(1)).jump(instance);
+            verify(scheduler).runTaskLater(eq(plugin), afterJump.capture(), eq(14L));
+            afterJump.getValue().run();
+
+            verify(instances, times(2)).jump(instance);
+            verify(instances, never()).wave(instance);
+            verify(scheduler, times(2)).runTaskLater(eq(plugin), afterJump.capture(), eq(14L));
+            afterJump.getValue().run();
+
+            verify(instances).wave(instance);
+            verify(instances, never()).sit(instance);
+            ArgumentCaptor<Runnable> afterWave = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).runTaskLater(eq(plugin), afterWave.capture(), eq(24L));
+            afterWave.getValue().run();
+
+            verify(instances).sit(instance);
+            assertFalse(scenes.isRunning(scene.getKey()));
+        }
+    }
+
     private Runnable routeTick(MockedStatic<Bukkit> bukkit) {
         bukkit.when(Bukkit::getServer).thenReturn(mock(Server.class));
         bukkit.when(Bukkit::getScheduler).thenReturn(scheduler);
