@@ -1,5 +1,6 @@
 package dev.blockfolk.runtime;
 
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
@@ -38,6 +39,8 @@ public final class NpcChunkLoadService implements Listener {
     private final int radius;
     private final Set<ChunkKey> ticketed = new HashSet<>();
     private final Set<ChunkKey> loading = new HashSet<>();
+    /** Instances kept loaded whatever their preset says, for example while they play a scene role. */
+    private final Set<UUID> pinned = new HashSet<>();
     private Set<ChunkKey> wanted = Set.of();
     private BukkitTask task;
 
@@ -68,6 +71,20 @@ public final class NpcChunkLoadService implements Listener {
         navigationService.setAlwaysActive(Set.of());
     }
 
+    /**
+     * Keeps the chunks around these instances loaded, and loads them in the background
+     * when they are not, until {@link #unpin} releases them.
+     */
+    public void pin(Collection<UUID> instanceIds) {
+        if (pinned.addAll(instanceIds) && task != null)
+            tick();
+    }
+
+    /** Ends {@link #pin}; the chunks are released on the next check unless something else needs them. */
+    public void unpin(UUID instanceId) {
+        pinned.remove(instanceId);
+    }
+
     @EventHandler
     public void onWorldUnload(WorldUnloadEvent event) {
         UUID worldId = event.getWorld().getUID();
@@ -83,7 +100,7 @@ public final class NpcChunkLoadService implements Listener {
             if (instance.isAwaitingRespawn())
                 continue;
             NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
-            if (definition == null || !definition.isKeepChunksLoaded())
+            if (!pinned.contains(instance.getId()) && (definition == null || !definition.isKeepChunksLoaded()))
                 continue;
             // An unloaded mannequin (for example right after startup) still gets
             // its last known chunk loaded, which brings the entity back.

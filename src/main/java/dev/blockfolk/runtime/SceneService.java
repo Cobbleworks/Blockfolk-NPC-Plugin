@@ -1,6 +1,7 @@
 package dev.blockfolk.runtime;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -52,6 +53,8 @@ import dev.blockfolk.util.UiText;
 public final class SceneService {
 
     private static final long TICK_INTERVAL = 10L;
+    /** How long a scene waits for the chunks of its NPCs to load before it starts without them. */
+    private static final long LOAD_TIMEOUT_TICKS = 10L * 20L;
     /** Scenes that end after their last beat stop after this long anyway. */
     private static final long BEATS_FINISHED_LIMIT_TICKS = 30L * 60L * 20L;
     /** Wrap-up actions that never finish are cut off after this long. */
@@ -67,6 +70,11 @@ public final class SceneService {
     private final NpcBehaviourService behaviour;
     private final boolean notifySkips;
     private NpcCombatService combatService;
+    private NpcChunkLoadService chunkLoader;
+    /** Scenes waiting for NPCs in unloaded chunks to load, by scene key. */
+    private final Map<String, PendingStart> pending = new LinkedHashMap<>();
+    /** Instances this service asked {@link #chunkLoader} to keep loaded. */
+    private final Set<UUID> pinned = new HashSet<>();
     private Function<String, Optional<ActionLocation>> locationResolver = ignored -> Optional.empty();
     private final Map<String, ActiveScene> active = new LinkedHashMap<>();
     private final Map<UUID, ActiveScene> castOf = new HashMap<>();
@@ -104,6 +112,14 @@ public final class SceneService {
     }
 
     /**
+     * Lets scenes cast NPCs whose chunks are not loaded: their chunks load in the
+     * background before the scene starts, and stay loaded while they play a role.
+     */
+    public void setChunkLoader(NpcChunkLoadService chunkLoader) {
+        this.chunkLoader = chunkLoader;
+    }
+
+    /**
      * How far, in blocks, an NPC without wrap-up actions walks back after a scene;
      * farther away it is teleported.
      */
@@ -130,6 +146,8 @@ public final class SceneService {
         stopping = false;
         active.clear();
         castOf.clear();
+        pending.clear();
+        List.copyOf(pinned).forEach(this::unpin);
         // Put NPCs back before their positions are saved.
         origins.forEach((id, origin) -> instances.findById(id)
                 .ifPresent(instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, true)));
@@ -368,7 +386,7 @@ public final class SceneService {
                 plugin.getLogger().warning(() -> "A Start Scene action names the unknown scene '" + sceneKey + "'.");
                 return;
             }
-            if (active.containsKey(scene.getKey()))
+            if (active.containsKey(scene.getKey()) || pending.containsKey(scene.getKey()))
                 return;
             tryStart(scene, actor, null, true, null);
         });
@@ -379,6 +397,14 @@ public final class SceneService {
      * during the wrap-up releases the NPCs at once.
      */
     public boolean stop(String sceneKey, CommandSender requester) {
+        PendingStart waiting = Scene.tryKey(sceneKey).map(pending::remove).orElse(null);
+        if (waiting != null) {
+            waiting.loading().forEach(this::unpin);
+            if (requester != null)
+                requester.sendMessage(UiText.success("Scene '" + waiting.scene().getDisplayName()
+                        + "' will not start."));
+            return true;
+        }
         ActiveScene scene = Scene.tryKey(sceneKey).map(active::get).orElse(null);
         if (scene == null) {
             if (requester != null)
@@ -410,6 +436,9 @@ public final class SceneService {
 
     /** Ends a scene immediately, for example because it was deleted. */
     public void forceStop(String sceneKey) {
+        PendingStart waiting = pending.remove(sceneKey);
+        if (waiting != null)
+            waiting.loading().forEach(this::unpin);
         ActiveScene scene = active.get(sceneKey);
         if (scene != null)
             forceEnd(scene);
@@ -421,19 +450,32 @@ public final class SceneService {
      * from every world.
      */
     private boolean tryStart(Scene scene, Entity actor, CommandSender requester, boolean automatic, World world) {
-        if (active.containsKey(scene.getKey())) {
+        if (active.containsKey(scene.getKey()) || pending.containsKey(scene.getKey())) {
             if (requester != null)
-                requester.sendMessage(UiText.warning("Scene '" + scene.getDisplayName() + "' is already running."));
+                requester.sendMessage(UiText.warning("Scene '" + scene.getDisplayName() + "' is already "
+                        + (active.containsKey(scene.getKey()) ? "running." : "starting.")));
             return false;
         }
         if (scene.getRoles().isEmpty()) {
             skip(scene, "it has no roles yet", requester, automatic);
             return false;
         }
-        Casting casting = cast(scene, world);
+        Casting casting = cast(scene, world, chunkLoader != null);
         if (casting.reason() != null) {
             skip(scene, casting.reason(), requester, automatic);
             return false;
+        }
+        if (!casting.unloaded().isEmpty()) {
+            Set<UUID> loading = new HashSet<>();
+            casting.unloaded().forEach(instance -> loading.add(instance.getId()));
+            pending.put(scene.getKey(), new PendingStart(scene.getKey(), scene, actor, requester, automatic, world,
+                    tick + LOAD_TIMEOUT_TICKS, loading));
+            pin(loading);
+            if (requester != null)
+                requester.sendMessage(UiText.success("Loading " + loading.size()
+                        + (loading.size() == 1 ? " NPC" : " NPCs") + " for scene '" + scene.getDisplayName()
+                        + "'; it starts once they are there."));
+            return true;
         }
         begin(scene, casting.members(), actor, world);
         if (requester != null)
@@ -444,7 +486,7 @@ public final class SceneService {
 
     /** Automatic triggers respect the scene's chance and cooldown silently. */
     private void trigger(Scene scene, Entity actor, World world) {
-        if (!scene.isEnabled() || active.containsKey(scene.getKey()))
+        if (!scene.isEnabled() || active.containsKey(scene.getKey()) || pending.containsKey(scene.getKey()))
             return;
         if (tick < cooldownUntilTick.getOrDefault(scene.getKey(), 0L))
             return;
@@ -458,9 +500,12 @@ public final class SceneService {
      * single free instance skips the whole scene, so it never plays with a part
      * missing.
      */
-    private Casting cast(Scene scene, World world) {
+    private Casting cast(Scene scene, World world, boolean includeUnloaded) {
         Set<UUID> taken = new HashSet<>();
         List<Member> members = new ArrayList<>();
+        List<NpcInstance> unloaded = new ArrayList<>();
+        Set<UUID> loadedIds = new HashSet<>();
+        instances.findActive().forEach(instance -> loadedIds.add(instance.getId()));
         for (SceneRole role : scene.getRoles()) {
             if (role.getPresetKey() == null)
                 return Casting.failed("one of its roles has no NPC preset");
@@ -473,7 +518,15 @@ public final class SceneService {
                     .filter(instance -> instance.getDefinitionKey().equals(definition.getKey()))
                     .filter(instance -> world == null || world.equals(instances.currentLocation(instance).getWorld()))
                     .toList();
-            if (loaded.isEmpty()) {
+            List<NpcInstance> elsewhere = includeUnloaded
+                    ? instances.findAll().stream()
+                            .filter(instance -> instance.getDefinitionKey().equals(definition.getKey()))
+                            .filter(instance -> !instance.isAwaitingRespawn() && !loadedIds.contains(instance.getId()))
+                            .filter(instance -> world == null
+                                    || instance.getStoredLocation().worldName().equals(world.getName()))
+                            .toList()
+                    : List.of();
+            if (loaded.isEmpty() && elsewhere.isEmpty()) {
                 boolean awaitingRespawn = instances.findAll().stream()
                         .anyMatch(instance -> instance.getDefinitionKey().equals(definition.getKey())
                                 && instance.isAwaitingRespawn()
@@ -481,8 +534,8 @@ public final class SceneService {
                 return Casting.failed("no " + name + " is loaded" + (world != null ? " in " + world.getName() : "")
                         + (awaitingRespawn ? " (waiting for respawn)" : " (not spawned, or its chunk is not loaded)"));
             }
-            List<NpcInstance> unclaimed = loaded.stream().filter(instance -> !taken.contains(instance.getId()))
-                    .toList();
+            List<NpcInstance> unclaimed = java.util.stream.Stream.concat(loaded.stream(), elsewhere.stream())
+                    .filter(instance -> !taken.contains(instance.getId())).toList();
             if (unclaimed.isEmpty())
                 return Casting
                         .failed(name + " plays two roles in this scene; an NPC plays one role per scene, so remove"
@@ -492,10 +545,13 @@ public final class SceneService {
                 return Casting.failed(name + " " + blocker(unclaimed.getFirst()));
             for (NpcInstance instance : free) {
                 taken.add(instance.getId());
-                members.add(new Member(instance, role));
+                if (loadedIds.contains(instance.getId()))
+                    members.add(new Member(instance, role));
+                else
+                    unloaded.add(instance);
             }
         }
-        return new Casting(members, null);
+        return new Casting(members, unloaded, null);
     }
 
     /** Why the instance cannot join a scene now, or null when it is free. */
@@ -529,6 +585,8 @@ public final class SceneService {
             });
             behaviour.interruptMovement(member.instance);
         }
+        // A role is played to the end, even where no player is around to keep the chunks loaded.
+        pin(running.members.keySet());
         startBeat(running, 0);
     }
 
@@ -746,6 +804,7 @@ public final class SceneService {
         UUID id = member.instance.getId();
         if (!present || !member.role.getWrapUp().isEmpty()) {
             origins.remove(id);
+            unpin(id);
             return;
         }
         // While stopping, stop() puts everyone back at once.
@@ -767,6 +826,7 @@ public final class SceneService {
             if (origin != null)
                 instances.findById(id).ifPresent(
                         instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, false));
+            unpin(id);
         }
         leavingBefore = leavingNow;
         leavingNow = new HashSet<>();
@@ -780,6 +840,54 @@ public final class SceneService {
         scene.members.clear();
         if (scene.scene.getCooldownSeconds() > 0)
             cooldownUntilTick.put(scene.scene.getKey(), tick + scene.scene.getCooldownSeconds() * 20L);
+    }
+
+    /**
+     * Starts the scenes whose NPCs finished loading. After {@link #LOAD_TIMEOUT_TICKS}
+     * a scene starts with the NPCs that did load, or is skipped when a role has none.
+     */
+    private void startLoadedScenes() {
+        if (pending.isEmpty())
+            return;
+        Set<UUID> loadedIds = new HashSet<>();
+        instances.findActive().forEach(instance -> loadedIds.add(instance.getId()));
+        for (PendingStart start : List.copyOf(pending.values())) {
+            boolean ready = loadedIds.containsAll(start.loading());
+            if (!ready && tick < start.deadline())
+                continue;
+            pending.remove(start.key());
+            Scene scene = scenes.find(start.key()).orElse(null);
+            Casting casting = scene == null ? Casting.failed("it was deleted") : cast(scene, start.world(), false);
+            Set<UUID> cast = new HashSet<>();
+            casting.members().forEach(member -> cast.add(member.instance.getId()));
+            start.loading().stream().filter(id -> !cast.contains(id)).forEach(this::unpin);
+            if (scene == null)
+                continue;
+            if (casting.reason() != null) {
+                skip(scene, casting.reason() + (ready ? "" : " (its chunk did not load in time)"),
+                        start.requester(), start.automatic());
+                continue;
+            }
+            begin(scene, casting.members(), start.actor(), start.world());
+            if (start.requester() != null)
+                start.requester().sendMessage(UiText.success("Started scene '" + scene.getDisplayName() + "' with "
+                        + casting.members().size() + (casting.members().size() == 1 ? " NPC." : " NPCs.")));
+        }
+    }
+
+    private void pin(Collection<UUID> ids) {
+        if (chunkLoader == null)
+            return;
+        pinned.addAll(ids);
+        chunkLoader.pin(List.copyOf(ids));
+    }
+
+    private void unpin(UUID id) {
+        // Another scene may have taken the NPC on straight away.
+        if (castOf.containsKey(id) || pending.values().stream().anyMatch(start -> start.loading().contains(id)))
+            return;
+        if (pinned.remove(id) && chunkLoader != null)
+            chunkLoader.unpin(id);
     }
 
     // ------------------------------------------------- hooks for behaviours
@@ -808,6 +916,7 @@ public final class SceneService {
     private void tick() {
         tick += TICK_INTERVAL;
         sendBackLeavers();
+        startLoadedScenes();
         for (ActiveScene scene : List.copyOf(active.values()))
             tickActive(scene);
         Map<UUID, List<DayPeriod>> crossed = crossedPeriods();
@@ -969,13 +1078,26 @@ public final class SceneService {
     }
 
     /**
-     * For every preset, the worlds its loaded instances are in, each with the
-     * location of one of them.
+     * For every preset, the worlds its instances are in, each with the location of
+     * one of them. Loaded instances come first; instances in unloaded chunks count
+     * too when scenes can load them.
      */
     private Map<String, Map<World, Location>> presetWorlds() {
         Map<String, Map<World, Location>> result = new HashMap<>();
+        Set<UUID> loaded = new HashSet<>();
         for (NpcInstance instance : instances.findActive()) {
+            loaded.add(instance.getId());
             Location location = instances.currentLocation(instance);
+            if (location.getWorld() != null)
+                result.computeIfAbsent(instance.getDefinitionKey(), ignored -> new LinkedHashMap<>())
+                        .putIfAbsent(location.getWorld(), location);
+        }
+        if (chunkLoader == null)
+            return result;
+        for (NpcInstance instance : instances.findAll()) {
+            if (instance.isAwaitingRespawn() || loaded.contains(instance.getId()))
+                continue;
+            Location location = instance.getLocation();
             if (location.getWorld() != null)
                 result.computeIfAbsent(instance.getDefinitionKey(), ignored -> new LinkedHashMap<>())
                         .putIfAbsent(location.getWorld(), location);
@@ -1082,9 +1204,18 @@ public final class SceneService {
         private boolean cancelled;
     }
 
-    private record Casting(List<Member> members, String reason) {
+    /** A scene waiting for the chunks of the NPCs in {@code loading} to load. */
+    private record PendingStart(String key, Scene scene, Entity actor, CommandSender requester, boolean automatic,
+            World world, long deadline, Set<UUID> loading) {
+    }
+
+    /**
+     * Who plays a scene: {@code members} are loaded, {@code unloaded} are cast
+     * but their chunks have to load first.
+     */
+    private record Casting(List<Member> members, List<NpcInstance> unloaded, String reason) {
         static Casting failed(String reason) {
-            return new Casting(List.of(), reason);
+            return new Casting(List.of(), List.of(), reason);
         }
     }
 

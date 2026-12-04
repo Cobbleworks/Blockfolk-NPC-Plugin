@@ -1663,6 +1663,9 @@ public final class GuiService implements Listener {
             List<String> lore = new ArrayList<>();
             if (main)
                 lore.add(LegacyText.GOLD + "★ Main NPC");
+            String respawn = VariantGuiService.respawnLine(instance);
+            if (respawn != null)
+                lore.add(respawn);
             lore.add(LegacyText.WHITE
                     + VariantGuiService.distanceText(location, instance.getStoredLocation().worldName(), viewer)
                     + (closest && instances.size() > 1 ? LegacyText.AQUA + " · closest to you" : ""));
