@@ -2023,13 +2023,22 @@ public final class GuiService implements Listener {
                     teleportToInstance(player, instances.getFirst(), definition.getDisplayName());
                 } else if (instances.size() == 1 && event.getClick() == ClickType.MIDDLE) {
                     NpcInstance instance = instances.getFirst();
-                    switch (instanceRegistry.relocate(instance, player.getLocation())) {
-                        case MOVED ->
-                            player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
-                        case RESPAWNED -> player.sendMessage(UiText.success(
-                                definition.getDisplayName() + " was dead, so they were respawned at your location."));
-                        case FAILED -> player.sendMessage(UiText.error("Could not move the NPC instance."));
-                    }
+                    boolean loading = instanceRegistry.relocate(instance, player.getLocation(), result -> {
+                        if (!player.isOnline())
+                            return;
+                        switch (result) {
+                            case MOVED -> player
+                                    .sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
+                            case RESPAWNED -> player.sendMessage(UiText.success(definition.getDisplayName()
+                                    + " was dead, so they were respawned at your location."));
+                            case NOT_LOADED -> player.sendMessage(UiText
+                                    .error("Could not move the NPC instance; its chunk did not load in time."));
+                            case FAILED -> player.sendMessage(UiText.error("Could not move the NPC instance."));
+                        }
+                    });
+                    if (loading)
+                        player.sendMessage(UiText.info("Loading " + definition.getDisplayName()
+                                + "'s chunk; they move to you once they are there."));
                 } else {
                     openInstances(player, definition, 0);
                 }
@@ -2426,14 +2435,25 @@ public final class GuiService implements Listener {
                     case LEFT -> variantGuiService.open(player, definition, instance);
                     case RIGHT -> teleportToInstance(player, instance, variantName(instance));
                     case MIDDLE -> {
-                        switch (instanceRegistry.relocate(instance, player.getLocation())) {
-                            case MOVED ->
-                                player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
-                            case RESPAWNED -> player.sendMessage(
-                                    UiText.success("The variant was dead, so it was respawned at your location."));
-                            case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
-                        }
-                        openInstances(player, definition, holder.page());
+                        boolean loading = instanceRegistry.relocate(instance, player.getLocation(), result -> {
+                            if (!player.isOnline())
+                                return;
+                            switch (result) {
+                                case MOVED -> player
+                                        .sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                                case RESPAWNED -> player.sendMessage(
+                                        UiText.success("The variant was dead, so it was respawned at your location."));
+                                case NOT_LOADED -> player.sendMessage(
+                                        UiText.error("Could not move the variant; its chunk did not load in time."));
+                                case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
+                            }
+                            // Only refresh the list the player clicked in, not whatever they opened since.
+                            if (player.getOpenInventory().getTopInventory().getHolder() == holder)
+                                openInstances(player, definition, holder.page());
+                        });
+                        if (loading)
+                            player.sendMessage(
+                                    UiText.info("Loading the variant's chunk; it moves to you once it is there."));
                     }
                     case SHIFT_RIGHT -> openInstanceDeleteConfirmation(player, definition, instance, holder.page());
                     default -> {

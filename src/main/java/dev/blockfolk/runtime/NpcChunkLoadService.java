@@ -1,10 +1,15 @@
 package dev.blockfolk.runtime;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -31,6 +36,8 @@ public final class NpcChunkLoadService implements Listener {
     public static final int DEFAULT_RADIUS = 1;
     public static final int MAX_RADIUS = 3;
     private static final long INTERVAL_TICKS = 10L;
+    /** How long {@link #whenLoaded} waits for an NPC's chunks before it gives up. */
+    private static final int LOAD_TIMEOUT_TICKS = 10 * 20;
 
     private final Plugin plugin;
     private final NpcDefinitionRepository definitionRepository;
@@ -41,6 +48,8 @@ public final class NpcChunkLoadService implements Listener {
     private final Set<ChunkKey> loading = new HashSet<>();
     /** Instances kept loaded whatever their preset says, for example while they play a scene role. */
     private final Set<UUID> pinned = new HashSet<>();
+    /** Callers of {@link #whenLoaded}, by instance. */
+    private final Map<UUID, List<Waiter>> waiting = new HashMap<>();
     private Set<ChunkKey> wanted = Set.of();
     private BukkitTask task;
 
@@ -65,6 +74,7 @@ public final class NpcChunkLoadService implements Listener {
         }
         wanted = Set.of();
         loading.clear();
+        waiting.clear();
         for (ChunkKey key : ticketed)
             release(key);
         ticketed.clear();
@@ -85,6 +95,19 @@ public final class NpcChunkLoadService implements Listener {
         pinned.remove(instanceId);
     }
 
+    /**
+     * Runs {@code done} once the instance's mannequin is loaded, loading the chunks
+     * around it in the background first; with {@code false} when it is still not
+     * there after {@link #LOAD_TIMEOUT_TICKS}. The chunks are released again
+     * afterwards unless something else needs them.
+     */
+    public void whenLoaded(UUID instanceId, Consumer<Boolean> done) {
+        waiting.computeIfAbsent(instanceId, ignored -> new ArrayList<>())
+                .add(new Waiter(Bukkit.getCurrentTick() + LOAD_TIMEOUT_TICKS, done));
+        if (task != null)
+            tick();
+    }
+
     @EventHandler
     public void onWorldUnload(WorldUnloadEvent event) {
         UUID worldId = event.getWorld().getUID();
@@ -94,13 +117,16 @@ public final class NpcChunkLoadService implements Listener {
     }
 
     private void tick() {
+        settleWaiters();
         Set<ChunkKey> next = new HashSet<>();
         Set<UUID> keptActive = new HashSet<>();
         for (NpcInstance instance : instanceRegistry.findAll()) {
             if (instance.isAwaitingRespawn())
                 continue;
+            boolean awaited = waiting.containsKey(instance.getId());
             NpcDefinition definition = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
-            if (!pinned.contains(instance.getId()) && (definition == null || !definition.isKeepChunksLoaded()))
+            if (!awaited && !pinned.contains(instance.getId())
+                    && (definition == null || !definition.isKeepChunksLoaded()))
                 continue;
             // An unloaded mannequin (for example right after startup) still gets
             // its last known chunk loaded, which brings the entity back.
@@ -110,7 +136,9 @@ public final class NpcChunkLoadService implements Listener {
             if (world == null)
                 continue;
             keptActive.add(instance.getId());
-            next.addAll(chunksAround(world.getUID(), location.getBlockX() >> 4, location.getBlockZ() >> 4, radius));
+            // An awaited NPC may have been pushed into a neighbouring chunk, so at least those load.
+            next.addAll(chunksAround(world.getUID(), location.getBlockX() >> 4, location.getBlockZ() >> 4,
+                    awaited ? Math.max(1, radius) : radius));
         }
         navigationService.setAlwaysActive(keptActive);
         wanted = next;
@@ -151,6 +179,29 @@ public final class NpcChunkLoadService implements Listener {
         }
     }
 
+    /** Answers the {@link #whenLoaded} callers whose NPC is there, gone, or took too long. */
+    private void settleWaiters() {
+        if (waiting.isEmpty())
+            return;
+        int now = Bukkit.getCurrentTick();
+        for (UUID id : List.copyOf(waiting.keySet())) {
+            NpcInstance instance = instanceRegistry.findById(id).orElse(null);
+            // Gone or dead: nothing left to load, and the caller decides what that means.
+            boolean ready = instance == null || instance.isAwaitingRespawn()
+                    || instanceRegistry.findEntity(instance).isPresent();
+            List<Waiter> waiters = waiting.get(id);
+            List<Waiter> settled = ready ? List.copyOf(waiters)
+                    : waiters.stream().filter(waiter -> now >= waiter.deadline()).toList();
+            if (settled.isEmpty())
+                continue;
+            waiters.removeAll(settled);
+            if (waiters.isEmpty())
+                waiting.remove(id);
+            for (Waiter waiter : settled)
+                waiter.done().accept(ready);
+        }
+    }
+
     private void acquire(World world, ChunkKey key) {
         // false only means this plugin already holds the ticket.
         world.addPluginChunkTicket(key.x(), key.z(), plugin);
@@ -178,5 +229,8 @@ public final class NpcChunkLoadService implements Listener {
     }
 
     record ChunkKey(UUID worldId, int x, int z) {
+    }
+
+    private record Waiter(int deadline, Consumer<Boolean> done) {
     }
 }

@@ -264,6 +264,7 @@ public final class BlockfolkPlugin extends JavaPlugin {
                 navigationService,
                 getConfig().getInt("chunk-loading.radius", dev.blockfolk.runtime.NpcChunkLoadService.DEFAULT_RADIUS));
         sceneService.setChunkLoader(chunkLoadService);
+        instanceRegistry.setChunkLoader(chunkLoadService);
         instanceRegistry.setRemovalListener(instance -> {
             behaviourService.forget(instance);
             vehicleService.forget(instance);

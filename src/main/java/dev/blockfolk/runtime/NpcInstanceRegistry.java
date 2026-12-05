@@ -60,6 +60,7 @@ public final class NpcInstanceRegistry implements Listener {
     };
     private Consumer<NpcInstance> removalListener = instance -> {
     };
+    private NpcChunkLoadService chunkLoader;
 
     public void setSpawnListener(BiConsumer<NpcInstance, NpcDefinition> spawnListener) {
         this.spawnListener = spawnListener == null ? (instance, definition) -> {
@@ -69,6 +70,11 @@ public final class NpcInstanceRegistry implements Listener {
     public void setRelocationListener(Consumer<NpcInstance> relocationListener) {
         this.relocationListener = relocationListener == null ? instance -> {
         } : relocationListener;
+    }
+
+    /** Lets {@link #relocate(NpcInstance, Location, Consumer)} move NPCs whose chunks are not loaded. */
+    public void setChunkLoader(NpcChunkLoadService chunkLoader) {
+        this.chunkLoader = chunkLoader;
     }
 
     public void setRemovalListener(Consumer<NpcInstance> removalListener) {
@@ -400,11 +406,35 @@ public final class NpcInstanceRegistry implements Listener {
 
     /** What {@link #relocate} did. */
     public enum Relocation {
-        MOVED, RESPAWNED, FAILED;
+        MOVED, RESPAWNED, FAILED,
+        /** The NPC's chunk did not load in time, so it could not be moved. */
+        NOT_LOADED;
 
         public boolean succeeded() {
-            return this != FAILED;
+            return this == MOVED || this == RESPAWNED;
         }
+    }
+
+    /**
+     * Like {@link #relocate(NpcInstance, Location)}, but an NPC in an unloaded chunk
+     * has its chunks loaded in the background first, and is moved once it is there.
+     * {@code done} gets the result, straight away when nothing had to load.
+     *
+     * @return true when the move waits for chunks to load
+     */
+    public boolean relocate(NpcInstance instance, Location location, Consumer<Relocation> done) {
+        if (chunkLoader == null || !instances.containsKey(instance.getId()) || location == null
+                || location.getWorld() == null || instance.isAwaitingRespawn()
+                || renderer.findLivingEntity(instance).isPresent()) {
+            done.accept(relocate(instance, location));
+            return false;
+        }
+        Location destination = location.clone();
+        chunkLoader.whenLoaded(instance.getId(), loaded -> {
+            Relocation result = relocate(instance, destination);
+            done.accept(result == Relocation.FAILED && !loaded ? Relocation.NOT_LOADED : result);
+        });
+        return true;
     }
 
     /**

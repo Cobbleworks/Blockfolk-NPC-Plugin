@@ -524,19 +524,30 @@ public final class VariantGuiService implements Listener {
             }
             case SPAWN_SLOT -> {
                 Location destination = player.getLocation();
-                switch (instances.relocate(instance, destination)) {
-                    case MOVED -> {
-                        GuiItems.click(player);
-                        player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                Object holder = event.getView().getTopInventory().getHolder();
+                boolean loading = instances.relocate(instance, destination, result -> {
+                    if (!player.isOnline())
+                        return;
+                    switch (result) {
+                        case MOVED -> {
+                            GuiItems.click(player);
+                            player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                        }
+                        case RESPAWNED -> {
+                            GuiItems.click(player);
+                            player.sendMessage(
+                                    UiText.success("The variant was dead, so it was respawned at your location."));
+                        }
+                        case NOT_LOADED -> player.sendMessage(
+                                UiText.error("Could not move the variant; its chunk did not load in time."));
+                        case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
                     }
-                    case RESPAWNED -> {
-                        GuiItems.click(player);
-                        player.sendMessage(
-                                UiText.success("The variant was dead, so it was respawned at your location."));
-                    }
-                    case FAILED -> player.sendMessage(UiText.error("Could not move the variant."));
-                }
-                open(player, definition, instance);
+                    // Only refresh the menu the player clicked in, not whatever they opened since.
+                    if (player.getOpenInventory().getTopInventory().getHolder() == holder)
+                        open(player, definition, instance);
+                });
+                if (loading)
+                    player.sendMessage(UiText.info("Loading the variant's chunk; it moves to you once it is there."));
             }
             case AI_SLOT -> {
                 if (definition.getAiControlSettings().enabled())
