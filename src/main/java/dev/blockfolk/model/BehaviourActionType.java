@@ -10,8 +10,7 @@ public enum BehaviourActionType {
                                     "Pause Route", false), SET_WALK_SPEED("Set Walk Speed", true), MOVE_TO("Move To",
                                             true), TELEPORT_TO("Teleport To", true), WAIT("Wait", true), AI_TRIGGER(
                                                     "AI Trigger",
-                                                    false), INTERACT("Interact", false), MINE_BLOCKS("Mine Blocks",
-                                                            false), TAKE_ITEM("Take Item", false), SHOW_INVENTORY(
+                                                    false), INTERACT("Interact", false), TAKE_ITEM("Take Item", false), SHOW_INVENTORY(
                                                                     "Show Inventory", false), DROP_INVENTORY(
                                                                             "Drop Inventory", false), HARVEST("Harvest",
                                                                                     false), START_SCENE("Start Scene",
@@ -73,6 +72,9 @@ public enum BehaviourActionType {
         // starts the scene migrated from that event.
         if (normalized.equals("EMIT_EVENT"))
             return START_SCENE;
+        // Mine Blocks was merged into Harvest, which also collects ores.
+        if (normalized.equals("MINE_BLOCKS"))
+            return HARVEST;
         return valueOf(normalized);
     }
 }

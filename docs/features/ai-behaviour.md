@@ -105,7 +105,7 @@ The model cannot issue commands, executable code, arbitrary coordinates, or unli
 
 ## Inventory and world interaction
 
-Enable **Harvest / Plant** in AI Behaviour to let the AI use the same farming action as manual **Harvest**. It harvests mature crops and plants empty suitable soil within three blocks horizontally of the NPC. Every planting or replanting consumes one matching seed or planting item from that instance's inventory. Harvest drops enter that inventory; overflow drops nearby. The action does not till soil or walk to a field, so enable **Move To** if the NPC should travel there first. This capability is off by default.
+Enable **Harvest / Plant** in AI Behaviour to let the AI use the farming part of the manual **Harvest** action (it does not mine ores; that is **Mine Blocks**). It harvests mature crops and plants empty suitable soil within three blocks horizontally of the NPC. Every planting or replanting consumes one matching seed or planting item from that instance's inventory. Harvest drops enter that inventory; overflow drops nearby. The action does not till soil or walk to a field, so enable **Move To** if the NPC should travel there first. This capability is off by default.
 
 The AI sees every item its instance carries: the rows of **Equipment & Inventory**, including the items placed there, and whatever it has gained. It can store, drop, or hand over any of them, so an NPC can be talked out of its loot. **Drop Item** is offered only while it carries something. With **Item Pickup** on, mined drops go into the inventory; if they do not fit, the block remains untouched.
 

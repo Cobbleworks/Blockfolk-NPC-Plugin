@@ -121,10 +121,9 @@ public final class GuiService implements Listener {
             Map.entry(14, BehaviourActionType.MOVE_TO), Map.entry(15, BehaviourActionType.TELEPORT_TO),
             Map.entry(16, BehaviourActionType.FOLLOW), Map.entry(17, BehaviourActionType.UNFOLLOW),
             // World and inventory interaction
-            Map.entry(19, BehaviourActionType.INTERACT), Map.entry(20, BehaviourActionType.MINE_BLOCKS),
+            Map.entry(19, BehaviourActionType.INTERACT), Map.entry(20, BehaviourActionType.HARVEST),
             Map.entry(21, BehaviourActionType.TAKE_ITEM), Map.entry(22, BehaviourActionType.SHOW_INVENTORY),
-            Map.entry(23, BehaviourActionType.DROP_INVENTORY), Map.entry(24, BehaviourActionType.HARVEST),
-            Map.entry(25, BehaviourActionType.OPEN_SHOP),
+            Map.entry(23, BehaviourActionType.DROP_INVENTORY), Map.entry(24, BehaviourActionType.OPEN_SHOP),
             // Combat
             Map.entry(28, BehaviourActionType.START_COMBAT), Map.entry(29, BehaviourActionType.CHANGE_FIGHT_OPTIONS),
             Map.entry(30, BehaviourActionType.USE_ABILITY),
@@ -4524,7 +4523,6 @@ public final class GuiService implements Listener {
             case WAIT -> Material.CLOCK;
             case AI_TRIGGER -> Material.OXIDIZED_COPPER_GOLEM_STATUE;
             case INTERACT -> Material.LEVER;
-            case MINE_BLOCKS -> Material.IRON_PICKAXE;
             case TAKE_ITEM -> Material.HOPPER;
             case SHOW_INVENTORY -> Material.CHEST;
             case OPEN_SHOP -> Material.EMERALD;
@@ -4598,12 +4596,11 @@ public final class GuiService implements Listener {
             case WAIT -> "Delays the next action for a chosen duration";
             case AI_TRIGGER -> "Lets the configured AI choose a response or action";
             case INTERACT -> "Uses nearby buttons and levers";
-            case MINE_BLOCKS -> "Mines nearby blocks around the NPC";
             case TAKE_ITEM -> "Picks up a nearby or offered item";
             case SHOW_INVENTORY -> "Opens the NPC's inventory for the player";
             case OPEN_SHOP -> "Opens a chosen shared shop's trading screen for the player";
             case DROP_INVENTORY -> "Drops every item in the NPC's inventory";
-            case HARVEST -> "Harvests crops and plants carried seeds on nearby soil";
+            case HARVEST -> "Collects nearby crops and ores; plants carried seeds";
             case START_SCENE -> "Starts a scene; skipped if its NPCs are busy";
             case STOP_SCENE -> "Ends a running scene with its wrap-up";
             case NEXT_BEAT -> "In a scene: moves on to its next beat";

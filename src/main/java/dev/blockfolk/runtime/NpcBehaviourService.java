@@ -1399,7 +1399,6 @@ public final class NpcBehaviourService implements Listener {
             }
             case AI_TRIGGER -> invokeAi(event, eventDetail, action.value(), instance, definition, actor);
             case INTERACT -> interactWithNearbySwitches(instance);
-            case MINE_BLOCKS -> mineNearbyBlocks(instance, definition);
             case TAKE_ITEM -> takeNearbyItem(instance, actor);
             case SHOW_INVENTORY -> showInventory(instance, actor);
             case OPEN_SHOP -> {
@@ -1407,7 +1406,7 @@ public final class NpcBehaviourService implements Listener {
                     shopService.open(player, action.value());
             }
             case DROP_INVENTORY -> dropInventory(instance);
-            case HARVEST -> harvestNearbyCrops(instance);
+            case HARVEST -> harvestNearby(instance);
             case START_SCENE -> {
                 if (sceneService != null)
                     sceneService.startFromAction(action.value(),
@@ -2409,8 +2408,15 @@ public final class NpcBehaviourService implements Listener {
         SwitchNeighborUpdates.notifyNeighbors(block, support, plugin.getLogger());
     }
 
-    private void mineNearbyBlocks(NpcInstance instance, NpcDefinition definition) {
-        mineNearbyBlocks(instance, "mineable_blocks", false, definition.isItemPickup());
+    /**
+     * The scripted Harvest action: collects mature crops (replanting with carried
+     * seeds), plants empty soil, then mines nearby valuable blocks into the NPC's
+     * inventory.
+     */
+    private boolean harvestNearby(NpcInstance instance) {
+        boolean farmed = harvestNearbyCrops(instance);
+        boolean mined = mineNearbyBlocks(instance, "valuable_blocks", false, true) > 0;
+        return farmed || mined;
     }
 
     /** Mines matching blocks around the NPC and returns how many it mined. */
@@ -2431,7 +2437,8 @@ public final class NpcBehaviourService implements Listener {
         int minedBlocks = 0;
         int minY = autonomousRange ? -4 : 0;
         int maxY = autonomousRange ? 8 : 3;
-        int horizontalRange = autonomousRange ? 5 : 2;
+        // The scripted reach matches Harvest's crop reach.
+        int horizontalRange = autonomousRange ? 5 : 3;
         int blockLimit = autonomousRange ? 64 : 100;
         for (int y = minY; y <= maxY && minedBlocks < blockLimit; y++) {
             for (int x = -horizontalRange; x <= horizontalRange && minedBlocks < blockLimit; x++) {
@@ -3061,6 +3068,10 @@ public final class NpcBehaviourService implements Listener {
         if (target.equals("trees") || target.equals("all_trees") || target.equals("logs") || target.equals("wood")) {
             return Tag.LOGS.isTagged(material);
         }
+        // What Harvest collects: ores, ancient debris and amethyst clusters.
+        if (target.equals("valuable_blocks"))
+            return name.endsWith("_ore") || material == Material.ANCIENT_DEBRIS
+                    || material == Material.AMETHYST_CLUSTER;
         if (target.equals("mineable_blocks") || target.equals("all_mineable_blocks") || target.equals("all_blocks"))
             return isMineable(material);
         if (name.equals(target))

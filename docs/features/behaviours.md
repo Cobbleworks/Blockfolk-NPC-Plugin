@@ -54,7 +54,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 | --- | --- |
 | Dialogue & scripting | Send Dialog, Show Holo Dialog, Ask Question, Console Command, AI Trigger, Wait |
 | Movement | Set Route, Resume/Pause Route, Turn Around, Set Walk Speed, Move To, Teleport To, Follow, Unfollow |
-| World & inventory | Interact, Mine Blocks, Take Item, Show Inventory, Drop Inventory, Harvest, Open Shop |
+| World & inventory | Interact, Harvest, Take Item, Show Inventory, Drop Inventory, Open Shop |
 | Combat | Start Combat, Change Fight Options |
 | Animation | Sleeping, Swimming, Fall Flying, Standing, Sneaking, Sitting, Wave, Jump |
 | Scenes | Start Scene, Stop Scene, Next Beat, Player Task (in scene beats only) |
@@ -65,7 +65,12 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 
 **Console Command** uses a command block icon. Selecting it prompts for a command without the leading slash, which runs as the server when the action triggers.
 
-**Harvest** collects mature crops and plants seeds from the NPC's inventory on nearby empty farmland. It also plants nether wart on empty soul sand. Each planting uses one item from that inventory. Melon and pumpkin stems are planted only where an adjacent fruit space can remain open. Harvest collects their fruit and leaves the stems in place.
+**Harvest** collects the valuable blocks around the NPC: crops and ores.
+
+- **Crops:** it collects mature crops within three blocks horizontally and plants seeds from the NPC's inventory on nearby empty farmland. It also plants nether wart on empty soul sand. Each planting uses one item from that inventory. Melon and pumpkin stems are planted only where an adjacent fruit space can remain open. Harvest collects their fruit and leaves the stems in place.
+- **Ores:** it mines ores (overworld, deepslate and nether), ancient debris and amethyst clusters within three blocks horizontally, from the NPC's feet up to three blocks above. It never digs below the NPC. Drops are worked out with the item in the NPC's main hand, as for a player: give it a pickaxe, and Fortune or Silk Touch apply. A block that would drop nothing with that item, or whose drops no longer fit the inventory, is left in place.
+
+Everything collected goes into the NPC's inventory. Crop drops that do not fit fall nearby.
 
 Left-click an action to replace it and right-click to remove it. Shift-left-click an event row to copy it; shift-right-click another compatible row to paste.
 
