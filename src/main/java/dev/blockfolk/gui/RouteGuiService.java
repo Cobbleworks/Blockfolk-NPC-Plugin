@@ -969,26 +969,11 @@ public final class RouteGuiService implements Listener {
 
     /** Choose a location group's icon by clicking an item in your inventory. */
     private void openGroupIconPicker(Player player, String group, String label, LocationsHolder back) {
-        Consumer<Player> reopen = clicker -> openLocations(clicker, back.folder(), back.page(), back.returnFolder(),
-                back.returnPage(), back.returnNpcKey());
-        ItemPickerMenu.Button reset = locationRepository.groupIcon(group) == null
-                ? null
-                : new ItemPickerMenu.Button(
-                        GuiItems.item(Material.CHEST, "Default Icon",
-                                List.of(LegacyText.GRAY + "Go back to the chest", "",
-                                        GuiItems.hint("Click", "reset"))),
-                        (clicker, event) -> setGroupIcon(clicker, group, null, reopen));
-        ItemPickerMenu.open(player,
-                new ItemPickerMenu.Request("Group Icon", LocationBrowserModel.groupIcon(locationRepository, group),
-                        label, List.of(LegacyText.GRAY + "Shown wherever this location", LegacyText.GRAY + "group is listed"),
-                        null, reset, (clicker, picked) -> setGroupIcon(clicker, group, picked, reopen), reopen,
-                        "the locations"));
-    }
-
-    private void setGroupIcon(Player player, String group, ItemStack icon, Consumer<Player> reopen) {
-        locationRepository.setGroupIcon(group, icon);
-        player.sendMessage(UiText.info(icon == null ? "Group icon reset." : "Group icon set."));
-        reopen.accept(player);
+        GroupIconPicker.open(player, label, "location lists", locationRepository.groupIcon(group),
+                (clicker, icon) -> locationRepository.setGroupIcon(group, icon),
+                clicker -> openLocations(clicker, back.folder(), back.page(), back.returnFolder(), back.returnPage(),
+                        back.returnNpcKey()),
+                "the locations");
     }
 
     private void beginLocationEditing(Player player, LocationsHolder back) {

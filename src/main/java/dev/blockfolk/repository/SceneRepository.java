@@ -40,6 +40,7 @@ public final class SceneRepository {
     private final DebouncedYamlWriter writer;
     private final Logger logger;
     private final Map<String, Scene> scenes = new LinkedHashMap<>();
+    private final GroupIcons groupIcons = new GroupIcons();
 
     public SceneRepository(JavaPlugin plugin) {
         this.file = new File(plugin.getDataFolder(), "scenes.yml");
@@ -50,6 +51,7 @@ public final class SceneRepository {
     public void loadAll() {
         scenes.clear();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
+        groupIcons.load(configuration);
         ConfigurationSection root = configuration.getConfigurationSection("scenes");
         if (root == null)
             return;
@@ -89,6 +91,24 @@ public final class SceneRepository {
         return true;
     }
 
+    /** The icon chosen for a scene group, or {@code null} for the default chest. */
+    public ItemStack groupIcon(String groupPath) {
+        return groupIcons.get(groupPath);
+    }
+
+    /** Sets a scene group's icon; {@code null} goes back to the default. */
+    public void setGroupIcon(String groupPath, ItemStack icon) {
+        groupIcons.set(groupPath, icon);
+        saveAll();
+    }
+
+    /** Whether any scene still sits in this group, directly or deeper. */
+    private boolean groupExists(String groupPath) {
+        String prefix = groupPath + "/";
+        return scenes.values().stream()
+                .anyMatch(scene -> scene.getFolder().equals(groupPath) || scene.getFolder().startsWith(prefix));
+    }
+
     public void flush() {
         writer.flush();
     }
@@ -103,6 +123,7 @@ public final class SceneRepository {
         int index = 0;
         for (Scene scene : findAll())
             write(root.createSection(Integer.toString(index++)), scene);
+        groupIcons.write(configuration, this::groupExists);
         return configuration;
     }
 

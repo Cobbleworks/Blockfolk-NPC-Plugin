@@ -227,8 +227,12 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         for (int index = from; index < Math.min(from + PAGE_SIZE, entries.size()); index++) {
             BrowserEntry entry = entries.get(index);
             if (entry.scene() == null) {
-                inventory.setItem(index - from, GuiItems.item(Material.CHEST, entry.label(), List
-                        .of(LegacyText.GRAY + "" + entry.count() + " scene(s)", "", GuiItems.hint("Click", "open"))));
+                inventory.setItem(index - from,
+                        GuiItems.item(GroupIconPicker.icon(scenes.groupIcon(entry.path())),
+                                LegacyText.GOLD + entry.label(),
+                                List.of(LegacyText.GRAY + "" + entry.count() + " scene(s)", "",
+                                        GuiItems.hint("Left-click", "open"),
+                                        GuiItems.hint("Right-click", "choose the icon"))));
             } else {
                 inventory.setItem(index - from, browserItem(entry.scene()));
             }
@@ -361,7 +365,12 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
             return;
         BrowserEntry entry = entries.get(index);
         if (entry.scene() == null) {
-            openBrowser(player, entry.path(), 0);
+            if (click.isRightClick())
+                GroupIconPicker.open(player, entry.label(), "the scene browser", scenes.groupIcon(entry.path()),
+                        (clicker, icon) -> scenes.setGroupIcon(entry.path(), icon),
+                        clicker -> openBrowser(clicker, holder.folder(), holder.page()), "the scenes");
+            else
+                openBrowser(player, entry.path(), 0);
         } else if (click.getClick() == ClickType.SHIFT_RIGHT) {
             openDelete(player, entry.scene().getKey());
         } else {

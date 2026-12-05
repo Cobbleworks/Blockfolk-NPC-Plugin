@@ -26,8 +26,7 @@ public final class LocationRepository {
     private final DebouncedYamlWriter writer;
     private final Map<String, NamedLocation> locations = new LinkedHashMap<>();
     private final List<String> locationOrder = new java.util.ArrayList<>();
-    /** Icons of location groups, by group path (the key part before a location's last /). */
-    private final Map<String, ItemStack> groupIcons = new LinkedHashMap<>();
+    private final GroupIcons groupIcons = new GroupIcons();
 
     public LocationRepository(JavaPlugin plugin) {
         this.file = new File(plugin.getDataFolder(), "locations.yml");
@@ -37,9 +36,8 @@ public final class LocationRepository {
     public void loadAll() {
         locations.clear();
         locationOrder.clear();
-        groupIcons.clear();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
-        loadGroupIcons(configuration);
+        groupIcons.load(configuration);
         ConfigurationSection root = configuration.getConfigurationSection("locations");
         if (root == null) {
             loadOrder(configuration);
@@ -138,35 +136,13 @@ public final class LocationRepository {
 
     /** The icon chosen for a location group, or {@code null} for the default chest. */
     public ItemStack groupIcon(String groupPath) {
-        ItemStack icon = groupIcons.get(groupPath);
-        return icon == null ? null : icon.clone();
+        return groupIcons.get(groupPath);
     }
 
     /** Sets a location group's icon; {@code null} goes back to the default. */
     public void setGroupIcon(String groupPath, ItemStack icon) {
-        if (icon == null || icon.getType().isAir()) {
-            groupIcons.remove(groupPath);
-        } else {
-            ItemStack copy = icon.clone();
-            copy.setAmount(1);
-            groupIcons.put(groupPath, copy);
-        }
+        groupIcons.set(groupPath, icon);
         saveAll();
-    }
-
-    private void loadGroupIcons(YamlConfiguration configuration) {
-        ConfigurationSection root = configuration.getConfigurationSection("group-icons");
-        if (root == null)
-            return;
-        for (String storedKey : root.getKeys(false)) {
-            ConfigurationSection section = root.getConfigurationSection(storedKey);
-            if (section == null)
-                continue;
-            String group = section.getString("group");
-            ItemStack icon = section.getItemStack("icon");
-            if (group != null && !group.isBlank() && icon != null && !icon.getType().isAir())
-                groupIcons.put(group, icon);
-        }
     }
 
     /** Whether any location still sits in this group, directly or deeper. */
@@ -207,15 +183,7 @@ public final class LocationRepository {
             section.set("z", named.location().z());
             section.set("icon", named.icon());
         }
-        // Icons of groups that no longer hold any location are dropped.
-        groupIcons.keySet().removeIf(group -> !groupExists(group));
-        ConfigurationSection icons = configuration.createSection("group-icons");
-        index = 0;
-        for (Map.Entry<String, ItemStack> entry : groupIcons.entrySet()) {
-            ConfigurationSection section = icons.createSection(Integer.toString(index++));
-            section.set("group", entry.getKey());
-            section.set("icon", entry.getValue());
-        }
+        groupIcons.write(configuration, this::groupExists);
         return configuration;
     }
 
