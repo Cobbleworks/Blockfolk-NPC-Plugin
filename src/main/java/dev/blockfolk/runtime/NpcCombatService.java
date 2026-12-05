@@ -637,8 +637,11 @@ public final class NpcCombatService implements Listener {
             instanceRegistry.deleteInstance(instance.getId());
             return;
         }
-        if (!instanceRegistry.respawn(instance, current))
-            scheduleRespawn(instance);
+        // An NPC far from players respawns once its spawn chunk has loaded in the background.
+        instanceRegistry.respawnWhenLoaded(instance, current, respawned -> {
+            if (!respawned)
+                scheduleRespawn(instance);
+        });
     }
 
     /** Heals a damaged NPC that has been out of combat for a while. */

@@ -219,18 +219,14 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         }
     }
 
+    /**
+     * Removes the mannequin if it is loaded. One in an unloaded chunk stays saved
+     * there; deleting an NPC hands it to {@link DeletedNpcSweeper} instead of
+     * loading the chunk.
+     */
     @Override
     public void destroy(NpcInstance instance) {
-        destroy(instance, false);
-    }
-
-    @Override
-    public void destroyPermanently(NpcInstance instance) {
-        destroy(instance, true);
-    }
-
-    private void destroy(NpcInstance instance, boolean loadChunk) {
-        Mannequin mannequin = findEntity(instance, loadChunk);
+        Mannequin mannequin = findEntity(instance);
         removeSeats(instance, mannequin);
         removeHealthBar(instance.getId());
         labels.remove(instance.getId());
@@ -654,8 +650,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         if (!location.isChunkLoaded()) {
             if (!loadChunk)
                 return null;
-            // Spawn and permanent deletion are infrequent lifecycle operations;
-            // routine lookups must never synchronously reload an idle NPC chunk.
+            // Spawning is an infrequent lifecycle operation; routine lookups
+            // must never synchronously reload an idle NPC chunk.
             location.getChunk().load();
         } else if (!loadChunk && !location.getChunk().isEntitiesLoaded()) {
             // The mannequin cannot be found yet; NpcInstanceRegistry adopts it once it is added.

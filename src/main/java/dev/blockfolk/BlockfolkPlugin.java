@@ -265,6 +265,10 @@ public final class BlockfolkPlugin extends JavaPlugin {
                 getConfig().getInt("chunk-loading.radius", dev.blockfolk.runtime.NpcChunkLoadService.DEFAULT_RADIUS));
         sceneService.setChunkLoader(chunkLoadService);
         instanceRegistry.setChunkLoader(chunkLoadService);
+        dev.blockfolk.runtime.DeletedNpcSweeper deletedNpcSweeper = new dev.blockfolk.runtime.DeletedNpcSweeper(this);
+        instanceRegistry.setSweeper(deletedNpcSweeper);
+        getServer().getPluginManager().registerEvents(deletedNpcSweeper, this);
+        deletedNpcSweeper.sweepLoaded();
         instanceRegistry.setRemovalListener(instance -> {
             behaviourService.forget(instance);
             vehicleService.forget(instance);

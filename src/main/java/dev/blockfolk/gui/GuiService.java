@@ -2409,12 +2409,23 @@ public final class GuiService implements Listener {
                 int total = instanceRegistry.findByDefinition(definition).size();
                 if (total == 0)
                     return;
-                int respawned = instanceRegistry.respawnVariants(definition);
-                if (respawned == total) {
-                    player.sendMessage(UiText.success("Respawned " + respawned + " variant(s)."));
-                } else {
-                    player.sendMessage(UiText.warning("Respawned " + respawned + " of " + total + " variant(s)."));
-                }
+                NpcInstanceRegistry.VariantRespawn result = instanceRegistry.respawnVariants(definition, later -> {
+                    if (!player.isOnline())
+                        return;
+                    if (later.respawned() == later.loading())
+                        player.sendMessage(UiText.success("Respawned the " + later.loading()
+                                + " variant(s) whose chunks had to load."));
+                    else
+                        player.sendMessage(UiText.warning("Respawned " + later.respawned() + " of the "
+                                + later.loading() + " variant(s) whose chunks had to load."));
+                });
+                if (result.loading() > 0)
+                    player.sendMessage(UiText.info("Respawned " + result.respawned() + " variant(s); loading the chunks of "
+                            + result.loading() + " more, which respawn once they are there."));
+                else if (result.respawned() == total)
+                    player.sendMessage(UiText.success("Respawned " + result.respawned() + " variant(s)."));
+                else
+                    player.sendMessage(UiText.warning("Respawned " + result.respawned() + " of " + total + " variant(s)."));
                 openInstances(player, definition, holder.page());
             }
             case 53 -> openInstances(player, definition, holder.page() + 1);

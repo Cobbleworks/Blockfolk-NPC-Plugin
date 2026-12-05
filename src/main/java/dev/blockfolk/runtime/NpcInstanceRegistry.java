@@ -1,11 +1,13 @@
 package dev.blockfolk.runtime;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -61,6 +63,12 @@ public final class NpcInstanceRegistry implements Listener {
     private Consumer<NpcInstance> removalListener = instance -> {
     };
     private NpcChunkLoadService chunkLoader;
+    private DeletedNpcSweeper sweeper;
+    /**
+     * Instances whose preset or variant changed while their chunk was not loaded;
+     * the change is applied when their mannequin loads.
+     */
+    private final Set<UUID> outdated = new HashSet<>();
 
     public void setSpawnListener(BiConsumer<NpcInstance, NpcDefinition> spawnListener) {
         this.spawnListener = spawnListener == null ? (instance, definition) -> {
@@ -75,6 +83,11 @@ public final class NpcInstanceRegistry implements Listener {
     /** Lets {@link #relocate(NpcInstance, Location, Consumer)} move NPCs whose chunks are not loaded. */
     public void setChunkLoader(NpcChunkLoadService chunkLoader) {
         this.chunkLoader = chunkLoader;
+    }
+
+    /** Removes the saved entities of NPCs deleted while their chunk was not loaded. */
+    public void setSweeper(DeletedNpcSweeper sweeper) {
+        this.sweeper = sweeper;
     }
 
     public void setRemovalListener(Consumer<NpcInstance> removalListener) {
@@ -195,6 +208,14 @@ public final class NpcInstanceRegistry implements Listener {
             }
             instance.setEntityId(tracked.getEntityId());
             indexEntity(instance);
+            if (outdated.remove(instanceId)) {
+                // Its preset or variant changed while it was unloaded.
+                currentLocation(instance);
+                definitionRepository.find(instance.getDefinitionKey()).ifPresent(definition -> {
+                    renderer.refresh(instance, definition);
+                    indexEntity(instance);
+                });
+            }
         });
     }
 
@@ -250,11 +271,28 @@ public final class NpcInstanceRegistry implements Listener {
 
     public void refreshDefinition(NpcDefinition definition) {
         for (NpcInstance instance : instances.values()) {
-            if (instance.getDefinitionKey().equals(definition.getKey()) && !instance.isAwaitingRespawn()) {
-                renderer.refresh(instance, definition);
-                indexEntity(instance);
-            }
+            if (instance.getDefinitionKey().equals(definition.getKey()) && !instance.isAwaitingRespawn())
+                refresh(instance, definition);
         }
+    }
+
+    /**
+     * Re-renders the instance with its preset. One whose chunk is not loaded is
+     * not loaded for it: it is marked and re-rendered when its mannequin loads.
+     */
+    private void refresh(NpcInstance instance, NpcDefinition definition) {
+        if (renderer.findLivingEntity(instance).isEmpty() && !entitiesLoadedAt(instance.getLocation())) {
+            outdated.add(instance.getId());
+            return;
+        }
+        outdated.remove(instance.getId());
+        renderer.refresh(instance, definition);
+        indexEntity(instance);
+    }
+
+    /** Whether the chunk at {@code location} and its entities are loaded, without loading it. */
+    private static boolean entitiesLoadedAt(Location location) {
+        return location.getWorld() != null && location.isChunkLoaded() && location.getChunk().isEntitiesLoaded();
     }
 
     /**
@@ -275,31 +313,61 @@ public final class NpcInstanceRegistry implements Listener {
             instanceRepository.saveAll(instances.values());
     }
 
-    /** Recreates living variants in place and runs their spawn behaviours. */
-    public int respawnVariants(NpcDefinition definition) {
+    /**
+     * What {@link #respawnVariants} did: {@code respawned} variants right away, and
+     * {@code loading} more whose chunks load in the background first.
+     */
+    public record VariantRespawn(int respawned, int loading) {
+    }
+
+    /**
+     * Recreates living variants in place and runs their spawn behaviours. Variants
+     * in unloaded chunks have their chunks loaded in the background first;
+     * {@code loadedLater} then gets how many of those {@code loading} variants were
+     * respawned. It is not called when nothing had to load.
+     */
+    public VariantRespawn respawnVariants(NpcDefinition definition, Consumer<VariantRespawn> loadedLater) {
         int respawned = 0;
+        List<NpcInstance> unloaded = new java.util.ArrayList<>();
         for (NpcInstance instance : findByDefinition(definition)) {
-            if (instances.get(instance.getId()) != instance || instance.isAwaitingRespawn()
-                    || currentLocation(instance).getWorld() == null) {
+            if (instance.isAwaitingRespawn())
                 continue;
-            }
-            renderer.destroyPermanently(instance);
-            indexEntity(instance);
-            navigationService.destroy(instance);
-            if (spawnInstance(instance, definition))
+            if (chunkLoader != null && renderer.findLivingEntity(instance).isEmpty())
+                unloaded.add(instance);
+            else if (recreate(instance, definition))
                 respawned++;
         }
-        return respawned;
+        if (unloaded.isEmpty())
+            return new VariantRespawn(respawned, 0);
+        int[] remaining = { unloaded.size() };
+        int[] later = { 0 };
+        for (NpcInstance instance : unloaded) {
+            chunkLoader.whenLoaded(instance.getId(), loaded -> {
+                NpcDefinition current = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
+                if (loaded && current != null && !instance.isAwaitingRespawn() && recreate(instance, current))
+                    later[0]++;
+                if (--remaining[0] == 0)
+                    loadedLater.accept(new VariantRespawn(later[0], unloaded.size()));
+            });
+        }
+        return new VariantRespawn(respawned, unloaded.size());
+    }
+
+    private boolean recreate(NpcInstance instance, NpcDefinition definition) {
+        if (instances.get(instance.getId()) != instance || instance.isAwaitingRespawn()
+                || currentLocation(instance).getWorld() == null)
+            return false;
+        renderer.destroyPermanently(instance);
+        indexEntity(instance);
+        navigationService.destroy(instance);
+        return spawnInstance(instance, definition);
     }
 
     /** Re-renders one instance, e.g. after its variant skin changed. */
     public void refreshInstance(NpcInstance instance) {
         if (instances.get(instance.getId()) != instance || instance.isAwaitingRespawn())
             return;
-        definitionRepository.find(instance.getDefinitionKey()).ifPresent(definition -> {
-            renderer.refresh(instance, definition);
-            indexEntity(instance);
-        });
+        definitionRepository.find(instance.getDefinitionKey()).ifPresent(definition -> refresh(instance, definition));
     }
 
     /** Persists variant changes such as a label, skin, or AI section. */
@@ -328,9 +396,8 @@ public final class NpcInstanceRegistry implements Listener {
             if (!instance.getDefinitionKey().equals(definition.getKey())) {
                 continue;
             }
-            renderer.destroyPermanently(instance);
+            forget(instance);
             instancesByEntityId.values().remove(instance.getId());
-            navigationService.destroyPermanently(instance);
             dialogService.detach(instance.getId());
             iterator.remove();
             removalListener.accept(instance);
@@ -376,6 +443,7 @@ public final class NpcInstanceRegistry implements Listener {
         instance.returnToSpawn();
         instance.setRespawnAtEpochMillis(0L);
         instance.setInventoryContents(definition.getStartingInventory());
+        outdated.remove(instance.getId());
         if (!renderer.spawn(instance, definition)) {
             instance.setRespawnAtEpochMillis(System.currentTimeMillis() + 5_000L);
             instanceRepository.saveAll(instances.values());
@@ -655,12 +723,23 @@ public final class NpcInstanceRegistry implements Listener {
             return false;
         }
         instancesByEntityId.remove(instance.getEntityId());
-        renderer.destroyPermanently(instance);
-        navigationService.destroyPermanently(instance);
+        forget(instance);
         dialogService.detach(instance.getId());
         removalListener.accept(instance);
         instanceRepository.saveAll(instances.values());
         return true;
+    }
+
+    /**
+     * Removes a deleted instance's entities. Those in unloaded chunks are removed
+     * by the sweeper when their chunk loads, so nothing is loaded here.
+     */
+    private void forget(NpcInstance instance) {
+        outdated.remove(instance.getId());
+        renderer.destroyPermanently(instance);
+        navigationService.destroyPermanently(instance);
+        if (sweeper != null)
+            sweeper.remember(instance);
     }
 
     private boolean spawnInstance(NpcInstance instance, NpcDefinition definition) {
@@ -669,6 +748,8 @@ public final class NpcInstanceRegistry implements Listener {
         dialogService.detach(instance.getId());
         if (!renderer.spawn(instance, definition))
             return false;
+        // Spawning applies the current preset.
+        outdated.remove(instance.getId());
         indexEntity(instance);
         spawnListener.accept(instance, definition);
         return true;
@@ -691,6 +772,33 @@ public final class NpcInstanceRegistry implements Listener {
             }
             definitionRepository.find(instance.getDefinitionKey())
                     .ifPresent(currentDefinition -> spawnInstance(instance, currentDefinition));
+        });
+    }
+
+    /**
+     * Like {@link #respawn}, but loads the chunk at the spawn point in the
+     * background first instead of stalling the server. {@code done} gets whether
+     * it respawned; it is not called when the instance was deleted or brought back
+     * some other way meanwhile.
+     */
+    public void respawnWhenLoaded(NpcInstance instance, NpcDefinition definition, Consumer<Boolean> done) {
+        Location spawn = instance.getSpawnLocation();
+        if (spawn == null || spawn.getWorld() == null || spawn.isChunkLoaded()) {
+            done.accept(respawn(instance, definition));
+            return;
+        }
+        spawn.getWorld().getChunkAtAsync(spawn).whenComplete((chunk, error) -> {
+            Runnable finish = () -> {
+                if (!plugin.isEnabled() || instances.get(instance.getId()) != instance
+                        || !instance.isAwaitingRespawn())
+                    return;
+                done.accept(respawn(instance,
+                        definitionRepository.find(instance.getDefinitionKey()).orElse(definition)));
+            };
+            if (Bukkit.isPrimaryThread())
+                finish.run();
+            else if (plugin.isEnabled())
+                Bukkit.getScheduler().runTask(plugin, finish);
         });
     }
 

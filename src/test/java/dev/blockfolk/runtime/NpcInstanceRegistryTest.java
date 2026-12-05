@@ -102,7 +102,8 @@ class NpcInstanceRegistryTest {
                     List.of(wait, new BehaviourAction(BehaviourActionType.WAVE, null)));
             when(renderer.currentLocation(variant)).thenReturn(Optional.of(current));
 
-            assertEquals(1, registry.respawnVariants(definition));
+            assertEquals(1, registry.respawnVariants(definition, ignored -> {
+            }).respawned());
             assertEquals(current, variant.getLocation());
             assertEquals(home, variant.getSpawnLocation());
             assertTrue(registry.findByEntityId(1).isEmpty());
@@ -114,7 +115,8 @@ class NpcInstanceRegistryTest {
             scheduled.removeFirst().run();
             verify(renderer).sit(variant);
 
-            assertEquals(1, registry.respawnVariants(definition));
+            assertEquals(1, registry.respawnVariants(definition, ignored -> {
+            }).respawned());
             // The hold after the replaced Sit finds its sequence gone.
             scheduled.removeFirst().run();
             verify(renderer, never()).wave(variant);
@@ -126,6 +128,46 @@ class NpcInstanceRegistryTest {
             scheduled.removeFirst().run();
             verify(renderer).wave(variant);
             verify(renderer, never()).stand(variant);
+        }
+    }
+
+    @Test
+    void unloadedVariantIsNotRenderedForAPresetEditAndIsSweptWhenDeleted() {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.namespace()).thenReturn("blockfolk");
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("town");
+        // The chunk at the NPC is not loaded, and its mannequin cannot be found.
+        when(world.isChunkLoaded(0, 0)).thenReturn(false);
+        Location far = new Location(world, 1, 64, 2);
+        NpcDefinition definition = new NpcDefinition("guard");
+        NpcDefinitionRepository definitions = mock(NpcDefinitionRepository.class);
+        when(definitions.find(definition.getKey())).thenReturn(Optional.of(definition));
+        NpcInstanceRepository repository = mock(NpcInstanceRepository.class);
+        NpcInstance variant = new NpcInstance(UUID.randomUUID(), definition.getKey(), far);
+        variant.setEntityId(7);
+        when(repository.loadAll()).thenReturn(List.of(variant));
+        NpcRenderer renderer = mock(NpcRenderer.class);
+        when(renderer.findLivingEntity(any())).thenReturn(Optional.empty());
+        NativeNpcNavigationService navigation = mock(NativeNpcNavigationService.class);
+        NpcInstanceRegistry registry = new NpcInstanceRegistry(plugin, definitions, repository, renderer, navigation,
+                mock(DialogService.class));
+        DeletedNpcSweeper sweeper = mock(DeletedNpcSweeper.class);
+        registry.setSweeper(sweeper);
+
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getWorld("town")).thenReturn(world);
+            registry.loadPersistedInstances();
+
+            registry.refreshDefinition(definition);
+            registry.refreshInstance(variant);
+            verify(renderer, never()).refresh(any(), any());
+            verify(renderer, never()).spawn(any(), any());
+
+            assertTrue(registry.deleteInstance(variant.getId()));
+            verify(sweeper).remember(variant);
+            verify(renderer).destroyPermanently(variant);
+            verify(navigation).destroyPermanently(variant);
         }
     }
 

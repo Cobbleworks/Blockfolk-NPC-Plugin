@@ -148,16 +148,17 @@ public final class NativeNpcNavigationService {
         return state == null || state.target == null ? Optional.empty() : Optional.of(state.target.clone());
     }
 
-    public void destroy(NpcInstance instance) {
-        destroy(instance, false);
-    }
-
+    /**
+     * Like {@link #destroy}: a navigator in an unloaded chunk is not loaded just to
+     * remove it. Deleting an NPC leaves it to {@link DeletedNpcSweeper}, which
+     * removes it once its chunk loads.
+     */
     public void destroyPermanently(NpcInstance instance) {
-        destroy(instance, true);
+        destroy(instance);
     }
 
-    private void destroy(NpcInstance instance, boolean loadChunk) {
-        Pig navigator = findNavigator(instance, loadChunk);
+    public void destroy(NpcInstance instance) {
+        Pig navigator = findNavigator(instance);
         if (navigator != null) {
             navigator.remove();
             configuredNavigators.remove(navigator.getUniqueId());
