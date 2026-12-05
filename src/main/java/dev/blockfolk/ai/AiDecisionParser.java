@@ -186,14 +186,13 @@ public final class AiDecisionParser {
 
     private static boolean requiresTarget(AiActionType type) {
         return type == AiActionType.FLEE_FROM || type == AiActionType.FOLLOW || type == AiActionType.MOVE_TO
-                || type == AiActionType.DROP_ITEM || type == AiActionType.MINE_BLOCKS
-                || type == AiActionType.ENTER_VEHICLE;
+                || type == AiActionType.DROP_ITEM || type == AiActionType.ENTER_VEHICLE;
     }
 
     private static boolean validTarget(AiActionType type, String target) {
         if (type == AiActionType.DROP_ITEM)
             return target.matches("inventory_slot_[1-9][0-9]*");
-        if (type == AiActionType.MINE_BLOCKS)
+        if (type == AiActionType.HARVEST)
             return target.matches("[a-z0-9_]{1,64}");
         if (type == AiActionType.ENTER_VEHICLE)
             return target.matches("nearby_vehicle_[1-9][0-9]*");
@@ -241,7 +240,7 @@ public final class AiDecisionParser {
     /** Lists valid aliases for this action so the model can correct itself. */
     private static String hint(AiActionType type, AiTargetSnapshot targets) {
         String fixed = switch (type) {
-            case MINE_BLOCKS -> "; use ores, trees, mineable_blocks, or a listed material name";
+            case HARVEST -> "; use crops, ores, trees, mineable_blocks, or a listed material name, or omit the target";
             case DROP_ITEM -> "; use a listed inventory_slot_N";
             case MOVE_TO -> "; block coordinates as x,y,z within " + (int) AiTargetSnapshot.MAX_COORDINATE_DISTANCE
                     + " blocks are also accepted";

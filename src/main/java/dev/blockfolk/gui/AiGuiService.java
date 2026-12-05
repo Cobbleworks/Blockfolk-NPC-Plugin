@@ -205,8 +205,7 @@ final class AiGuiService {
             case FOLLOW, UNFOLLOW -> Material.LEAD;
             case INTERACT -> Material.LEVER;
             case MOVE_TO -> Material.LEATHER_BOOTS;
-            case MINE_BLOCKS -> Material.IRON_PICKAXE;
-            case HARVEST -> Material.WHEAT;
+            case HARVEST -> Material.IRON_HOE;
             case RETURN_HOME -> Material.RED_BED;
             case START_ROUTE, PAUSE_ROUTE -> Material.POWERED_RAIL;
             case REMEMBER_FACT -> Material.WRITABLE_BOOK;
@@ -625,8 +624,7 @@ final class AiGuiService {
             case UNFOLLOW -> "Stops following the player it is currently following";
             case INTERACT -> "Uses nearby buttons, levers, or containers";
             case MOVE_TO -> "Walks to a known location, player, NPC, or entity";
-            case MINE_BLOCKS -> "Mines nearby resources; collects drops when item pickup is enabled";
-            case HARVEST -> "Harvests and plants nearby crops using seeds it carries";
+            case HARVEST -> "Collects nearby crops, ores, or other blocks; plants carried seeds";
             case RETURN_HOME -> "Walks back to this instance's respawn location";
             case START_ROUTE -> "Starts one of this NPC's routes, resumes or pauses the current one";
             case PAUSE_ROUTE -> "Pauses the route this instance is walking";

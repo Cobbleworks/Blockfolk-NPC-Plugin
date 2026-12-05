@@ -1897,7 +1897,7 @@ public final class AiControlService {
             appendNearbyContainers(out, center, targets);
         }
         appendNearbyDoors(out, center);
-        if (settings.allowedActions().contains(AiActionType.MINE_BLOCKS)) {
+        if (settings.allowedActions().contains(AiActionType.HARVEST)) {
             appendNearbyMineableResources(out, center);
         }
     }
@@ -1940,7 +1940,7 @@ public final class AiControlService {
         if (resources.isEmpty()) {
             return;
         }
-        out.append("Nearby resources usable with MINE_BLOCKS:\n");
+        out.append("Nearby resources usable as HARVEST targets:\n");
         if (ores > 0) {
             out.append("- ores: ").append(ores).append(" blocks\n");
         }

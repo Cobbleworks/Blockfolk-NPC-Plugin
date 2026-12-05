@@ -88,7 +88,8 @@ final class AiActionTools {
                         + "Omit to move all of that item (as much as fits).");
                 properties.add("amount", amount);
             }
-            case FLEE_FROM, FOLLOW, MOVE_TO, MINE_BLOCKS, DROP_ITEM, ENTER_VEHICLE -> {
+            case HARVEST -> properties.add("target", stringProperty(targetDescription(action)));
+            case FLEE_FROM, FOLLOW, MOVE_TO, DROP_ITEM, ENTER_VEHICLE -> {
                 properties.add("target", stringProperty(targetDescription(action)));
                 required.add("target");
             }
@@ -128,7 +129,8 @@ final class AiActionTools {
             case MOVE_TO -> "A listed nearby_location_N, nearby_player_N, nearby_npc_<name>, nearby_entity_N, or "
                     + "triggering_player; or block coordinates as \"x,y,z\" within "
                     + (int) AiTargetSnapshot.MAX_COORDINATE_DISTANCE + " blocks.";
-            case MINE_BLOCKS -> "ores, trees, mineable_blocks, or a listed nearby material name.";
+            case HARVEST -> "Optional. Omit to collect everything valuable nearby: crops (replanting) and ores. "
+                    + "Or narrow it: crops, ores, trees, mineable_blocks, or a listed nearby material name.";
             case DROP_ITEM -> "A listed inventory_slot_N.";
             case ENTER_VEHICLE -> "A listed nearby_vehicle_N.";
             default -> "A listed target alias.";
@@ -155,14 +157,14 @@ final class AiActionTools {
                     + "It may take time; do not repeat a target that is already in progress.";
             case MOVE_TO -> "Walk to a place, player, NPC, or entity. Call this whenever the NPC should go, "
                     + "come, walk, or head somewhere.";
-            case MINE_BLOCKS -> "Mine every matching block within reach. Drops go into the NPC's inventory "
-                    + "when item pickup is enabled; otherwise they drop into the world.";
-            case HARVEST -> "Harvest mature crops and plant empty suitable soil within 3 blocks horizontally "
-                    + "at the NPC's current position, using the same farming action as scripted Harvest. "
-                    + "Each planting or replanting consumes one matching seed or planting item from the NPC's "
-                    + "inventory; never creates seeds. Harvested drops go into that inventory, "
-                    + "with overflow dropped nearby. Does not walk to fields or till soil; use move_to first "
-                    + "if needed. Takes no arguments.";
+            case HARVEST -> "Collect blocks at the NPC's current position into its inventory. Without a target "
+                    + "it does what scripted Harvest does: harvests mature crops and plants empty suitable soil "
+                    + "within 3 blocks horizontally, then mines nearby ores, ancient debris and amethyst clusters. "
+                    + "Target crops for farming only, or ores, trees, mineable_blocks or a listed material to mine "
+                    + "every matching block within about 8 blocks. Each planting consumes one matching seed or "
+                    + "planting item from the inventory; never creates seeds. Mined drops depend on the held "
+                    + "tool (ores need a pickaxe); blocks that would drop nothing or whose drops do not fit "
+                    + "stay in place. Does not walk to fields or ores or till soil; use move_to first if needed.";
             case RETURN_HOME -> "Walk back to this NPC's home (respawn) location.";
             case START_ROUTE -> "Start walking one of this NPC's assigned routes by naming it, or resume the "
                     + "current route when route is omitted. Choosing a route switches to it from its nearest "

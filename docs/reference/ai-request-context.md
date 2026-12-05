@@ -63,7 +63,7 @@ General perception uses a 16-block radius. Players, NPCs, and other entities bey
 - up to eight nearest doors, including whether each is open or closed;
 - up to five containers with their contents (up to 16 item kinds each) when **Interact** is enabled;
 - up to five non-empty signs with front/back text;
-- reachable ores, logs, and pickaxe-mineable blocks when **Mine Blocks** is enabled.
+- reachable ores, logs, and pickaxe-mineable blocks when **Harvest** is enabled.
 
 Up to 20 named global locations in the same world are included within 128 blocks, ordered nearest first, with distance and compass direction. Mineable resources are scanned within eight blocks.
 

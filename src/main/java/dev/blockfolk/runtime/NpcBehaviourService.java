@@ -1526,25 +1526,7 @@ public final class NpcBehaviourService implements Listener {
                                 "You set off towards " + moveTargetName(action.target(), result.targets()) + ".");
                     }, () -> aiControlService.noteOutcome(instance,
                             "move_to " + action.target() + " failed: that target is no longer present."));
-                case MINE_BLOCKS -> {
-                    String mining = action.target() == null ? "blocks" : action.target().replace('_', ' ');
-                    int mined = mineNearbyBlocks(instance, action.target(), true, definition.isItemPickup());
-                    if (mined == 0)
-                        aiControlService.noteOutcome(instance, "mine_blocks " + mining
-                                + " failed: nothing matching was in reach"
-                                + (definition.isItemPickup() ? " or the drops did not fit your inventory." : "."));
-                    else if (!definition.isItemPickup())
-                        // With item pickup, the collected drops are recorded as received items.
-                        aiControlService.noteAction(instance, "You mined " + mined + " " + mining + ".");
-                }
-                case HARVEST -> {
-                    if (harvestNearbyCrops(instance))
-                        aiControlService.noteAction(instance, "You harvested or planted nearby crops, using planting "
-                                + "items from your inventory.");
-                    else
-                        aiControlService.noteOutcome(instance, "harvest failed: no mature crops could be harvested "
-                                + "and no empty suitable soil could be planted with your carried seeds or planting items.");
-                }
+                case HARVEST -> aiHarvest(instance, action.target());
                 case RETURN_HOME -> {
                     leaveVehicleToWalk(instance);
                     stopFollowing(instance);
@@ -2406,6 +2388,36 @@ public final class NpcBehaviourService implements Listener {
         };
         Block support = block.getRelative(supportFace);
         SwitchNeighborUpdates.notifyNeighbors(block, support, plugin.getLogger());
+    }
+
+    /**
+     * The AI's Harvest: without a target, the scripted Harvest; "crops" farms only;
+     * any other target mines every matching block in the AI's wider reach. Mined
+     * drops go into the inventory and are reported as received items.
+     */
+    private void aiHarvest(NpcInstance instance, String target) {
+        if (target == null) {
+            if (harvestNearby(instance))
+                aiControlService.noteAction(instance, "You harvested nearby crops and valuable blocks, planting "
+                        + "with items from your inventory.");
+            else
+                aiControlService.noteOutcome(instance, "harvest failed: no mature crops, no plantable soil for "
+                        + "your carried seeds, and no ores your held tool can mine with room in your inventory.");
+            return;
+        }
+        if (target.equals("crops") || target.equals("crop")) {
+            if (harvestNearbyCrops(instance))
+                aiControlService.noteAction(instance, "You harvested or planted nearby crops, using planting "
+                        + "items from your inventory.");
+            else
+                aiControlService.noteOutcome(instance, "harvest crops failed: no mature crops could be harvested "
+                        + "and no empty suitable soil could be planted with your carried seeds or planting items.");
+            return;
+        }
+        if (mineNearbyBlocks(instance, target, true, true) == 0)
+            aiControlService.noteOutcome(instance, "harvest " + target.replace('_', ' ') + " failed: nothing "
+                    + "matching was in reach, your held tool gets no drops from it, or the drops did not fit "
+                    + "your inventory.");
     }
 
     /**

@@ -6,8 +6,7 @@ import java.util.Set;
 
 public enum AiActionType {
     SAY("Speak"), PLAY_ANIMATION("Play Animation"), START_COMBAT("Start Combat"), STOP_COMBAT("Stop Combat"), FLEE_FROM(
-            "Flee"), FOLLOW("Follow"), UNFOLLOW("Unfollow"), INTERACT("Interact"), MOVE_TO("Move To"), MINE_BLOCKS(
-                    "Mine Blocks"), HARVEST("Harvest / Plant"), RETURN_HOME("Return Home"), START_ROUTE(
+            "Flee"), FOLLOW("Follow"), UNFOLLOW("Unfollow"), INTERACT("Interact"), MOVE_TO("Move To"), HARVEST("Harvest"), RETURN_HOME("Return Home"), START_ROUTE(
                             "Start Route"), PAUSE_ROUTE("Pause Route"), REMEMBER_FACT(
                                     "Remember Fact"), REMEMBER_LOCATION("Remember Location"), DROP_ITEM(
                                             "Drop Item"), ENTER_VEHICLE("Enter Vehicle"), EXIT_VEHICLE(
@@ -24,7 +23,11 @@ public enum AiActionType {
     }
 
     public static AiActionType fromModel(String value) {
-        return valueOf(value.trim().toUpperCase(Locale.ROOT).replace('-', '_'));
+        String normalized = value.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+        // Mine Blocks was merged into Harvest; old settings and model calls map to it.
+        if (normalized.equals("MINE_BLOCKS"))
+            return HARVEST;
+        return valueOf(normalized);
     }
 
     public static Set<AiActionType> safeDefaults() {
