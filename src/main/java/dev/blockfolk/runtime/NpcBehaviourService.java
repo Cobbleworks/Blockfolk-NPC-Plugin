@@ -1392,7 +1392,11 @@ public final class NpcBehaviourService implements Listener {
                         stopFollowing(instance);
                         moveTargets.remove(instance.getId());
                         instances.stand(instance);
-                        instances.move(instance, target);
+                        Location from = instances.currentLocation(instance);
+                        if (instances.move(instance, target)) {
+                            TeleportParticles.play(from);
+                            TeleportParticles.play(target);
+                        }
                     });
             // WAIT is handled by executeSequence: it only delays the next action.
             case WAIT -> {
