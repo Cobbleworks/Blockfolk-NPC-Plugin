@@ -100,6 +100,7 @@ class NpcInstanceRegistryTest {
             NpcInstance variant = registry.spawnPersistent(definition, home);
             variant.setBehaviourOverride(BehaviourEvent.IDLE,
                     List.of(wait, new BehaviourAction(BehaviourActionType.WAVE, null)));
+            variant.setResolvedSkin("https://example.com/own.png", "own-texture", "own-signature");
             when(renderer.currentLocation(variant)).thenReturn(Optional.of(current));
 
             assertEquals(1, registry.respawnVariants(definition, ignored -> {
@@ -109,6 +110,9 @@ class NpcInstanceRegistryTest {
             assertTrue(registry.findByEntityId(1).isEmpty());
             assertEquals(Optional.of(variant), registry.findByEntityId(2));
             assertEquals(1234L, waiting.getRespawnAtEpochMillis());
+            // Refreshing keeps a variant's own skin.
+            assertEquals("own-texture", variant.resolvedSkinTextureValue(definition));
+            assertEquals("own-signature", variant.resolvedSkinTextureSignature(definition));
 
             scheduled.removeFirst().run();
             verify(renderer, never()).sit(variant);

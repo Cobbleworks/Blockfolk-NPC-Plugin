@@ -875,9 +875,34 @@ public final class NpcCombatService implements Listener {
         state.retreating = false;
         face(npc, target);
         if (currentTick >= state.nextAttackAt && npc.hasLineOfSight(target)) {
-            attack.execute(npc, target, definition.getCombatProfile().attackDamage());
+            if (attack.shootsArrows())
+                shootArrow(instance, attack, npc, target, definition.getCombatProfile().attackDamage());
+            else
+                attack.execute(npc, target, definition.getCombatProfile().attackDamage());
             state.nextAttackAt = currentTick + attack.cooldownTicks();
         }
+    }
+
+    /**
+     * Plain arrows are endless; a tipped or spectral arrow in the NPC's inventory
+     * is shot first and used up.
+     */
+    private void shootArrow(NpcInstance instance, NpcAttack attack, LivingEntity npc, LivingEntity target,
+            double baseDamage) {
+        ItemStack[] contents = instance.getInventoryContents();
+        int slot = dev.blockfolk.combat.ArrowAmmo.findSlot(contents);
+        if (slot < 0) {
+            attack.execute(npc, target, baseDamage, null);
+            return;
+        }
+        ItemStack ammo = contents[slot].clone();
+        ammo.setAmount(1);
+        attack.execute(npc, target, baseDamage, ammo);
+        contents[slot].setAmount(contents[slot].getAmount() - 1);
+        if (contents[slot].getAmount() <= 0)
+            contents[slot] = null;
+        instance.setInventoryContents(contents);
+        instanceRegistry.save(instance);
     }
 
     /**

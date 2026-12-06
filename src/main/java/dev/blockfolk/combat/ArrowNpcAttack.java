@@ -3,8 +3,11 @@ package dev.blockfolk.combat;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Arrow;
+import org.bukkit.Material;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.SpectralArrow;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.util.Vector;
 
 final class ArrowNpcAttack implements NpcAttack {
@@ -33,10 +36,30 @@ final class ArrowNpcAttack implements NpcAttack {
     }
 
     @Override
+    public boolean shootsArrows() {
+        return true;
+    }
+
+    @Override
     public void execute(LivingEntity attacker, LivingEntity target, double baseDamage) {
+        execute(attacker, target, baseDamage, null);
+    }
+
+    @Override
+    public void execute(LivingEntity attacker, LivingEntity target, double baseDamage, ItemStack ammo) {
         ItemStack weapon = attacker.getEquipment().getItemInMainHand();
         double speed = crossbow ? 3.15 : 3.0;
-        Arrow arrow = attacker.launchProjectile(Arrow.class, aimedVelocity(attacker, target, speed, 0.045));
+        Vector velocity = aimedVelocity(attacker, target, speed, 0.045);
+        AbstractArrow arrow;
+        if (ammo != null && ammo.getType() == Material.SPECTRAL_ARROW) {
+            arrow = attacker.launchProjectile(SpectralArrow.class, velocity);
+        } else {
+            Arrow plain = attacker.launchProjectile(Arrow.class, velocity);
+            if (ammo != null && ammo.getType() == Material.TIPPED_ARROW
+                    && ammo.getItemMeta() instanceof PotionMeta potion)
+                applyPotion(plain, potion);
+            arrow = plain;
+        }
         arrow.setWeapon(weapon.clone());
         int power = weapon.getEnchantmentLevel(Enchantment.POWER);
         // Vanilla arrows start at 2; the velocity multiplier is applied on impact.
@@ -45,6 +68,14 @@ final class ArrowNpcAttack implements NpcAttack {
         arrow.setPierceLevel(crossbow ? weapon.getEnchantmentLevel(Enchantment.PIERCING) : 0);
         arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
         attacker.swingMainHand();
+    }
+
+    private static void applyPotion(Arrow arrow, PotionMeta potion) {
+        if (potion.getBasePotionType() != null)
+            arrow.setBasePotionType(potion.getBasePotionType());
+        potion.getCustomEffects().forEach(effect -> arrow.addCustomEffect(effect, true));
+        if (potion.hasColor())
+            arrow.setColor(potion.getColor());
     }
 
     static Vector aimedVelocity(LivingEntity attacker, LivingEntity target, double speed, double gravity) {
