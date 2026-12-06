@@ -4574,7 +4574,22 @@ public final class GuiService implements Listener {
     }
 
     private List<String> actionPickerLore(BehaviourActionType type) {
-        return List.of(LegacyText.GRAY + actionDescription(type), "", GuiItems.hint("Click", "choose"));
+        List<String> lore = new ArrayList<>();
+        lore.add(LegacyText.GRAY + actionDescription(type));
+        for (String note : actionRequirements(type))
+            lore.add(LegacyText.GOLD + note);
+        lore.add("");
+        lore.add(GuiItems.hint("Click", "choose"));
+        return lore;
+    }
+
+    /** Easy-to-miss conditions the action needs, shown below its description. */
+    private List<String> actionRequirements(BehaviourActionType type) {
+        return switch (type) {
+            case HARVEST -> List.of("Mining needs a fitting pickaxe in the NPC's", "main hand; crops need no tool");
+            case START_COMBAT -> List.of("Needs max health above 0");
+            default -> List.of();
+        };
     }
 
     private String actionDescription(BehaviourActionType type) {

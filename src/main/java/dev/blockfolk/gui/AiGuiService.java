@@ -164,7 +164,7 @@ final class AiGuiService {
                             chatToggle ? "Respond to Nearby Chat" : capabilityName(type), enabled,
                             chatToggle ? "answers player chat within 8 blocks" : "the AI may use it",
                             chatToggle ? "only speaks when triggered" : "never used",
-                            chatToggle ? List.of() : List.of(capabilityDescription(type))));
+                            chatToggle ? List.of() : capabilityLore(type)));
         }
         inventory.setItem(NPC_RESPONSE_SLOT,
                 GuiItems.toggle(Material.VILLAGER_SPAWN_EGG, Material.GRAY_DYE, "Respond to Nearby NPCs",
@@ -611,6 +611,13 @@ final class AiGuiService {
                                 ? LegacyText.RED + "Not configured"
                                 : LegacyText.WHITE + TextUtil.abbreviateSingleLine(value, 48),
                         "", GuiItems.hint("Click", "edit"), LegacyText.DARK_GRAY + "Empty the field to remove it"));
+    }
+
+    private List<String> capabilityLore(AiActionType type) {
+        if (type == AiActionType.HARVEST)
+            return List.of(capabilityDescription(type),
+                    LegacyText.GOLD + "Mining needs a fitting pickaxe in the NPC's main hand");
+        return List.of(capabilityDescription(type));
     }
 
     private String capabilityDescription(AiActionType type) {
