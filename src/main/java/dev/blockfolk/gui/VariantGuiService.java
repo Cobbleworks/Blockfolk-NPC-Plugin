@@ -173,13 +173,18 @@ public final class VariantGuiService implements Listener {
         return blocks + " blocks away";
     }
 
-    /** "☠ Dead · respawns in 1 min 20 s" for a variant waiting to respawn, or null when it is alive. */
+    /**
+     * "☠ Dead · respawns in 1 min 20 s" for a variant waiting to respawn, or null
+     * when it is alive.
+     */
     public static String respawnLine(NpcInstance instance) {
         if (!instance.isAwaitingRespawn())
             return null;
         long seconds = (instance.getRespawnAtEpochMillis() - System.currentTimeMillis() + 999L) / 1000L;
         return LegacyText.RED + "☠ Dead" + LegacyText.GRAY + " · "
-                + (seconds <= 0 ? "respawning" : "respawns in " + SceneBeatText.seconds((int) Math.min(seconds, Integer.MAX_VALUE)));
+                + (seconds <= 0
+                        ? "respawning"
+                        : "respawns in " + SceneBeatText.seconds((int) Math.min(seconds, Integer.MAX_VALUE)));
     }
 
     /** One-line summaries of what a variant overrides, for list lore. */

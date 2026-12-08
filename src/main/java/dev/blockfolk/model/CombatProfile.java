@@ -16,7 +16,10 @@ public record CombatProfile(int maxHealth, int armor, int respawnSeconds, Attack
     public static final int ARMOR_STEP = 2;
     /** Vanilla caps the armor attribute at 30 points, including worn equipment. */
     public static final int MAX_ARMOR = 30;
-    /** Unarmed melee damage in HP; matches the hit NPCs dealt before it was configurable. */
+    /**
+     * Unarmed melee damage in HP; matches the hit NPCs dealt before it was
+     * configurable.
+     */
     public static final int DEFAULT_ATTACK_DAMAGE = 2;
     public static final int ATTACK_DAMAGE_STEP = 1;
     public static final int MAX_ATTACK_DAMAGE = 100;

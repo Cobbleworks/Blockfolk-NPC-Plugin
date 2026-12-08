@@ -271,7 +271,7 @@ public final class RouteGuiService implements Listener {
                 folderLore.add(LegacyText.GRAY + "" + entry.childCount() + (zoneFolder ? " zone(s)" : " route(s)"));
                 if (entry.npcFolder())
                     folderLore.add(LegacyText.DARK_GRAY + "Routes owned by this NPC,");
-                    folderLore.add(LegacyText.DARK_GRAY + "and the zones it walks in");
+                folderLore.add(LegacyText.DARK_GRAY + "and the zones it walks in");
                 if (entry.zonesFolder()) {
                     folderLore.add(LegacyText.DARK_GRAY + "Areas NPCs wander around in,");
                     folderLore.add(LegacyText.DARK_GRAY + "shared by every NPC");
@@ -300,11 +300,10 @@ public final class RouteGuiService implements Listener {
                         + (route.zoneShape() == null ? LegacyText.RED + " (needs at least 3)" : ""));
                 routeLore.add(LegacyText.GRAY + "Used by: " + LegacyText.WHITE + usersOf(route) + " preset(s)");
                 if (RouteBrowserModel.isNpcFolder(folder)) {
-                    routeLore.add(LegacyText.AQUA + "Assigned to "
-                            + routeBrowserLabel(folder) + LegacyText.GRAY + " (shared zone,");
-                    routeLore.add(LegacyText.GRAY + "find it under Zones" + (route.getFolder().isEmpty()
-                            ? ")"
-                            : "/" + route.getFolder() + ")"));
+                    routeLore.add(LegacyText.AQUA + "Assigned to " + routeBrowserLabel(folder) + LegacyText.GRAY
+                            + " (shared zone,");
+                    routeLore.add(LegacyText.GRAY + "find it under Zones"
+                            + (route.getFolder().isEmpty() ? ")" : "/" + route.getFolder() + ")"));
                 }
             } else {
                 routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + pointCount);
@@ -970,9 +969,8 @@ public final class RouteGuiService implements Listener {
     /** Choose a location group's icon by clicking an item in your inventory. */
     private void openGroupIconPicker(Player player, String group, String label, LocationsHolder back) {
         GroupIconPicker.open(player, label, "location lists", locationRepository.groupIcon(group),
-                (clicker, icon) -> locationRepository.setGroupIcon(group, icon),
-                clicker -> openLocations(clicker, back.folder(), back.page(), back.returnFolder(), back.returnPage(),
-                        back.returnNpcKey()),
+                (clicker, icon) -> locationRepository.setGroupIcon(group, icon), clicker -> openLocations(clicker,
+                        back.folder(), back.page(), back.returnFolder(), back.returnPage(), back.returnNpcKey()),
                 "the locations");
     }
 
@@ -1148,9 +1146,8 @@ public final class RouteGuiService implements Listener {
     }
 
     private List<RouteBrowserModel.Entry> routeEntries(String folder) {
-        return RouteBrowserModel.entries(routeRepository.findAll(), definitionRepository.findAll(), folder,
-                (npcKey, zone) -> definitionRepository.find(npcKey).map(definition -> uses(definition, zone))
-                        .orElse(false));
+        return RouteBrowserModel.entries(routeRepository.findAll(), definitionRepository.findAll(), folder, (npcKey,
+                zone) -> definitionRepository.find(npcKey).map(definition -> uses(definition, zone)).orElse(false));
     }
 
     private List<LocationBrowserModel.Entry> locationEntries(String folder) {

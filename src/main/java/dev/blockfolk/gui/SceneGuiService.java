@@ -227,12 +227,9 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
         for (int index = from; index < Math.min(from + PAGE_SIZE, entries.size()); index++) {
             BrowserEntry entry = entries.get(index);
             if (entry.scene() == null) {
-                inventory.setItem(index - from,
-                        GuiItems.item(GroupIconPicker.icon(scenes.groupIcon(entry.path())),
-                                LegacyText.GOLD + entry.label(),
-                                List.of(LegacyText.GRAY + "" + entry.count() + " scene(s)", "",
-                                        GuiItems.hint("Left-click", "open"),
-                                        GuiItems.hint("Right-click", "choose the icon"))));
+                inventory.setItem(index - from, GuiItems.item(GroupIconPicker.icon(scenes.groupIcon(entry.path())),
+                        LegacyText.GOLD + entry.label(), List.of(LegacyText.GRAY + "" + entry.count() + " scene(s)", "",
+                                GuiItems.hint("Left-click", "open"), GuiItems.hint("Right-click", "choose the icon"))));
             } else {
                 inventory.setItem(index - from, browserItem(entry.scene()));
             }

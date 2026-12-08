@@ -110,8 +110,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
      * Only a jump turns gravity off. A jump cut short, by its chunk unloading
      * mid-air or by a restart, cannot reach the mannequin to land it, and the
      * mannequin is saved without gravity: it would hover and, never touching the
-     * ground again, refuse every later jump. It gets gravity back here once it
-     * is reachable again.
+     * ground again, refuse every later jump. It gets gravity back here once it is
+     * reachable again.
      */
     private void restoreGravity(Map<UUID, Mannequin> loaded) {
         for (Map.Entry<UUID, Mannequin> entry : loaded.entrySet()) {
@@ -159,8 +159,7 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         // Lands jumps still in the air, so no mannequin is saved hovering.
         for (Map.Entry<UUID, Integer> jump : jumpTicksByInstance.entrySet()) {
             UUID entityId = entityIdsByInstance.get(jump.getKey());
-            if (entityId != null && Bukkit.getEntity(entityId) instanceof Mannequin mannequin
-                    && mannequin.isValid()) {
+            if (entityId != null && Bukkit.getEntity(entityId) instanceof Mannequin mannequin && mannequin.isValid()) {
                 teleport(mannequin, mannequin.getLocation().subtract(0.0, jumpOffset(jump.getValue()), 0.0));
                 mannequin.setGravity(true);
             }
@@ -646,7 +645,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
         }
         entityIdsByInstance.remove(instance.getId());
 
-        // Location#isChunkLoaded, not getChunk().isLoaded(): getChunk() itself loads the chunk.
+        // Location#isChunkLoaded, not getChunk().isLoaded(): getChunk() itself loads
+        // the chunk.
         if (!location.isChunkLoaded()) {
             if (!loadChunk)
                 return null;
@@ -654,7 +654,8 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
             // must never synchronously reload an idle NPC chunk.
             location.getChunk().load();
         } else if (!loadChunk && !location.getChunk().isEntitiesLoaded()) {
-            // The mannequin cannot be found yet; NpcInstanceRegistry adopts it once it is added.
+            // The mannequin cannot be found yet; NpcInstanceRegistry adopts it once it is
+            // added.
             return null;
         }
         Mannequin found = null;

@@ -115,8 +115,8 @@ public final class NpcBehaviourService implements Listener {
     private static final double SWITCH_USE_RANGE_SQUARED = 2.5 * 2.5;
     private static final long IDLE_REPEAT_TICKS = 1L * 20L;
     /**
-     * How long a pose switch (Sit, Stand, Sneak...) holds the sequence, so the
-     * next pose or animation does not replace it before it was seen.
+     * How long a pose switch (Sit, Stand, Sneak...) holds the sequence, so the next
+     * pose or animation does not replace it before it was seen.
      */
     static final long POSE_SWITCH_TICKS = 14L;
     private static final long MOVE_TO_TIMEOUT_TICKS = 30L * 20L;
@@ -2411,17 +2411,18 @@ public final class NpcBehaviourService implements Listener {
         }
         if (target.equals("crops") || target.equals("crop")) {
             if (harvestNearbyCrops(instance))
-                aiControlService.noteAction(instance, "You harvested or planted nearby crops, using planting "
-                        + "items from your inventory.");
+                aiControlService.noteAction(instance,
+                        "You harvested or planted nearby crops, using planting " + "items from your inventory.");
             else
                 aiControlService.noteOutcome(instance, "harvest crops failed: no mature crops could be harvested "
                         + "and no empty suitable soil could be planted with your carried seeds or planting items.");
             return;
         }
         if (mineNearbyBlocks(instance, target, true, true) == 0)
-            aiControlService.noteOutcome(instance, "harvest " + target.replace('_', ' ') + " failed: nothing "
-                    + "matching was in reach, your held tool gets no drops from it, or the drops did not fit "
-                    + "your inventory.");
+            aiControlService.noteOutcome(instance,
+                    "harvest " + target.replace('_', ' ') + " failed: nothing "
+                            + "matching was in reach, your held tool gets no drops from it, or the drops did not fit "
+                            + "your inventory.");
     }
 
     /**

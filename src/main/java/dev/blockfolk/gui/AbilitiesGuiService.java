@@ -202,8 +202,8 @@ public final class AbilitiesGuiService implements Listener {
         show(player, inventory);
     }
     /**
-     * The abilities assigned to an NPC: presets first, then custom abilities,
-     * then assignments whose definition was deleted. Add Ability opens the picker.
+     * The abilities assigned to an NPC: presets first, then custom abilities, then
+     * assignments whose definition was deleted. Add Ability opens the picker.
      */
     private void assignments(Player player, AssignHolder holder) {
         List<String> keys = assignedKeys(holder.options());
@@ -244,7 +244,9 @@ public final class AbilitiesGuiService implements Listener {
         footer(inventory, page, keys.size());
         show(player, inventory);
     }
-    /** Assigned keys in display order: presets, custom abilities, then missing ones. */
+    /**
+     * Assigned keys in display order: presets, custom abilities, then missing ones.
+     */
     private List<String> assignedKeys(SpecialAttackOptions options) {
         Set<String> assigned = options.assignedAttackKeys();
         List<String> keys = new ArrayList<>();
@@ -288,7 +290,9 @@ public final class AbilitiesGuiService implements Listener {
         footer(inventory, page, slots.size());
         show(player, inventory);
     }
-    /** Library keys in picker order; {@code null} entries are blank spacer slots. */
+    /**
+     * Library keys in picker order; {@code null} entries are blank spacer slots.
+     */
     private List<String> librarySlots() {
         List<String> presets = new ArrayList<>();
         List<String> rest = new ArrayList<>();
@@ -1038,8 +1042,8 @@ public final class AbilitiesGuiService implements Listener {
                 ? null
                 : new ItemPickerMenu.Button(
                         item(icon(attack), "Default Icon",
-                                List.of(LegacyText.GRAY + "Go back to the icon of its", LegacyText.GRAY + "shape or look",
-                                        "", hint("Click", "reset"))),
+                                List.of(LegacyText.GRAY + "Go back to the icon of its",
+                                        LegacyText.GRAY + "shape or look", "", hint("Click", "reset"))),
                         (clicker, event) -> setIcon(clicker, key, null, back, backTo));
         ItemStack current = attack.icon() == null ? new ItemStack(icon(attack)) : attack.icon();
         ItemPickerMenu.open(player,

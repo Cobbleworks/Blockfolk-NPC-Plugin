@@ -249,10 +249,10 @@ class AiDecisionParserTest {
     void harvestAcceptsAnOptionalResourceTarget() {
         AiControlSettings enabled = AiControlSettings.defaults().toggle(AiActionType.HARVEST);
 
-        AiDecision accepted = AiDecisionParser
-                .parse("{\"actions\":[{\"type\":\"HARVEST\",\"target\":\"all_ores\"}]}", enabled);
-        AiDecision invalid = AiDecisionParser
-                .parse("{\"actions\":[{\"type\":\"HARVEST\",\"target\":\"iron ore!\"}]}", enabled);
+        AiDecision accepted = AiDecisionParser.parse("{\"actions\":[{\"type\":\"HARVEST\",\"target\":\"all_ores\"}]}",
+                enabled);
+        AiDecision invalid = AiDecisionParser.parse("{\"actions\":[{\"type\":\"HARVEST\",\"target\":\"iron ore!\"}]}",
+                enabled);
 
         assertEquals(AiActionType.HARVEST, accepted.actions().getFirst().type());
         assertEquals("all_ores", accepted.actions().getFirst().target());
@@ -263,8 +263,8 @@ class AiDecisionParserTest {
     void oldMineBlocksCallsBecomeHarvest() {
         AiControlSettings enabled = AiControlSettings.defaults().toggle(AiActionType.HARVEST);
 
-        AiDecision decision = AiDecisionParser
-                .parse("{\"actions\":[{\"type\":\"MINE_BLOCKS\",\"target\":\"trees\"}]}", enabled);
+        AiDecision decision = AiDecisionParser.parse("{\"actions\":[{\"type\":\"MINE_BLOCKS\",\"target\":\"trees\"}]}",
+                enabled);
 
         assertEquals(AiActionType.HARVEST, AiActionType.fromModel("mine_blocks"));
         assertEquals(AiActionType.HARVEST, decision.actions().getFirst().type());

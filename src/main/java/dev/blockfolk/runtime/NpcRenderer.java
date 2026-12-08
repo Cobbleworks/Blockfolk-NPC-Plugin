@@ -36,8 +36,9 @@ public interface NpcRenderer {
     Optional<LivingEntity> findLivingEntity(NpcInstance instance);
 
     /**
-     * Tracks {@code entity} as the instance's entity. Used when a tagged entity loads in a chunk
-     * other than the one at the instance's stored location, where a lookup would not search.
+     * Tracks {@code entity} as the instance's entity. Used when a tagged entity
+     * loads in a chunk other than the one at the instance's stored location, where
+     * a lookup would not search.
      */
     default void adopt(NpcInstance instance, LivingEntity entity) {
     }
@@ -78,8 +79,8 @@ public interface NpcRenderer {
 
     /**
      * Starts a jump. Returns how many ticks until the NPC has landed again, also
-     * when a jump was already under way; 0 when it cannot jump (riding, or in
-     * the air).
+     * when a jump was already under way; 0 when it cannot jump (riding, or in the
+     * air).
      */
     int jump(NpcInstance instance);
 

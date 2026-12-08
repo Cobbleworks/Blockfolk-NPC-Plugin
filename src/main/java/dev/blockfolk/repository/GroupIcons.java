@@ -9,8 +9,9 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * Icons chosen for the groups of a browser whose groups exist only through the
- * {@code /} in their entries' names, such as location and scene groups. Keyed by
- * group path; stored as a numbered list under one section of the owner's file.
+ * {@code /} in their entries' names, such as location and scene groups. Keyed
+ * by group path; stored as a numbered list under one section of the owner's
+ * file.
  */
 final class GroupIcons {
 

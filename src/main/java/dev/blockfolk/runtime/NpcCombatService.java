@@ -637,7 +637,8 @@ public final class NpcCombatService implements Listener {
             instanceRegistry.deleteInstance(instance.getId());
             return;
         }
-        // An NPC far from players respawns once its spawn chunk has loaded in the background.
+        // An NPC far from players respawns once its spawn chunk has loaded in the
+        // background.
         instanceRegistry.respawnWhenLoaded(instance, current, respawned -> {
             if (!respawned)
                 scheduleRespawn(instance);

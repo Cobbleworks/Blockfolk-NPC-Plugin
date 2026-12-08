@@ -103,8 +103,7 @@ class SceneRouteTest {
             tick.run();
             // The Sit at the first waypoint holds a moment before the walk goes on.
             ArgumentCaptor<Runnable> afterSit = ArgumentCaptor.forClass(Runnable.class);
-            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(),
-                    eq(NpcBehaviourService.POSE_SWITCH_TICKS));
+            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(), eq(NpcBehaviourService.POSE_SWITCH_TICKS));
             afterSit.getValue().run();
             tick.run();
             assertTrue(scenes.isRunning(scene.getKey()));
@@ -210,8 +209,7 @@ class SceneRouteTest {
             // A pose switch holds too, so a following pose does not replace it unseen.
             assertTrue(scenes.isRunning(scene.getKey()));
             ArgumentCaptor<Runnable> afterSit = ArgumentCaptor.forClass(Runnable.class);
-            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(),
-                    eq(NpcBehaviourService.POSE_SWITCH_TICKS));
+            verify(scheduler).runTaskLater(eq(plugin), afterSit.capture(), eq(NpcBehaviourService.POSE_SWITCH_TICKS));
             afterSit.getValue().run();
 
             assertFalse(scenes.isRunning(scene.getKey()));

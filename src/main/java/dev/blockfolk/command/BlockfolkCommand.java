@@ -421,7 +421,8 @@ public final class BlockfolkCommand implements CommandExecutor, TabCompleter, Ba
                                 case MOVED -> UiText.success("Teleported the NPC.");
                                 case RESPAWNED -> UiText.success("'" + definition.getDisplayName()
                                         + "' was dead, so they were respawned there.");
-                                case NOT_LOADED -> UiText.error("Could not teleport the NPC; its chunk did not load in time.");
+                                case NOT_LOADED ->
+                                    UiText.error("Could not teleport the NPC; its chunk did not load in time.");
                                 case FAILED -> UiText.error("Could not teleport the NPC.");
                             });
                     }))

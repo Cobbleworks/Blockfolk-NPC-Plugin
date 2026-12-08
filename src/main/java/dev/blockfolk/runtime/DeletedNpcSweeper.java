@@ -51,7 +51,10 @@ public final class DeletedNpcSweeper implements Listener {
                 new NamespacedKey(plugin, "navigator-instance-id"), new NamespacedKey(plugin, "seat-instance-id"));
     }
 
-    /** Removes the instance's entities wherever they turn up in its world from now on. */
+    /**
+     * Removes the instance's entities wherever they turn up in its world from now
+     * on.
+     */
     public void remember(NpcInstance instance) {
         World world = instance.getLocation().getWorld();
         if (world == null)

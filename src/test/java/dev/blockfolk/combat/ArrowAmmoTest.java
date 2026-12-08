@@ -13,14 +13,14 @@ class ArrowAmmoTest {
 
     @Test
     void findsTheFirstTippedOrSpectralArrowAndSkipsPlainOnes() {
-        ItemStack[] contents = { item(Material.ARROW), null, item(Material.BREAD), item(Material.SPECTRAL_ARROW),
-                item(Material.TIPPED_ARROW) };
+        ItemStack[] contents = {item(Material.ARROW), null, item(Material.BREAD), item(Material.SPECTRAL_ARROW),
+                item(Material.TIPPED_ARROW)};
         assertEquals(3, ArrowAmmo.findSlot(contents));
     }
 
     @Test
     void plainArrowsAloneAreNotAmmo() {
-        assertEquals(-1, ArrowAmmo.findSlot(new ItemStack[] { item(Material.ARROW), null }));
+        assertEquals(-1, ArrowAmmo.findSlot(new ItemStack[]{item(Material.ARROW), null}));
         assertEquals(-1, ArrowAmmo.findSlot(null));
     }
 

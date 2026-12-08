@@ -776,7 +776,8 @@ public final class GuiService implements Listener {
                         "AI Behaviour", aiLore));
         long routeCount = routeRepository.findAll().stream()
                 .filter(route -> !route.isZone() && route.isOwnedBy(definition.getKey())).count();
-        // Zones are shared, so they are the ones the preset or one of its variants uses.
+        // Zones are shared, so they are the ones the preset or one of its variants
+        // uses.
         Set<String> referenced = definition.getReferencedRouteKeys();
         Collection<NpcInstance> variants = instanceRegistry.findByDefinition(definition);
         List<NpcRoute> zones = routeRepository.findAll().stream().filter(NpcRoute::isZone)
@@ -2026,12 +2027,12 @@ public final class GuiService implements Listener {
                         if (!player.isOnline())
                             return;
                         switch (result) {
-                            case MOVED -> player
-                                    .sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
+                            case MOVED ->
+                                player.sendMessage(UiText.success("Moved " + definition.getDisplayName() + " to you."));
                             case RESPAWNED -> player.sendMessage(UiText.success(definition.getDisplayName()
                                     + " was dead, so they were respawned at your location."));
-                            case NOT_LOADED -> player.sendMessage(UiText
-                                    .error("Could not move the NPC instance; its chunk did not load in time."));
+                            case NOT_LOADED -> player.sendMessage(
+                                    UiText.error("Could not move the NPC instance; its chunk did not load in time."));
                             case FAILED -> player.sendMessage(UiText.error("Could not move the NPC instance."));
                         }
                     });
@@ -2412,19 +2413,21 @@ public final class GuiService implements Listener {
                     if (!player.isOnline())
                         return;
                     if (later.respawned() == later.loading())
-                        player.sendMessage(UiText.success("Respawned the " + later.loading()
-                                + " variant(s) whose chunks had to load."));
+                        player.sendMessage(UiText
+                                .success("Respawned the " + later.loading() + " variant(s) whose chunks had to load."));
                     else
                         player.sendMessage(UiText.warning("Respawned " + later.respawned() + " of the "
                                 + later.loading() + " variant(s) whose chunks had to load."));
                 });
                 if (result.loading() > 0)
-                    player.sendMessage(UiText.info("Respawned " + result.respawned() + " variant(s); loading the chunks of "
-                            + result.loading() + " more, which respawn once they are there."));
+                    player.sendMessage(
+                            UiText.info("Respawned " + result.respawned() + " variant(s); loading the chunks of "
+                                    + result.loading() + " more, which respawn once they are there."));
                 else if (result.respawned() == total)
                     player.sendMessage(UiText.success("Respawned " + result.respawned() + " variant(s)."));
                 else
-                    player.sendMessage(UiText.warning("Respawned " + result.respawned() + " of " + total + " variant(s)."));
+                    player.sendMessage(
+                            UiText.warning("Respawned " + result.respawned() + " of " + total + " variant(s)."));
                 openInstances(player, definition, holder.page());
             }
             case 53 -> openInstances(player, definition, holder.page() + 1);
@@ -2449,8 +2452,8 @@ public final class GuiService implements Listener {
                             if (!player.isOnline())
                                 return;
                             switch (result) {
-                                case MOVED -> player
-                                        .sendMessage(UiText.success("Moved the variant and its spawn point to you."));
+                                case MOVED ->
+                                    player.sendMessage(UiText.success("Moved the variant and its spawn point to you."));
                                 case RESPAWNED -> player.sendMessage(
                                         UiText.success("The variant was dead, so it was respawned at your location."));
                                 case NOT_LOADED -> player.sendMessage(
@@ -3485,9 +3488,9 @@ public final class GuiService implements Listener {
             LocationBrowserModel.Entry entry = entries.get(index);
             if (entry.folder()) {
                 inventory.setItem(index - from,
-                        item(LocationBrowserModel.groupIcon(locationRepository, entry.path()), entry.label(), List.of(
-                                LegacyText.GRAY + "" + entry.childCount() + " location(s)",
-                                GuiItems.hint("Click", "open"))));
+                        item(LocationBrowserModel.groupIcon(locationRepository, entry.path()), entry.label(),
+                                List.of(LegacyText.GRAY + "" + entry.childCount() + " location(s)",
+                                        GuiItems.hint("Click", "open"))));
                 continue;
             }
             NamedLocation named = entry.location();

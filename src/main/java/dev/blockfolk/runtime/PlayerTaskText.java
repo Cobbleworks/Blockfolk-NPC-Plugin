@@ -63,8 +63,8 @@ public final class PlayerTaskText {
     }
 
     /**
-     * What a Defeat task asks for: a mob type, an NPC preset, or a role of the scene
-     * ({@code sceneKey} may be null when no scene is at hand).
+     * What a Defeat task asks for: a mob type, an NPC preset, or a role of the
+     * scene ({@code sceneKey} may be null when no scene is at hand).
      */
     public String killName(String target, String sceneKey) {
         if (target == null)

@@ -30,8 +30,8 @@ final class GroupIconPicker {
      * null; {@code store} saves a picked icon, or null to reset; afterwards the
      * player goes {@code back}.
      */
-    static void open(Player player, String label, String shownIn, ItemStack chosen,
-            BiConsumer<Player, ItemStack> store, Consumer<Player> back, String backTo) {
+    static void open(Player player, String label, String shownIn, ItemStack chosen, BiConsumer<Player, ItemStack> store,
+            Consumer<Player> back, String backTo) {
         BiConsumer<Player, ItemStack> apply = (clicker, icon) -> {
             store.accept(clicker, icon);
             clicker.sendMessage(UiText.info(icon == null ? "Group icon reset." : "Group icon set."));
@@ -41,11 +41,11 @@ final class GroupIconPicker {
                 ? null
                 : new ItemPickerMenu.Button(
                         GuiItems.item(Material.CHEST, "Default Icon",
-                                List.of(LegacyText.GRAY + "Go back to the chest", "",
-                                        GuiItems.hint("Click", "reset"))),
+                                List.of(LegacyText.GRAY + "Go back to the chest", "", GuiItems.hint("Click", "reset"))),
                         (clicker, event) -> apply.accept(clicker, null));
-        ItemPickerMenu.open(player, new ItemPickerMenu.Request("Group Icon", icon(chosen), label,
-                List.of(LegacyText.GRAY + "Shown wherever this group", LegacyText.GRAY + "is listed in " + shownIn),
-                null, reset, apply, back, backTo));
+        ItemPickerMenu.open(player,
+                new ItemPickerMenu.Request("Group Icon", icon(chosen), label, List
+                        .of(LegacyText.GRAY + "Shown wherever this group", LegacyText.GRAY + "is listed in " + shownIn),
+                        null, reset, apply, back, backTo));
     }
 }

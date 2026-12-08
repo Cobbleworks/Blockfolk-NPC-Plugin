@@ -21,8 +21,9 @@ public interface NpcAttack {
     int cooldownTicks();
 
     /**
-     * @param baseDamage the NPC's configured unarmed hit damage in HP; weapons add
-     *                   their usual bonus on top
+     * @param baseDamage
+     *            the NPC's configured unarmed hit damage in HP; weapons add their
+     *            usual bonus on top
      */
     void execute(LivingEntity attacker, LivingEntity target, double baseDamage);
 

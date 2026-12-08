@@ -53,7 +53,10 @@ import dev.blockfolk.util.UiText;
 public final class SceneService {
 
     private static final long TICK_INTERVAL = 10L;
-    /** How long a scene waits for the chunks of its NPCs to load before it starts without them. */
+    /**
+     * How long a scene waits for the chunks of its NPCs to load before it starts
+     * without them.
+     */
     private static final long LOAD_TIMEOUT_TICKS = 10L * 20L;
     /** Scenes that end after their last beat stop after this long anyway. */
     private static final long BEATS_FINISHED_LIMIT_TICKS = 30L * 60L * 20L;
@@ -401,8 +404,8 @@ public final class SceneService {
         if (waiting != null) {
             waiting.loading().forEach(this::unpin);
             if (requester != null)
-                requester.sendMessage(UiText.success("Scene '" + waiting.scene().getDisplayName()
-                        + "' will not start."));
+                requester.sendMessage(
+                        UiText.success("Scene '" + waiting.scene().getDisplayName() + "' will not start."));
             return true;
         }
         ActiveScene scene = Scene.tryKey(sceneKey).map(active::get).orElse(null);
@@ -472,9 +475,9 @@ public final class SceneService {
                     tick + LOAD_TIMEOUT_TICKS, loading));
             pin(loading);
             if (requester != null)
-                requester.sendMessage(UiText.success("Loading " + loading.size()
-                        + (loading.size() == 1 ? " NPC" : " NPCs") + " for scene '" + scene.getDisplayName()
-                        + "'; it starts once they are there."));
+                requester.sendMessage(
+                        UiText.success("Loading " + loading.size() + (loading.size() == 1 ? " NPC" : " NPCs")
+                                + " for scene '" + scene.getDisplayName() + "'; it starts once they are there."));
             return true;
         }
         begin(scene, casting.members(), actor, world);
@@ -585,7 +588,8 @@ public final class SceneService {
             });
             behaviour.interruptMovement(member.instance);
         }
-        // A role is played to the end, even where no player is around to keep the chunks loaded.
+        // A role is played to the end, even where no player is around to keep the
+        // chunks loaded.
         pin(running.members.keySet());
         startBeat(running, 0);
     }
@@ -843,8 +847,9 @@ public final class SceneService {
     }
 
     /**
-     * Starts the scenes whose NPCs finished loading. After {@link #LOAD_TIMEOUT_TICKS}
-     * a scene starts with the NPCs that did load, or is skipped when a role has none.
+     * Starts the scenes whose NPCs finished loading. After
+     * {@link #LOAD_TIMEOUT_TICKS} a scene starts with the NPCs that did load, or is
+     * skipped when a role has none.
      */
     private void startLoadedScenes() {
         if (pending.isEmpty())
@@ -864,8 +869,8 @@ public final class SceneService {
             if (scene == null)
                 continue;
             if (casting.reason() != null) {
-                skip(scene, casting.reason() + (ready ? "" : " (its chunk did not load in time)"),
-                        start.requester(), start.automatic());
+                skip(scene, casting.reason() + (ready ? "" : " (its chunk did not load in time)"), start.requester(),
+                        start.automatic());
                 continue;
             }
             begin(scene, casting.members(), start.actor(), start.world());
@@ -1210,8 +1215,8 @@ public final class SceneService {
     }
 
     /**
-     * Who plays a scene: {@code members} are loaded, {@code unloaded} are cast
-     * but their chunks have to load first.
+     * Who plays a scene: {@code members} are loaded, {@code unloaded} are cast but
+     * their chunks have to load first.
      */
     private record Casting(List<Member> members, List<NpcInstance> unloaded, String reason) {
         static Casting failed(String reason) {

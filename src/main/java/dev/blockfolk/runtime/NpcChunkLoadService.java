@@ -36,7 +36,9 @@ public final class NpcChunkLoadService implements Listener {
     public static final int DEFAULT_RADIUS = 1;
     public static final int MAX_RADIUS = 3;
     private static final long INTERVAL_TICKS = 10L;
-    /** How long {@link #whenLoaded} waits for an NPC's chunks before it gives up. */
+    /**
+     * How long {@link #whenLoaded} waits for an NPC's chunks before it gives up.
+     */
     private static final int LOAD_TIMEOUT_TICKS = 10 * 20;
 
     private final Plugin plugin;
@@ -46,7 +48,10 @@ public final class NpcChunkLoadService implements Listener {
     private final int radius;
     private final Set<ChunkKey> ticketed = new HashSet<>();
     private final Set<ChunkKey> loading = new HashSet<>();
-    /** Instances kept loaded whatever their preset says, for example while they play a scene role. */
+    /**
+     * Instances kept loaded whatever their preset says, for example while they play
+     * a scene role.
+     */
     private final Set<UUID> pinned = new HashSet<>();
     /** Callers of {@link #whenLoaded}, by instance. */
     private final Map<UUID, List<Waiter>> waiting = new HashMap<>();
@@ -82,15 +87,18 @@ public final class NpcChunkLoadService implements Listener {
     }
 
     /**
-     * Keeps the chunks around these instances loaded, and loads them in the background
-     * when they are not, until {@link #unpin} releases them.
+     * Keeps the chunks around these instances loaded, and loads them in the
+     * background when they are not, until {@link #unpin} releases them.
      */
     public void pin(Collection<UUID> instanceIds) {
         if (pinned.addAll(instanceIds) && task != null)
             tick();
     }
 
-    /** Ends {@link #pin}; the chunks are released on the next check unless something else needs them. */
+    /**
+     * Ends {@link #pin}; the chunks are released on the next check unless something
+     * else needs them.
+     */
     public void unpin(UUID instanceId) {
         pinned.remove(instanceId);
     }
@@ -136,7 +144,8 @@ public final class NpcChunkLoadService implements Listener {
             if (world == null)
                 continue;
             keptActive.add(instance.getId());
-            // An awaited NPC may have been pushed into a neighbouring chunk, so at least those load.
+            // An awaited NPC may have been pushed into a neighbouring chunk, so at least
+            // those load.
             next.addAll(chunksAround(world.getUID(), location.getBlockX() >> 4, location.getBlockZ() >> 4,
                     awaited ? Math.max(1, radius) : radius));
         }
@@ -179,7 +188,10 @@ public final class NpcChunkLoadService implements Listener {
         }
     }
 
-    /** Answers the {@link #whenLoaded} callers whose NPC is there, gone, or took too long. */
+    /**
+     * Answers the {@link #whenLoaded} callers whose NPC is there, gone, or took too
+     * long.
+     */
     private void settleWaiters() {
         if (waiting.isEmpty())
             return;
@@ -190,7 +202,8 @@ public final class NpcChunkLoadService implements Listener {
             boolean ready = instance == null || instance.isAwaitingRespawn()
                     || instanceRegistry.findEntity(instance).isPresent();
             List<Waiter> waiters = waiting.get(id);
-            List<Waiter> settled = ready ? List.copyOf(waiters)
+            List<Waiter> settled = ready
+                    ? List.copyOf(waiters)
                     : waiters.stream().filter(waiter -> now >= waiter.deadline()).toList();
             if (settled.isEmpty())
                 continue;

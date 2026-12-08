@@ -27,9 +27,9 @@ class RouteBrowserModelTest {
         BiPredicate<String, NpcRoute> uses = (npcKey, zone) -> npcKey.equals("farmer")
                 || npcKey.equals("guard") && zone == market;
 
-        assertEquals(List.of("patrol", "zones/city/market"), RouteBrowserModel
-                .entries(routes, List.of(guard, farmer), "npc:guard", uses).stream()
-                .map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(List.of("patrol", "zones/city/market"),
+                RouteBrowserModel.entries(routes, List.of(guard, farmer), "npc:guard", uses).stream()
+                        .map(RouteBrowserModel.Entry::label).toList());
         List<RouteBrowserModel.Entry> root = RouteBrowserModel.entries(routes, List.of(guard, farmer), "", uses);
         assertEquals(List.of("Zones", "Guard", "Farmer"), root.stream().map(RouteBrowserModel.Entry::label).toList());
         assertEquals(2, root.get(1).childCount());
@@ -63,10 +63,12 @@ class RouteBrowserModelTest {
         NpcRoute market = owned("Market", "merchant");
         List<NpcDefinition> definitions = List.of(NpcDefinition.create("Guard"), NpcDefinition.create("Merchant"));
 
-        assertEquals(List.of("patrol"), RouteBrowserModel.entries(List.of(patrol, market), definitions, "npc:guard", NO_ZONES)
-                .stream().map(RouteBrowserModel.Entry::label).toList());
-        assertEquals(List.of("market"), RouteBrowserModel.entries(List.of(patrol, market), definitions, "npc:merchant", NO_ZONES)
-                .stream().map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(List.of("patrol"),
+                RouteBrowserModel.entries(List.of(patrol, market), definitions, "npc:guard", NO_ZONES).stream()
+                        .map(RouteBrowserModel.Entry::label).toList());
+        assertEquals(List.of("market"),
+                RouteBrowserModel.entries(List.of(patrol, market), definitions, "npc:merchant", NO_ZONES).stream()
+                        .map(RouteBrowserModel.Entry::label).toList());
     }
 
     @Test

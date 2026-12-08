@@ -209,15 +209,14 @@ public final class PlayerTaskGuiService implements Listener {
                             GuiItems.hint("Left-click", "right-click a block or location marker"),
                             GuiItems.hint("Right-click", "use where you stand"),
                             GuiItems.hint("Shift-click", "choose a saved location")));
-            case KILL -> enemyIcon(holder, GuiItems.item(enemyPreset(holder) == null
-                    ? Material.ZOMBIE_HEAD
-                    : Material.PLAYER_HEAD, "Enemy",
-                    List.of(LegacyText.WHITE + text.killName(task.target(), holder.sceneKey()), "",
-                            LegacyText.GRAY + "A mob type, a role of this scene,",
-                            LegacyText.GRAY + "or any NPC. Other NPCs never count",
-                            GuiItems.hint("Left-click", "choose an NPC"),
-                            GuiItems.hint("Shift-click", "type a mob type"),
-                            GuiItems.hint("Right-click", "any hostile mob"))));
+            case KILL -> enemyIcon(holder,
+                    GuiItems.item(enemyPreset(holder) == null ? Material.ZOMBIE_HEAD : Material.PLAYER_HEAD, "Enemy",
+                            List.of(LegacyText.WHITE + text.killName(task.target(), holder.sceneKey()), "",
+                                    LegacyText.GRAY + "A mob type, a role of this scene,",
+                                    LegacyText.GRAY + "or any NPC. Other NPCs never count",
+                                    GuiItems.hint("Left-click", "choose an NPC"),
+                                    GuiItems.hint("Shift-click", "type a mob type"),
+                                    GuiItems.hint("Right-click", "any hostile mob"))));
             case DELIVER -> {
                 ItemStack sample = DeliveryItem.sample(task.target());
                 yield GuiItems.item(sample == null ? new ItemStack(Material.BUNDLE) : sample, LegacyText.GOLD + "Item",
@@ -241,8 +240,7 @@ public final class PlayerTaskGuiService implements Listener {
     private NpcDefinition enemyPreset(EditorHolder holder) {
         String target = holder.task().target();
         String presetKey = PlayerTask.presetKey(target)
-                .or(() -> PlayerTask.roleId(target).flatMap(role -> rolePreset(holder.sceneKey(), role)))
-                .orElse(null);
+                .or(() -> PlayerTask.roleId(target).flatMap(role -> rolePreset(holder.sceneKey(), role))).orElse(null);
         return presetKey == null ? null : definitions.find(presetKey).orElse(null);
     }
 
@@ -500,9 +498,11 @@ public final class PlayerTaskGuiService implements Listener {
             inventory.setItem(22, GuiItems.empty("No NPC Presets", "Create an NPC preset first"));
         if (page > 0)
             inventory.setItem(GuiItems.PREVIOUS_SLOT, GuiItems.previousPage(page, pages));
-        inventory.setItem(ENEMY_ANY_SLOT, GuiItems.item(Material.ZOMBIE_HEAD, "Any Hostile Mob",
-                List.of(LegacyText.GRAY + "Zombies, skeletons, creepers...", LegacyText.GRAY + "NPCs never count", "",
-                        current == null ? LegacyText.GREEN + "Chosen now" : GuiItems.hint("Click", "choose"))));
+        inventory.setItem(ENEMY_ANY_SLOT,
+                GuiItems.item(Material.ZOMBIE_HEAD, "Any Hostile Mob",
+                        List.of(LegacyText.GRAY + "Zombies, skeletons, creepers...",
+                                LegacyText.GRAY + "NPCs never count", "",
+                                current == null ? LegacyText.GREEN + "Chosen now" : GuiItems.hint("Click", "choose"))));
         inventory.setItem(GuiItems.BACK_SLOT, GuiItems.back("the Player Task"));
         inventory.setItem(ENEMY_TYPE_SLOT, GuiItems.item(Material.OAK_SIGN, "Type a Mob Type",
                 List.of(LegacyText.GRAY + "Such as zombie or pillager", "", GuiItems.hint("Click", "type it"))));

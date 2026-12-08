@@ -529,7 +529,9 @@ class AbilitiesGuiServiceTest {
             assertTrue(event.isCancelled());
         }
 
-        /** Picks {@code icon} in the open item picker, as if clicked in the inventory. */
+        /**
+         * Picks {@code icon} in the open item picker, as if clicked in the inventory.
+         */
         void pickIcon(ItemStack icon) {
             when(view.getCursor()).thenReturn(icon);
             var event = new InventoryClickEvent(view, SlotType.CONTAINER, ItemPickerMenu.ITEM_SLOT, ClickType.LEFT,

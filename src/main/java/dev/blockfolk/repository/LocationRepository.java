@@ -134,7 +134,9 @@ public final class LocationRepository {
         return true;
     }
 
-    /** The icon chosen for a location group, or {@code null} for the default chest. */
+    /**
+     * The icon chosen for a location group, or {@code null} for the default chest.
+     */
     public ItemStack groupIcon(String groupPath) {
         return groupIcons.get(groupPath);
     }

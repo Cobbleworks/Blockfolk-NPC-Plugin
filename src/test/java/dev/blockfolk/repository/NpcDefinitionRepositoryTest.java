@@ -74,8 +74,8 @@ class NpcDefinitionRepositoryTest {
     @Test
     void savesAndReloadsSpecialAttacksAndKnockbackWithTheCombatProfile() throws Exception {
         CombatProfile profile = CombatProfile.disabled().withReceiveKnockback(false).withMaxHealth(40).withArmor(8)
-                .withAttackDamage(9)
-                .withAlliance("guards").withAttackReaction(AttackReaction.HUNTING).withTargetPlayers(true)
+                .withAttackDamage(9).withAlliance("guards").withAttackReaction(AttackReaction.HUNTING)
+                .withTargetPlayers(true)
                 .withSpecialAttacks(SpecialAttackOptions.disabled().toggle(SpecialAttack.LIFE_DRAIN)
                         .toggle(SpecialAttack.FREEZING_SPELL).toggle("fire_breath").toggle("custom_laser")
                         .withIntervalSeconds(15));

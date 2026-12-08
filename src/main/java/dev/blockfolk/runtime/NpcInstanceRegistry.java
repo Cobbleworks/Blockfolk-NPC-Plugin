@@ -80,12 +80,17 @@ public final class NpcInstanceRegistry implements Listener {
         } : relocationListener;
     }
 
-    /** Lets {@link #relocate(NpcInstance, Location, Consumer)} move NPCs whose chunks are not loaded. */
+    /**
+     * Lets {@link #relocate(NpcInstance, Location, Consumer)} move NPCs whose
+     * chunks are not loaded.
+     */
     public void setChunkLoader(NpcChunkLoadService chunkLoader) {
         this.chunkLoader = chunkLoader;
     }
 
-    /** Removes the saved entities of NPCs deleted while their chunk was not loaded. */
+    /**
+     * Removes the saved entities of NPCs deleted while their chunk was not loaded.
+     */
     public void setSweeper(DeletedNpcSweeper sweeper) {
         this.sweeper = sweeper;
     }
@@ -277,8 +282,8 @@ public final class NpcInstanceRegistry implements Listener {
     }
 
     /**
-     * Re-renders the instance with its preset. One whose chunk is not loaded is
-     * not loaded for it: it is marked and re-rendered when its mannequin loads.
+     * Re-renders the instance with its preset. One whose chunk is not loaded is not
+     * loaded for it: it is marked and re-rendered when its mannequin loads.
      */
     private void refresh(NpcInstance instance, NpcDefinition definition) {
         if (renderer.findLivingEntity(instance).isEmpty() && !entitiesLoadedAt(instance.getLocation())) {
@@ -290,7 +295,10 @@ public final class NpcInstanceRegistry implements Listener {
         indexEntity(instance);
     }
 
-    /** Whether the chunk at {@code location} and its entities are loaded, without loading it. */
+    /**
+     * Whether the chunk at {@code location} and its entities are loaded, without
+     * loading it.
+     */
     private static boolean entitiesLoadedAt(Location location) {
         return location.getWorld() != null && location.isChunkLoaded() && location.getChunk().isEntitiesLoaded();
     }
@@ -339,8 +347,8 @@ public final class NpcInstanceRegistry implements Listener {
         }
         if (unloaded.isEmpty())
             return new VariantRespawn(respawned, 0);
-        int[] remaining = { unloaded.size() };
-        int[] later = { 0 };
+        int[] remaining = {unloaded.size()};
+        int[] later = {0};
         for (NpcInstance instance : unloaded) {
             chunkLoader.whenLoaded(instance.getId(), loaded -> {
                 NpcDefinition current = definitionRepository.find(instance.getDefinitionKey()).orElse(null);
@@ -484,9 +492,9 @@ public final class NpcInstanceRegistry implements Listener {
     }
 
     /**
-     * Like {@link #relocate(NpcInstance, Location)}, but an NPC in an unloaded chunk
-     * has its chunks loaded in the background first, and is moved once it is there.
-     * {@code done} gets the result, straight away when nothing had to load.
+     * Like {@link #relocate(NpcInstance, Location)}, but an NPC in an unloaded
+     * chunk has its chunks loaded in the background first, and is moved once it is
+     * there. {@code done} gets the result, straight away when nothing had to load.
      *
      * @return true when the move waits for chunks to load
      */
@@ -760,7 +768,8 @@ public final class NpcInstanceRegistry implements Listener {
         if (location.getWorld() == null) {
             return;
         }
-        // Location#isChunkLoaded does not load the chunk, so unloaded chunks really load async.
+        // Location#isChunkLoaded does not load the chunk, so unloaded chunks really
+        // load async.
         if (location.isChunkLoaded()) {
             spawnInstance(instance, definition);
             return;
@@ -777,8 +786,8 @@ public final class NpcInstanceRegistry implements Listener {
 
     /**
      * Like {@link #respawn}, but loads the chunk at the spawn point in the
-     * background first instead of stalling the server. {@code done} gets whether
-     * it respawned; it is not called when the instance was deleted or brought back
+     * background first instead of stalling the server. {@code done} gets whether it
+     * respawned; it is not called when the instance was deleted or brought back
      * some other way meanwhile.
      */
     public void respawnWhenLoaded(NpcInstance instance, NpcDefinition definition, Consumer<Boolean> done) {
@@ -789,11 +798,10 @@ public final class NpcInstanceRegistry implements Listener {
         }
         spawn.getWorld().getChunkAtAsync(spawn).whenComplete((chunk, error) -> {
             Runnable finish = () -> {
-                if (!plugin.isEnabled() || instances.get(instance.getId()) != instance
-                        || !instance.isAwaitingRespawn())
+                if (!plugin.isEnabled() || instances.get(instance.getId()) != instance || !instance.isAwaitingRespawn())
                     return;
-                done.accept(respawn(instance,
-                        definitionRepository.find(instance.getDefinitionKey()).orElse(definition)));
+                done.accept(
+                        respawn(instance, definitionRepository.find(instance.getDefinitionKey()).orElse(definition)));
             };
             if (Bukkit.isPrimaryThread())
                 finish.run();

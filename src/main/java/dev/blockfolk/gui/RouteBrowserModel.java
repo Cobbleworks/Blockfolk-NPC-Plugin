@@ -33,8 +33,8 @@ final class RouteBrowserModel {
             // Always shown, so there is a place to create the first zone.
             result.add(Entry.zonesFolder((int) orderedRoutes.stream().filter(NpcRoute::isZone).count()));
             for (NpcDefinition definition : orderedDefinitions) {
-                long count = orderedRoutes.stream()
-                        .filter(route -> belongsTo(route, definition.getKey(), usesZone)).count();
+                long count = orderedRoutes.stream().filter(route -> belongsTo(route, definition.getKey(), usesZone))
+                        .count();
                 if (count > 0) {
                     result.add(
                             Entry.npcFolder(npcFolder(definition.getKey()), definition.getDisplayName(), (int) count));
