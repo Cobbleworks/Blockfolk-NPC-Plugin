@@ -133,6 +133,8 @@ The number of recent conversation lines supplied to the model is set globally wi
 
 Opening a preset's admin editor resets runtime AI state and queued interactions for every spawned copy of that preset. Durable long-term facts remain until edited or cleared.
 
+![Mira’s saved long-term memories](../screenshots/screenshot-ai-memories.jpeg)
+
 ## Request lifecycle
 
 While a request is in flight, a hologram cycles through `Thinking.`, `Thinking..`, and `Thinking...`. The AI can use up to three model rounds in a gameplay turn, receiving tool results and updated NPC state between rounds. Each NPC is limited to eight actions and one spoken message per turn. Requests have a per-NPC cooldown in addition to trigger throttling. Up to eight waiting chat turns per player and eight waiting AI events per NPC are kept in arrival order. Queued chat turns expire after 30 seconds; queued events expire after 15 seconds. Unusable action calls are logged and retried once before the turn is abandoned. Long-term memory review still uses JSON output.
@@ -141,5 +143,7 @@ For the exact prompt structure, perception limits, target aliases, and memory ru
 
 <div class="screenshot-grid">
   <img src="../screenshots/screenshot-ai-behaviour-menu.jpeg" alt="Blockfolk AI Behaviour configuration menu">
-  <img src="../screenshots/screenshot-ai-response.jpeg" alt="A Blockfolk NPC responding to nearby player chat">
+  <img src="../screenshots/screenshot-ai-response.jpeg" alt="Mira answers a player’s chat message using a local test endpoint">
 </div>
+
+Mira’s reply in the screenshot comes from a scripted response served by a local test endpoint.

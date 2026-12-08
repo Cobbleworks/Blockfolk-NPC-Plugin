@@ -8,6 +8,8 @@ Create a preset with `/bf create <name>` or from the browser. Commands refer to 
 
 The creation dialog sets the starting values: name, an optional skin (HTTPS image URL or Minecraft texture hash), HP and dropped XP (each up to 200 here; the editor allows more later), a basic combat reaction (**Ignore attacks**, **Fight back**, **Flee**, or **Hunt hostile mobs**), respawn time, and the pickup, name, look-at and push toggles.
 
+![The preset creation dialog with initial health, appearance, and behaviour settings](../screenshots/screenshot-npc-create.jpeg)
+
 To customize the preset order, click **Blockfolk Overview** at the bottom of the preset browser. In **Reorder NPC Presets**, pick up and drop preset icons into their desired positions, then choose **Save Order**. The saved order controls the main NPC browser and the NPC folders shown in the route manager.
 
 Opening a preset gives access to:
@@ -42,6 +44,8 @@ A variant is the same character in another place. It shares its identity with th
 | **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
 | **AI Character** | Its own text for any of the five AI Character sections, such as local knowledge about the village. Only available while the preset's AI Behaviour is on. |
 
+![Mira’s two spawned variants, with the main variant marked in the list](../screenshots/screenshot-npc-variants.jpeg)
+
 ### Main NPC and finding a variant
 
 One variant is the **main NPC**, which glows and is marked with a ★ in the list: the oldest copy, until you click **Make Main** in another variant's editor. When the main one is removed, the next oldest takes over. Sneak-right-clicking the main NPC in the world opens the preset editor. Sneak-right-clicking any other variant opens that variant's editor, so you always land on the copy you clicked. Click the head at the top of a variant editor to get to the preset editor from there. `/bf npc <name> tp` goes to the main NPC.
@@ -73,6 +77,8 @@ Open **Behaviour** in the variant editor to see the same event rows as the prese
 - right-click the header of an own row (it glints) to use the preset's actions again.
 
 An own row replaces the preset's row for that event completely; it is not merged with it. An own row with no actions makes the variant do nothing on that event, for example no shop on right-click in one place. Later changes to the preset's row do not reach an own row. Scene reactions still take priority while the variant plays a scene role.
+
+![The East Stall variant overrides On Player Approach and inherits the other event rows](../screenshots/screenshot-variant-behaviour.jpeg)
 
 ### Variant AI character
 

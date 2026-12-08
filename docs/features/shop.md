@@ -18,6 +18,8 @@ Players can now right-click the NPC to trade. The trade editor saves when you cl
 
 Each page holds ten trades, and a shop has up to five pages (50 trades). Trades stay on the page and row where you put them, so clearing a trade never moves trades from a later page forward. The editor title shows the page number, and **(today)** marks the page on sale today in a one-page-per-day shop. **Previous Page** and **Next Page** show how many trades each page holds.
 
+![Lantern Market Bakery trade editor with item costs, results, and trade settings panes](../screenshots/screenshot-shop-editor.jpeg)
+
 ### What the panes mean
 
 | Pane | Meaning |
@@ -51,6 +53,8 @@ Click a trade's pane in the trade editor to open its settings. Changes save imme
 Numbers change with left-click (down) and right-click (up); shift-click changes them five times as much. Middle-click types an exact value, such as `12.50` for a price.
 
 The settings also show whether an economy is connected, which page the trade is on, and how often it was sold since the last restock.
+
+![A golden carrot trade with a money price, shared stock limit, and a connected Vault economy](../screenshots/screenshot-shop-trade-settings.jpeg)
 
 ## Money
 
@@ -103,6 +107,11 @@ The bottom bar shows the player's balance (for shops with money trades) and the 
 
 A trade either happens completely or not at all. Items are checked first, and the result must fit into the player's inventory before any money moves. If the economy refuses a payout, the player gets their items and money back. Trades only use the player's hotbar and backpack, never worn armor or the off-hand.
 
+<div class="screenshot-grid">
+  <img src="../screenshots/screenshot-shop-storefront.jpeg" alt="Lantern Market Bakery’s shop menu with money, stock, and restock details">
+  <img src="../screenshots/screenshot-shop-vanilla.jpeg" alt="Orchard Swap in the vanilla villager trading screen">
+</div>
+
 ## The shop library
 
 The library lists every shop with its key, number of trades, page mode, which screen it uses, and how many NPCs or routes use it.
@@ -115,6 +124,8 @@ The library lists every shop with its key, number of trades, page mode, which sc
 | Shift-right-click | Delete, after confirming. The confirmation lists the NPCs and routes whose Open Shop actions will stop working. |
 
 The trade editor's **Used By** item lists the NPCs and routes that open the shop. The **Shops** button in the NPC editor shows which shops that NPC opens and leads to the library.
+
+![Shared shop library with Lantern Market Bakery and Orchard Swap](../screenshots/screenshot-shop-list.jpeg)
 
 ## Opening a shop
 

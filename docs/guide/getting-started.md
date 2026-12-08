@@ -20,7 +20,7 @@ Install BeautyQuests before starting the server if you want Blockfolk NPCs to ap
 
 ## Create your first NPC
 
-1. Run `/bf create Shopkeeper`, or choose **Create NPC** in the preset browser and enter a name in chat.
+1. Run `/bf create Shopkeeper`, or choose **Create NPC** in the preset browser and enter a name in the creation dialog.
 2. Open the preset and select **Preset Spawnpoint** while standing where the NPC should appear.
 3. Optionally set a skin, equipment, properties, combat, or behaviour.
 4. Select **Spawn NPC**.

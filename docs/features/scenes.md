@@ -22,6 +22,10 @@ Selecting an existing scene opens its **Script**. Click the book in the top-left
 - **Cast & Ending**: the **Script** with the roles and beats, and when the scene ends.
 - **Playback**: start or stop the scene right now, the chance that a trigger really starts it, and the cooldown before triggers may start it again.
 
+![The Market folder in the scene browser](../screenshots/screenshot-scene-list.jpeg)
+
+![Morning Delivery scene settings for the cast, triggers, and playback](../screenshots/screenshot-scene-settings.jpeg)
+
 ## Script
 
 **Script** opens a grid: every row is a beat, every column a role. The top row holds the roles, and the first column the beats.
@@ -38,6 +42,8 @@ Selecting an existing scene opens its **Script**. Click the book in the top-left
 - Click a beat to choose when the next beat starts, or to duplicate or delete it. Shift-left-click a beat to move it up, shift-right-click to move it down.
 - The beat playing right now glows while the scene runs.
 
+![Morning Delivery script with three NPC roles and three beats](../screenshots/screenshot-scene-script.jpeg)
+
 ### Roles
 
 Choose **Add Role** in the top row, then pick the NPC preset that plays it. Click a role's head in the top row to open its role editor, and shift-right-click it to remove the role together with its actions. The role editor holds what applies to the whole scene, in rows built exactly like [event behaviour](./behaviours.md):
@@ -52,6 +58,8 @@ NPCs play themselves: a role has no name of its own and is shown with its NPC's 
 Every free instance of the NPC plays the role. Usually there is just one; filler NPCs with several instances all do the same thing. If an NPC should act differently from the others, make it a separate preset. A role needs at least one free instance, otherwise the scene is skipped (see [Skipped scenes](#skipped-scenes)).
 
 An NPC preset plays at most one role per scene; the role picker greys out NPCs that already have one. That role can act in as many beats as needed.
+
+![The scene role editor for Tess with wrap-up and active reaction rows](../screenshots/screenshot-scene-role.jpeg)
 
 ### Beats
 
@@ -69,6 +77,10 @@ When a beat moves on, actions still running in it are cut off. **Move To** waits
 In a beat or wrap-up, **Set Route** walks a route once if it has exactly one **Pause Route** action in its waypoint rows. The NPC follows the waypoints, runs the destination's remaining actions, then continues the scene row. A blocked leg can end the walk early. Zones and other routes are assigned for after the scene, and the row continues right away.
 
 The NPCs stay in the scene from the first beat to the last. Between beats they are not handed back to their routine, so no other scene can take them halfway through.
+
+![Tess’s action row in Beat 2 of Morning Delivery](../screenshots/screenshot-scene-beat.jpeg)
+
+![The second beat set to move on after 10 seconds](../screenshots/screenshot-scene-beat-timing.jpeg)
 
 ### Waiting for a player
 
@@ -91,6 +103,8 @@ Deliveries and talks go to **This NPC** (any NPC playing the role that gives the
 **Who gets the task.** The scene's player is whoever started it: the player who walked into its area, or who clicked the NPC whose action started it. Scenes started by time or weather have no player; their first task goes to the first player who comes within 8 blocks of the NPC giving it, and that player becomes the scene's player, so later beats talk to them too. When several NPCs play the role, they share one task.
 
 **Sidebar.** Open tasks show in the player's sidebar, grouped by scene, with progress such as *2/5* and the time left when the beat moves on after a set time, or the scene ends after a set time or at a time of day. While the sidebar is shown, the player gets a scoreboard of their own; their previous one comes back when their last task is gone.
+
+![Morning Delivery in progress with a wheat delivery task in the sidebar](../screenshots/screenshot-scene-task.jpeg)
 
 **Running out.** A task ends unfinished when its beat moves on without it or the scene ends, so a scene that ends **At a time of day** or **After a set time** turns its tasks into timed ones. The player reads *Task over* in chat.
 
@@ -125,6 +139,8 @@ Time and weather come from the world the scene's NPCs are in, and only NPCs from
 Clicking **Player enters the area** asks for the area's centre, a [global location](./locations.md), and switches the trigger on once you pick one. You get a selector compass and every global location is highlighted in green, as in the location editor: right-click a marker to pick it, use **[Pick from list]** in chat to choose from the Locations list instead, or drop the compass to cancel. While it is on, right-click it to choose another location, and set the **Area Radius** next to it. Only NPCs in the area's world are cast.
 
 Each trigger rolls the scene's **Chance** and respects its **Cooldown**. Switching **Triggers** off in the editor keeps the triggers but only allows manual starts.
+
+![Time, weather, and player-area triggers for Morning Delivery](../screenshots/screenshot-scene-triggers.jpeg)
 
 ## Ending
 

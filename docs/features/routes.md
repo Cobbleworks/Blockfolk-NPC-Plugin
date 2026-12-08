@@ -37,14 +37,13 @@ While you edit a route, the editor shows how NPCs will walk it:
 - A faint white line runs from you to the point an NPC standing where you are would join at. A white chevron shows which way it would walk from there.
 - **Red** lines are legs a navigator cannot walk, labelled **Unreachable**, **Only walkable one way**, or **Can't close the loop**. While you hold the editor shard, a hidden navigator checks every leg in both directions every few seconds. Legs NPCs failed while walking show up here too. Legs through unloaded chunks are not checked.
 
+![Market Patrol in the route editor, with purple and orange waypoints, direction chevrons, and an action label](../screenshots/screenshot-route-editing.jpeg)
+
 ## Waypoint actions
 
 Right-click a route point with the editor shard to attach an action sequence. These actions run when an NPC reaches that point and can pause, speak, interact, change movement, or invoke AI.
 
-<div class="screenshot-grid">
-  <img src="../screenshots/screenshot-route-editing.jpeg" alt="Editing a highlighted Blockfolk route in the world">
-  <img src="../screenshots/screenshot-waypoint-actions.jpeg" alt="Actions configured on a route waypoint">
-</div>
+![Wait, Wave, and Show Holo Dialog actions on a Market Patrol waypoint](../screenshots/screenshot-waypoint-actions.jpeg)
 
 ## Assign and control routes
 
@@ -87,9 +86,13 @@ To fill an area with people, give one or more presets the zone and add a few var
 
 Deleting a zone unassigns it from every NPC that uses it; the confirmation says how many presets that is. Deleting or detaching an NPC leaves its zones alone. An NPC's AI is offered its own routes and the zones that NPC's actions use, not every zone in the world. A behaviour row such as **At Evening → Set Route** can send them to another zone or route for the night.
 
+![Numbered yellow corners and outline of the Market Square zone](../screenshots/screenshot-zone-editing.jpeg)
+
 ## Route browser tools
 
 The root route browser starts with the **Zones** folder, which holds every zone and the **Create Zone** button. Below it, routes are grouped under folders named after their owning NPC presets, whether or not an action currently uses them. Legacy routes with no owner remain visible at the root. Older shared routes are copied for each NPC that referenced them when the plugin loads.
+
+![The routes browser with the Zones folder and NPC-owned route folders](../screenshots/screenshot-routes-menu.jpeg)
 
 NPC folders follow the saved NPC preset order. Deleting an NPC preset also deletes its routes.
 

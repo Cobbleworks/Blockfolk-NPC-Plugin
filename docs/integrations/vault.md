@@ -12,6 +12,8 @@ No additional option in `config.yml` is required. The trade settings show whethe
 
 Blockfolk uses whatever economy Vault provides and asks it to format amounts, so prices appear with the server's currency, such as `120 €` or `$120.00`. An economy plugin that starts after Blockfolk, or is replaced while the server runs, is picked up without a restart.
 
+![Trade settings with Essentials Economy connected through Vault](../screenshots/screenshot-shop-trade-settings.jpeg)
+
 ## Without an economy
 
 Item-for-item trades never need Vault. Without an economy, trades with a price or payout stay in the shop but show as unavailable to players. Administrators who open such a shop are told that no economy is connected.

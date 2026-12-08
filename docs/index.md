@@ -45,10 +45,12 @@ The deterministic behaviour system works on its own. AI behaviour is an optional
 
 ## A quick look
 
+![Mira, Rowan, and Tess in Lantern Market](./screenshots/screenshot-market-overview.jpeg)
+
 <div class="screenshot-grid">
   <img src="./screenshots/screenshot-npc-overview.jpeg" alt="Blockfolk NPC preset overview">
   <img src="./screenshots/screenshot-npc-details.jpeg" alt="Blockfolk NPC preset editor">
-  <img src="./screenshots/screenshot-ai-response.jpeg" alt="A Blockfolk NPC responding to nearby chat">
+  <img src="./screenshots/screenshot-scene-script.jpeg" alt="Roles and beats in the Morning Delivery scene">
 </div>
 
 Start with [installation and your first NPC](/guide/getting-started), or use the sidebar to jump directly to a feature.

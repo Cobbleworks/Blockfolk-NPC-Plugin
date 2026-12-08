@@ -26,12 +26,15 @@ Click a group to browse its locations. Custom location icons are also shown when
 **Move To** action. Click **Location Overview** to reorder all locations, then pick up and drop icons and save the new
 order.
 
+<div class="screenshot-grid">
+  <img src="../screenshots/screenshot-locations-menu.jpeg" alt="Global locations with custom icons and the Orchard folder">
+  <img src="../screenshots/screenshot-location-markers.jpeg" alt="Global location markers and names in Lantern Market">
+</div>
+
 ## How locations are used
 
 **Move To** and **Teleport To** behaviour actions can target a saved location. AI perception includes up to 20 nearby locations in the same world within 128 blocks, ordered nearest first and exposed through safe request-local aliases. The model may also refer to a location by its name.
 
 Enable **Remember Location** in an NPC preset's **AI Behaviour** menu to let it save its current position under a unique label. For example, when a player says "welcome to my home," the NPC can remember the spot where it is standing as that player's home. AI-created locations appear in the same location browser and action selector, with a diamond icon. Nearby players see an italic "NPC now knows about Location..." notice when one is saved. Existing names are preserved; the AI cannot overwrite a location.
 
-Locations differ from routes: a location is one destination, while a route is a closed sequence of walking points.
-
-![Blockfolk global locations browser](../screenshots/screenshot-locations-menu.jpeg)
+A location is one destination. A route connects several waypoints in walking order.

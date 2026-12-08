@@ -239,29 +239,31 @@ This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for d
 
 ## **Screenshots**
 
+The [Lantern Market demo](demo/lantern-market.zip) includes the world and Blockfolk data used in these screenshots.
+
 <table>
   <tr>
-    <th>Blockfolk - NPC Editor</th>
-    <th>Blockfolk - Idle Walking Action</th>
+    <th>Lantern Market demo</th>
+    <th>NPC preset editor</th>
   </tr>
   <tr>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-npc-editor.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-npc-editor.png" alt="Blockfolk NPC editor" width="450"></a></td>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-idle-walk-action.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-idle-walk-action.png" alt="Configuring an NPC idle walking action" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-market-overview.jpeg"><img src="docs/screenshots/screenshot-market-overview.jpeg" alt="The Blockfolk demo NPCs in Lantern Market" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-npc-details.jpeg"><img src="docs/screenshots/screenshot-npc-details.jpeg" alt="Mira’s NPC preset editor" width="450"></a></td>
   </tr>
   <tr>
-    <th>Blockfolk - AI Item Pickup</th>
-    <th>Blockfolk - Default Inventory</th>
+    <th>Route and waypoints</th>
+    <th>Scene script</th>
   </tr>
   <tr>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-ai-item-pickup.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-ai-item-pickup.png" alt="An NPC following a request to pick up an item" width="450"></a></td>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-default-inventory.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-default-inventory.png" alt="Configuring an NPC default inventory" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-route-editing.jpeg"><img src="docs/screenshots/screenshot-route-editing.jpeg" alt="Rowan’s patrol route with highlighted waypoints and actions" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-scene-script.jpeg"><img src="docs/screenshots/screenshot-scene-script.jpeg" alt="Morning Delivery scene script with roles and beats" width="450"></a></td>
   </tr>
   <tr>
-    <th>Blockfolk - Container Withdrawal</th>
-    <th>Blockfolk - AI Personality Response</th>
+    <th>Player shop</th>
+    <th>Ability editor</th>
   </tr>
   <tr>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-container-withdrawal.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-container-withdrawal.png" alt="An NPC withdrawing items from a chest" width="450"></a></td>
-    <td><a href="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-ai-personality-response.png"><img src="https://github.com/Cobbleworks/Blockfolk-NPC-Plugin/raw/main/images/screenshot-ai-personality-response.png" alt="An NPC responding according to its personality" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-shop-storefront.jpeg"><img src="docs/screenshots/screenshot-shop-storefront.jpeg" alt="The Lantern Market Bakery storefront" width="450"></a></td>
+    <td><a href="docs/screenshots/screenshot-ability-dashboard.jpeg"><img src="docs/screenshots/screenshot-ability-dashboard.jpeg" alt="Market Frost ability settings" width="450"></a></td>
   </tr>
 </table>

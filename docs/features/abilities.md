@@ -14,6 +14,11 @@ Attack definitions are shared. Editing a definition changes it for every NPC ass
 
 Choices such as shape, cast mode, trigger, and visual theme are shown side by side. The selected option glows and is labelled **✔ Selected**. Controls appear as they become relevant. For example, a Ring shows its safe inner radius, and a delayed cast shows its warning time.
 
+<div class="screenshot-grid">
+  <img src="../screenshots/screenshot-abilities-library.jpeg" alt="The shared library of Blockfolk abilities and presets">
+  <img src="../screenshots/screenshot-ability-dashboard.jpeg" alt="Market Frost’s Shape, Effects, Look & Sound, and Casting dashboard">
+</div>
+
 ## Custom icons
 
 Hold the desired item in your main hand, then hover an ability in the library, the NPC assignment screen, or its dashboard and press **Q / Drop**. This copies the item's appearance to the ability icon. Use an empty main hand and press Q again to restore the default icon. Icons are saved, preserved when you edit other settings, and copied when you duplicate an ability. Middle-click or right-click the icon on the dashboard to rename the ability.
@@ -35,6 +40,8 @@ Caster-centred spheres and rings follow the NPC throughout the delay. Target-cen
 
 Dash and Blink check loaded chunks, world bounds, the world border, clear space for the NPC, solid ground, and common landing hazards. Blink searches nearby positions with limited vertical changes. The NPC stays in place if it finds no safe destination. Both modes preserve the NPC's preset spawnpoint and rebuild its navigator from the new position.
 
+![Market Frost configured as a ring with a safe inner radius](../screenshots/screenshot-ability-shape.jpeg)
+
 ## Casting
 
 - **Cast Mode:** choose **Instant**, **Delayed**, or **On Next Attack**. Instant releases immediately. Choosing Delayed applies a one-second default delay.
@@ -48,6 +55,8 @@ Dash and Blink check loaded chunks, world bounds, the world border, clear space 
 When multiple abilities are ready at the same priority, the NPC randomly chooses among the alternatives to its last automatic cast. If that cast is the only ready choice at its priority, it can repeat. Scripted **Use Ability** casts ignore cooldowns, but still start the ability's cooldown for automatic casts, and leave automatic selection history alone.
 
 Changing or deleting a definition during a cast interrupts that cast. Leaving combat, changing opponents, losing a valid target, or unassigning the attack also prevents its pending impact.
+
+![Market Frost’s casting settings](../screenshots/screenshot-ability-casting.jpeg)
 
 ## Damage and effects
 
@@ -66,6 +75,8 @@ The **Effects** page puts damage and shared settings above the enabled effects. 
 **Effect Duration** appears for Fire and potion effects (1–30 seconds). **Effect Level** appears for potion effects (I–V). Each value is shared by the enabled effects that use it. **Force** appears for Knockback, Pull, or Launch (0–2.5). Slowness also affects native NPC navigation. Weakness and Strength affect their melee damage. Undead NPC entity types are immune to Poison and Regeneration, as in vanilla.
 
 Abilities can hit any eligible entity in the affected area, including passive mobs and bystanders with their **Hunt** toggles off. Allies, copies of the caster's preset, invulnerable NPCs, Creative and Spectator players, and navigation helpers are excluded. Cancelled or fully resisted damaging hits prevent their secondary effects. Attacks with effects only send a cancellable zero-damage protection event before applying effects. Attacks leave blocks unchanged and do not summon entities.
+
+![Damage and Slowness settings for Market Frost](../screenshots/screenshot-ability-effects.jpeg)
 
 ## Templates and visuals
 
@@ -88,6 +99,11 @@ Try **Shadow Dash**, **Frost Nova**, and **Second Wind** on one NPC. Shadow Dash
 **Look & Sound** shows all 21 themes: Flame, Sonic, Soul, Ice, Poison, Cloud, Blood, Lightning, Ender, Enchant, Hearts, Smoke, Soul Flame, Bubbles, Spores, Totem, Holy, Sculk, Cherry, Wind, and Glow. Click a theme to hear its impact sound and use **Preview** to see it on your chosen shape. The theme sets the particles and cast and impact sounds. Sonic uses the Warden's sonic boom, and Lightning spheres add a visual lightning strike.
 
 Numeric controls use **left-click to decrease**, **right-click to increase**, **shift-click for five steps**, and **middle-click to enter a number**. Each control lists its allowed range, and values are bounded to it. Edits save immediately.
+
+<div class="screenshot-grid">
+  <img src="../screenshots/screenshot-ability-themes.jpeg" alt="Particle and sound themes in the ability editor">
+  <img src="../screenshots/screenshot-ability-preview.jpeg" alt="Market Frost’s ring of ice particles in the square">
+</div>
 
 ## Behaviours and storage
 

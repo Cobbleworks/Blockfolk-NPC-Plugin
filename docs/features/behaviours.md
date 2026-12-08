@@ -83,6 +83,11 @@ Left-click an action to replace it and right-click to remove it. Shift-left-clic
 
 **Ask Question** displays a prompt with up to four distinct answers. Each answer and the cancel/timeout path can have its own action branch. A branch supports up to seven actions and cannot contain another question. The global question timeout is configured in [`config.yml`](/reference/configuration).
 
+<div class="screenshot-grid">
+  <img src="../screenshots/screenshot-question-editor.jpeg" alt="The editor for Elin’s question and its answer branches">
+  <img src="../screenshots/screenshot-question-dialog.jpeg" alt="Elin’s question as players see it in Minecraft">
+</div>
+
 To set a **Move To** destination in a question branch, right-click a block with the selector compass or choose a saved location from its chat link.
 
 ## Abilities

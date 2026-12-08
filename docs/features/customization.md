@@ -24,6 +24,8 @@ The selected pose is saved in the preset, applies to all its instances, and surv
 
 NPC Properties has two rows: behaviour switches on top; below them the name settings (Show Name, Name Color) and the pose settings (Pose, Hold Pose).
 
+![NPC Properties menu for Mira](../screenshots/screenshot-npc-properties.jpeg)
+
 ### Holding a pose
 
 By default, an NPC that takes damage stands up, whatever its pose. Turn on **Hold Pose** to keep it sitting, sleeping, crouching, or in any other pose when it is hit, for example a guard on a bench or a sleeping villager. Hold Pose also keeps a pose that a behaviour action such as Sit or Sleep gave the NPC.

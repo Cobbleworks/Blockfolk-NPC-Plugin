@@ -39,6 +39,8 @@ Pending combat respawns survive server restarts and keep the persistent instance
 
 The **Hunt** toggles appear when **Hunting** is selected. The editor remembers them when you switch modes. With all four toggles off, Hunting only retaliates. Area abilities can hit any eligible bystander in the affected area, including animals and players with their **Hunt** toggles off.
 
+![Rowan’s aggression mode and target settings](../screenshots/screenshot-combat-target-menu.jpeg)
+
 An NPC with **Hold Pose** (NPC Properties) stays in its pose when hit: it fights only within its weapon's reach and never walks, flees, or dashes in combat. See [Holding a pose](customization.md#holding-a-pose).
 
 The hunt categories are hostile mobs, animals, Survival and Adventure players, and other vulnerable Blockfolk NPCs. NPCs in **Fights Back** or **Hunting** can also retaliate against peaceful mobs such as iron golems.
@@ -50,6 +52,8 @@ An NPC under attack from several sides keeps its current opponent unless that op
 Open **Fighting & Survival → Abilities** to assign attacks from the shared **Abilities** library and adjust how often the NPC uses them. The library provides editable spells, fire breath, a sonic beam, a defensive shockwave, and a short reposition blink. Build custom attacks with origins, shapes, instant or delayed casts, cooldowns, damage, combined effects, and particle themes.
 
 See [Abilities](/features/abilities) for the attack editor, templates, and casting rules. Attacks require active combat and maximum health above zero. Each instance has independent cooldowns and mixes assigned attacks with its weapon combat. Existing assignments to the original eight special attacks remain valid.
+
+![The abilities assigned to Rowan and their usage interval](../screenshots/screenshot-ability-assignments.jpeg)
 
 **Change Fight Options** includes the same attack assignment screen, so behaviours, waypoint actions, and question branches can temporarily change the NPC's attacks and usage interval.
 
