@@ -130,9 +130,8 @@ public final class GiveItemGuiService implements Listener {
                 ? LegacyText.GRAY + "Exactly this item, with its name and data"
                 : LegacyText.GRAY + "A plain item of this type");
         lore.add("");
-        lore.add(GuiItems.hint("Left-click", "choose from your inventory"));
+        lore.add(GuiItems.hint("Left-click", "give everything it carries"));
         lore.add(GuiItems.hint("Shift-click", "type an item name"));
-        lore.add(GuiItems.hint("Right-click", "give everything it carries"));
         return GuiItems.item(sample == null ? new ItemStack(Material.BARRIER) : sample, LegacyText.GOLD + "Item", lore);
     }
 
@@ -213,10 +212,10 @@ public final class GiveItemGuiService implements Listener {
             case ITEM_SLOT -> {
                 if (event.isShiftClick())
                     requestItem(player, holder);
-                else if (event.isRightClick())
-                    update(player, holder, give.withItem(null));
-                else if (event.isLeftClick())
+                else if (direction > 0 && give.everything())
                     openPicker(player, holder);
+                else if (direction != 0 && !give.everything())
+                    update(player, holder, give.withItem(null));
             }
             case AMOUNT_SLOT -> {
                 if (!give.everything() && direction != 0)
@@ -252,21 +251,8 @@ public final class GiveItemGuiService implements Listener {
      * type; one with a name, enchantments, or other data is given exactly as it is.
      */
     private void openPicker(Player player, EditorHolder holder) {
-        GiveItem give = holder.give();
-        ItemStack current = give.everything() ? null : DeliveryItem.sample(give.item());
-        ItemPickerMenu.Button typed = new ItemPickerMenu.Button(
-                GuiItems.item(Material.OAK_SIGN, "Type a Name",
-                        List.of(LegacyText.GRAY + "For an item you do not have,", LegacyText.GRAY + "such as bread", "",
-                                GuiItems.hint("Click", "type an item name"))),
-                (clicker, event) -> requestItem(clicker, holder));
-        ItemPickerMenu.Button everything = new ItemPickerMenu.Button(
-                GuiItems.item(Material.CHEST, "Everything It Carries",
-                        List.of(LegacyText.GRAY + "Hand over its whole inventory", "",
-                                GuiItems.hint("Click", "choose this"))),
-                (clicker, event) -> update(clicker, holder, holder.give().withItem(null)));
         ItemPickerMenu.open(player,
-                new ItemPickerMenu.Request("Item to Give", current,
-                        current == null ? null : DeliveryItem.name(give.item()), List.of(), typed, everything,
+                new ItemPickerMenu.Request("Item to Give", null, null, List.of(), null, null,
                         (clicker, picked) -> update(clicker, holder,
                                 holder.give()
                                         .withItem(DeliveryItem.isSpecial(picked)

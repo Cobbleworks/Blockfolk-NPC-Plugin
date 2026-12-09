@@ -69,7 +69,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 
 **Give Item** hands an item to someone or drops it. It opens an editor with three settings:
 
-- **Item:** click an item in your inventory to choose it. A plain item stands for its type; an item with a name, enchantments, or other data is given exactly as it is. Shift-click to type an item name instead, or right-click for **Everything it carries**.
+- **Item** switches between **Everything it carries** and choosing an item from your inventory with a left-click. A plain item stands for its type. An item with a name, enchantments, or other data is given exactly as it is. Shift-click **Item** to type an item name.
 - **Amount:** how many to give, up to 999 (not shown for **Everything it carries**).
 - **To:** **Whoever triggered it** (the player or NPC that triggered the row, else the nearest player), **Drop on the ground**, or, in a scene, another role's NPC.
 
