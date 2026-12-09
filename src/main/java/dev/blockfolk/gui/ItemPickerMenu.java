@@ -67,7 +67,7 @@ public final class ItemPickerMenu implements Listener {
                                 LegacyText.GRAY + "It stays in your inventory; only",
                                 LegacyText.GRAY + "what it looks like is copied.")));
         if (request.current() == null) {
-            inventory.setItem(ITEM_SLOT, GuiItems.item(Material.LIGHT_GRAY_STAINED_GLASS_PANE, "No item yet",
+            inventory.setItem(ITEM_SLOT, GuiItems.item(Material.LIGHT_GRAY_DYE, "No item yet",
                     List.of(LegacyText.GRAY + "Click an item in your inventory")));
         } else {
             List<String> lore = new ArrayList<>(request.currentLore());
