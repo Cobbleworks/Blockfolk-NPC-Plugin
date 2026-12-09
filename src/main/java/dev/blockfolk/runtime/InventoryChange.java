@@ -27,6 +27,8 @@ public final class InventoryChange {
         DROPPED,
         /** Emptied the inventory into nearby containers, dropping what did not fit. */
         EMPTIED,
+        /** Handed items to a player or another NPC. */
+        GIVEN,
         /** Harvested crops and planted seeds. */
         FARMED,
         /** Anything else. */
@@ -54,6 +56,7 @@ public final class InventoryChange {
             case MINED -> "You mined and collected " + list + ".";
             case TAKEN -> "You took " + list + (source == null ? "" : " from " + source) + ".";
             case FARMED -> "You harvested " + list + ".";
+            case GIVEN -> (source == null ? "Someone" : source) + " handed you " + list + ".";
             case STORED, DROPPED, EMPTIED, OTHER ->
                 "You received " + list + (source == null ? "" : " from " + source) + ".";
         };
@@ -75,6 +78,7 @@ public final class InventoryChange {
             case EMPTIED ->
                 "You emptied your inventory into nearby containers, dropping what did not fit: " + list + ".";
             case FARMED -> "You planted " + list + ".";
+            case GIVEN -> "You handed " + list + (destination == null ? " over" : " to " + destination) + ".";
             case PICKED_UP, MINED, TAKEN, OTHER -> "You no longer carry " + list + ".";
         };
     }

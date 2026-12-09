@@ -56,7 +56,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 | --- | --- |
 | Dialogue & scripting | Send Dialog, Show Holo Dialog, Ask Question, Console Command, AI Trigger, Wait |
 | Movement | Set Route, Resume/Pause Route, Turn Around, Set Walk Speed, Move To, Teleport To, Follow, Unfollow |
-| World & inventory | Interact, Harvest, Take Item, Show Inventory, Drop Inventory, Open Shop |
+| World & inventory | Interact, Harvest, Take Item, Show Inventory, Give Item, Open Shop |
 | Combat | Start Combat, Change Fight Options |
 | Animation | Sleeping, Swimming, Fall Flying, Standing, Sneaking, Sitting, Wave, Jump |
 | Scenes | Start Scene, Stop Scene, Next Beat, Player Task (in scene beats only) |
@@ -64,6 +64,16 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 **Move To** pauses the rest of its action sequence until the NPC arrives. If it cannot arrive, the sequence continues after 30 seconds.
 
 **Open Shop** opens the chosen shared [shop](./shop.md) in the vanilla trading screen for the triggering player. It does nothing on triggers without a player.
+
+**Give Item** hands an item to someone or drops it. It opens an editor with three settings:
+
+- **Item:** click an item in your inventory to choose it. A plain item stands for its type; an item with a name, enchantments, or other data is given exactly as it is. Shift-click to type an item name instead, or right-click for **Everything it carries**.
+- **Amount:** how many to give, up to 999 (not shown for **Everything it carries**).
+- **To:** **Whoever triggered it** (the player or NPC that triggered the row, else the nearest player), **Drop on the ground**, or, in a scene, another role's NPC.
+
+The NPC first uses matching items from its own inventory and creates whatever it lacks, so the recipient always gets the full amount. The NPC turns to the recipient and shows the item in its hand for a second. It then swings its arm, the item flies across, and it lands in the recipient's inventory, or at their feet if the inventory is full. An NPC recipient runs its **On Receive Item** behaviour, and the giver runs **On Drop Item** for anything that left its inventory. The next action in the row waits until the item has changed hands. If there is no recipient (for example, no player nearby, or the scene role is not cast), nothing is given.
+
+**Everything it carries** with **Drop on the ground** works like the old **Drop Inventory** action: the NPC puts what fits into chests and other containers within three blocks, and drops the rest. Existing **Drop Inventory** actions become this setting automatically.
 
 **Console Command** uses a command block icon. Selecting it prompts for a command without the leading slash, which runs as the server when the action triggers.
 

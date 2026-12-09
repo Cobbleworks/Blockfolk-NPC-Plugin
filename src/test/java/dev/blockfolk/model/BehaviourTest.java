@@ -27,7 +27,7 @@ class BehaviourTest {
         assertEquals(BehaviourActionType.HARVEST, BehaviourActionType.fromStored("mine_blocks"));
         assertEquals(BehaviourActionType.TAKE_ITEM, BehaviourActionType.fromStored("take_item"));
         assertEquals(BehaviourActionType.SHOW_INVENTORY, BehaviourActionType.fromStored("show_inventory"));
-        assertEquals(BehaviourActionType.DROP_INVENTORY, BehaviourActionType.fromStored("drop_inventory"));
+        assertEquals(BehaviourActionType.GIVE_ITEM, BehaviourActionType.fromStored("drop_inventory"));
         assertEquals(BehaviourActionType.HARVEST, BehaviourActionType.fromStored("harvest"));
         assertEquals(BehaviourActionType.CHANGE_FIGHT_OPTIONS, BehaviourActionType.fromStored("change_fight_options"));
         assertEquals("At Night — 00:00", BehaviourEvent.NIGHT.displayName());

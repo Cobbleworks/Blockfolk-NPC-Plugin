@@ -61,6 +61,7 @@ import dev.blockfolk.model.NamedLocation;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcColor;
 import dev.blockfolk.model.NpcPose;
+import dev.blockfolk.model.GiveItem;
 import dev.blockfolk.model.NpcSkin;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcQuestion;
@@ -126,7 +127,7 @@ public final class GuiService implements Listener {
             // World and inventory interaction
             Map.entry(19, BehaviourActionType.INTERACT), Map.entry(20, BehaviourActionType.HARVEST),
             Map.entry(21, BehaviourActionType.TAKE_ITEM), Map.entry(22, BehaviourActionType.SHOW_INVENTORY),
-            Map.entry(23, BehaviourActionType.DROP_INVENTORY), Map.entry(24, BehaviourActionType.OPEN_SHOP),
+            Map.entry(23, BehaviourActionType.GIVE_ITEM), Map.entry(24, BehaviourActionType.OPEN_SHOP),
             // Combat
             Map.entry(28, BehaviourActionType.START_COMBAT), Map.entry(29, BehaviourActionType.CHANGE_FIGHT_OPTIONS),
             Map.entry(30, BehaviourActionType.USE_ABILITY),
@@ -233,6 +234,7 @@ public final class GuiService implements Listener {
     private AiControlService aiControlService;
     private AbilitiesGuiService abilitiesGuiService;
     private PlayerTaskGuiService taskEditor;
+    private final GiveItemGuiService giveItemEditor;
     private ShopGuiService shopGuiService;
     private Consumer<Player> locationsOpener;
     private final Set<UUID> explicitInventorySaves = new HashSet<>();
@@ -264,6 +266,7 @@ public final class GuiService implements Listener {
         this.waypointTokenKey = new NamespacedKey(plugin, "behaviour-waypoint-token");
         this.reorderIconKey = new NamespacedKey(plugin, "reorder-definition");
         this.aiGuiService = new AiGuiService(plugin, definitionRepository, chatInputService, this::openEditor);
+        this.giveItemEditor = new GiveItemGuiService(chatInputService, definitionRepository, sceneRepository);
         this.creationDialog = new NpcCreationDialog(plugin, definitionRepository, instanceRegistry, this::openEditor,
                 this::updateSkin);
         this.variantGuiService = new VariantGuiService(plugin, definitionRepository, instanceRegistry, chatInputService,
@@ -298,6 +301,10 @@ public final class GuiService implements Listener {
 
     public void setSceneNavigation(SceneNavigation navigation) {
         sceneNavigation = navigation;
+    }
+
+    public GiveItemGuiService getGiveItemEditor() {
+        return giveItemEditor;
     }
 
     public void setTaskEditor(PlayerTaskGuiService taskEditor) {
@@ -2783,6 +2790,8 @@ public final class GuiService implements Listener {
             }, p -> openRoutePointActionPicker(p, action));
         } else if (type == BehaviourActionType.CHANGE_FIGHT_OPTIONS) {
             requestRouteFightOptionsAction(player, action);
+        } else if (type == BehaviourActionType.GIVE_ITEM) {
+            requestRouteGiveItem(player, current, action);
         } else if (type == BehaviourActionType.OPEN_SHOP) {
             shopGuiService.selectShop(player, key -> {
                 RoutePoint updated = setRoutePointAction(action, type, key);
@@ -3025,6 +3034,8 @@ public final class GuiService implements Listener {
                             holder.event(), holder.lane(), holder.actionIndex(), holder.page())));
         } else if (type == BehaviourActionType.CHANGE_FIGHT_OPTIONS) {
             requestFightOptionsAction(player, definition, holder);
+        } else if (type == BehaviourActionType.GIVE_ITEM) {
+            requestGiveItem(player, definition, holder);
         } else if (type == BehaviourActionType.OPEN_SHOP) {
             shopGuiService.selectShop(player, key -> definitionRepository.find(holder.key()).ifPresent(current -> {
                 setAction(current, holder, type, key);
@@ -3160,6 +3171,61 @@ public final class GuiService implements Listener {
                     holder.actionIndex());
             openFightOptionsAction(player, FightOptionsActionHolder.route(action, options));
         }
+    }
+
+    /**
+     * The Give Item at {@code index}, or a new one when another action is there.
+     */
+    private static GiveItem giveItemForAction(List<BehaviourAction> actions, int index) {
+        if (index < 0 || index >= actions.size() || actions.get(index).type() != BehaviourActionType.GIVE_ITEM)
+            return GiveItem.defaults();
+        return GiveItem.fromStored(actions.get(index).value());
+    }
+
+    private void requestGiveItem(Player player, NpcDefinition definition, ActionPickerHolder holder) {
+        GiveItem give = giveItemForAction(actionsFor(definition, holder.event(), holder.lane()), holder.actionIndex());
+        setAction(definition, holder, BehaviourActionType.GIVE_ITEM, give.storedValue());
+        ActionLaneRef lane = holder.lane();
+        giveItemEditor.edit(player, give, lane == null ? null : lane.sceneKey(), lane == null ? null : lane.roleId(),
+                updated -> definitionRepository.find(holder.key()).ifPresent(
+                        current -> setAction(current, holder, BehaviourActionType.GIVE_ITEM, updated.storedValue())),
+                p -> definitionRepository.find(holder.key())
+                        .ifPresentOrElse(current -> openBehaviourHome(p, current, holder), p::closeInventory));
+    }
+
+    private void requestRouteGiveItem(Player player, RoutePoint current, RoutePointActionPickerHolder holder) {
+        GiveItem give = giveItemForAction(current.actions(), holder.actionIndex());
+        RoutePoint saved = setRoutePointAction(holder, BehaviourActionType.GIVE_ITEM, give.storedValue());
+        if (saved == null)
+            return;
+        // Each save changes the point's actions, so later saves look it up anew.
+        RoutePointActionPickerHolder[] latest = {
+                new RoutePointActionPickerHolder(holder.routeKey(), saved, holder.actionIndex())};
+        giveItemEditor.edit(player, give, null, null, updated -> {
+            RoutePoint point = setRoutePointAction(latest[0], BehaviourActionType.GIVE_ITEM, updated.storedValue());
+            if (point != null)
+                latest[0] = new RoutePointActionPickerHolder(holder.routeKey(), point, holder.actionIndex());
+        }, p -> {
+            RoutePoint point = currentRoutePoint(latest[0].routeKey(), latest[0].point());
+            if (point == null)
+                p.closeInventory();
+            else
+                openWaypointActions(p, latest[0].routeKey(), point);
+        });
+    }
+
+    private void requestQuestionGiveItem(Player player, QuestionBranchPickerHolder holder) {
+        BehaviourAction question = questionAction(holder.target());
+        if (question == null)
+            return;
+        GiveItem give = giveItemForAction(questionBranch(question.question(), holder.optionIndex()),
+                holder.actionIndex());
+        setQuestionBranchAction(holder, new BehaviourAction(BehaviourActionType.GIVE_ITEM, give.storedValue()));
+        ActionLaneRef lane = holder.target().lane();
+        giveItemEditor.edit(player, give, lane == null ? null : lane.sceneKey(), lane == null ? null : lane.roleId(),
+                updated -> setQuestionBranchAction(holder,
+                        new BehaviourAction(BehaviourActionType.GIVE_ITEM, updated.storedValue())),
+                p -> openAfterQuestionBranchPicker(p, holder));
     }
 
     private FightOptions fightOptionsForAction(List<BehaviourAction> actions, int index, FightOptions defaults) {
@@ -3928,6 +3994,10 @@ public final class GuiService implements Listener {
             });
             return;
         }
+        if (type == BehaviourActionType.GIVE_ITEM) {
+            requestQuestionGiveItem(player, holder);
+            return;
+        }
         if (!type.requiresValue()) {
             setQuestionBranchAction(holder, new BehaviourAction(type, null));
             openAfterQuestionBranchPicker(player, holder);
@@ -4639,7 +4709,7 @@ public final class GuiService implements Listener {
             case TAKE_ITEM -> Material.HOPPER;
             case SHOW_INVENTORY -> Material.CHEST;
             case OPEN_SHOP -> Material.EMERALD;
-            case DROP_INVENTORY -> Material.DROPPER;
+            case GIVE_ITEM -> Material.DROPPER;
             case HARVEST -> Material.IRON_HOE;
             case START_SCENE -> Material.BELL;
             case STOP_SCENE -> Material.LIGHTNING_ROD;
@@ -4727,7 +4797,7 @@ public final class GuiService implements Listener {
             case TAKE_ITEM -> "Picks up a nearby or offered item";
             case SHOW_INVENTORY -> "Opens the NPC's inventory for the player";
             case OPEN_SHOP -> "Opens a chosen shared shop's trading screen for the player";
-            case DROP_INVENTORY -> "Drops every item in the NPC's inventory";
+            case GIVE_ITEM -> "Hands an item to a player or NPC, or drops it";
             case HARVEST -> "Collects nearby crops and ores; plants carried seeds";
             case START_SCENE -> "Starts a scene; skipped if its NPCs are busy";
             case STOP_SCENE -> "Ends a running scene with its wrap-up";
@@ -4787,6 +4857,9 @@ public final class GuiService implements Listener {
                 return "Attacks a scene role (only inside its scene)";
             return scene.findRole(roleId).map(role -> "Attacks " + sceneRoleName(role))
                     .orElse("Attacks a removed role (does nothing)");
+        }
+        if (action.type() == BehaviourActionType.GIVE_ITEM) {
+            return giveItemEditor.summary(GiveItem.fromStored(action.value()), scene);
         }
         if (!action.type().requiresValue() || action.value() == null) {
             return "No setting required";

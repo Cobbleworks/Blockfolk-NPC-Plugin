@@ -106,6 +106,12 @@ public final class NpcBehaviourService implements Listener {
     private static final int PLAYER_LOOK_INTERVAL_TICKS = 5;
     private static final int ITEM_PICKUP_INTERVAL_TICKS = 5;
     private static final long OWN_DROP_PICKUP_LOCK_TICKS = 5L * 20L;
+    /** How long an NPC shows an item in its hand before it hands it over. */
+    static final long GIVE_HOLD_TICKS = 20L;
+    /** How long a handed-over item flies to its recipient. */
+    static final int GIVE_THROW_TICKS = 6;
+    /** Farther than this, the item is handed over without the flying item. */
+    private static final double GIVE_THROW_RANGE_SQUARED = 16.0 * 16.0;
     private static final double ITEM_PICKUP_HORIZONTAL_RANGE = 1.5;
     private static final double ITEM_PICKUP_VERTICAL_RANGE = 1.0;
     private static final long CONTAINER_CLOSE_DELAY_TICKS = 20L;
@@ -968,6 +974,11 @@ public final class NpcBehaviourService implements Listener {
             instances.stopNavigating(instance);
             return;
         }
+        if (action.type() == BehaviourActionType.GIVE_ITEM) {
+            // The hand-over plays out before the next action.
+            giveItem(dev.blockfolk.model.GiveItem.fromStored(action.value()), instance, actor, next);
+            return;
+        }
         if (action.type() == BehaviourActionType.JUMP || action.type() == BehaviourActionType.WAVE) {
             // An animation plays out before the next action, so "Jump, Wave, Sit"
             // shows each in turn and two Jumps are two jumps.
@@ -1434,7 +1445,9 @@ public final class NpcBehaviourService implements Listener {
                 if (shopService != null && actor instanceof Player player)
                     shopService.open(player, action.value());
             }
-            case DROP_INVENTORY -> dropInventory(instance);
+            // Played by executeSequence, which waits for the hand-over.
+            case GIVE_ITEM -> {
+            }
             case HARVEST -> harvestNearby(instance);
             case START_SCENE -> {
                 if (sceneService != null)
@@ -2846,6 +2859,198 @@ public final class NpcBehaviourService implements Listener {
                 dropItemForNpc(instance, item);
         }
         updateInventory(instance, null, null, InventoryChange.Cause.EMPTIED, null);
+    }
+
+    /** Who receives a Give Item: a player, or another NPC. */
+    private record GiveRecipient(Player player, NpcInstance npc) {
+
+        Entity entity(NpcInstanceRegistry instances) {
+            return player != null ? player : instances.findEntity(npc).orElse(null);
+        }
+    }
+
+    /**
+     * Shows the item in the NPC's hand for a moment, then throws it to the
+     * recipient or drops it, and runs {@code next} once it has changed hands. A
+     * Give Item without settings (a former Drop Inventory) empties the inventory
+     * into nearby containers and drops what does not fit.
+     */
+    private void giveItem(dev.blockfolk.model.GiveItem give, NpcInstance instance, Entity actor, Runnable next) {
+        if (give.everything() && give.drops()) {
+            dropInventory(instance);
+            next.run();
+            return;
+        }
+        GiveRecipient recipient = give.drops() ? null : giveRecipient(give, instance, actor);
+        ItemStack sample = give.everything() ? null : DeliveryItem.sample(give.item());
+        ItemStack shown = give.everything() ? firstCarried(instance) : sample;
+        if ((!give.drops() && recipient == null) || shown == null) {
+            next.run();
+            return;
+        }
+        LivingEntity npc = instances.findEntity(instance).orElse(null);
+        if (npc == null) {
+            handOver(give, sample, instance, recipient, null);
+            next.run();
+            return;
+        }
+        ItemStack held = shown.clone();
+        held.setAmount(1);
+        npc.getEquipment().setItemInMainHand(held, true);
+        Entity facing = recipient == null ? null : recipient.entity(instances);
+        if (facing != null)
+            instances.lookAt(instance, facing.getLocation());
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            LivingEntity giver = instances.findEntity(instance).orElse(null);
+            if (giver != null) {
+                giver.swingMainHand();
+                restoreMainHand(instance, giver);
+            }
+            if (instances.findById(instance.getId()).isEmpty()) {
+                next.run();
+                return;
+            }
+            Entity target = recipient == null ? null : recipient.entity(instances);
+            boolean thrown = giver != null && target != null && throwItem(giver, target, held);
+            if (thrown)
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    handOver(give, sample, instance, recipient, giver);
+                    next.run();
+                }, GIVE_THROW_TICKS);
+            else {
+                handOver(give, sample, instance, recipient, giver);
+                next.run();
+            }
+        }, GIVE_HOLD_TICKS);
+    }
+
+    /**
+     * A scene role's NPC, or whoever triggered the row if it is a player or another
+     * NPC, else the nearest player.
+     */
+    private GiveRecipient giveRecipient(dev.blockfolk.model.GiveItem give, NpcInstance instance, Entity actor) {
+        java.util.Optional<String> roleId = give.roleId();
+        if (roleId.isPresent()) {
+            if (sceneService == null)
+                return null;
+            return sceneService.castmate(instance, roleId.get()).filter(npc -> !npc.getId().equals(instance.getId()))
+                    .map(npc -> new GiveRecipient(null, npc)).orElse(null);
+        }
+        if (actor instanceof Player player && player.isOnline())
+            return new GiveRecipient(player, null);
+        if (actor != null) {
+            NpcInstance npc = instances.findByEntityId(actor.getEntityId()).orElse(null);
+            if (npc != null && !npc.getId().equals(instance.getId()))
+                return new GiveRecipient(null, npc);
+        }
+        return nearestPlayer(instance).map(player -> new GiveRecipient(player, null)).orElse(null);
+    }
+
+    private static ItemStack firstCarried(NpcInstance instance) {
+        for (ItemStack item : instance.getInventoryContents()) {
+            if (item != null && !item.getType().isAir())
+                return item;
+        }
+        return null;
+    }
+
+    private void restoreMainHand(NpcInstance instance, LivingEntity npc) {
+        ItemStack mainHand = definitions.find(instance.getDefinitionKey()).map(NpcDefinition::getMainHand).orElse(null);
+        npc.getEquipment().setItemInMainHand(
+                mainHand == null || mainHand.getType().isAir() ? new ItemStack(Material.AIR) : mainHand.clone(), true);
+    }
+
+    /**
+     * Shows {@code item} flying from the giver's hand to the recipient; false when
+     * they are too far apart for it.
+     */
+    private boolean throwItem(LivingEntity giver, Entity target, ItemStack item) {
+        Location from = giver.getEyeLocation().subtract(0.0, 0.4, 0.0);
+        Location to = target.getLocation().add(0.0, target.getHeight() * 0.55, 0.0);
+        if (from.getWorld() == null || from.getWorld() != to.getWorld()
+                || from.distanceSquared(to) > GIVE_THROW_RANGE_SQUARED)
+            return false;
+        org.bukkit.entity.ItemDisplay display = from.getWorld().spawn(from, org.bukkit.entity.ItemDisplay.class,
+                spawned -> {
+                    spawned.setPersistent(false);
+                    spawned.setItemStack(item);
+                    spawned.setTeleportDuration(GIVE_THROW_TICKS - 1);
+                    spawned.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(),
+                            new org.joml.Quaternionf(), new org.joml.Vector3f(0.45F), new org.joml.Quaternionf()));
+                });
+        // Moved a tick after spawning so the client glides it there.
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (display.isValid())
+                display.teleport(to);
+        }, 1L);
+        Bukkit.getScheduler().runTaskLater(plugin, display::remove, GIVE_THROW_TICKS + 1L);
+        return true;
+    }
+
+    /**
+     * Moves the items: out of the NPC's inventory as far as it carries them, then
+     * into the recipient's inventory, or onto the ground in front of the NPC. A
+     * recipient who left or whose inventory is full gets the rest at their feet.
+     */
+    private void handOver(dev.blockfolk.model.GiveItem give, ItemStack sample, NpcInstance instance,
+            GiveRecipient recipient, LivingEntity giver) {
+        Location npcLocation = instances.currentLocation(instance);
+        Entity target = recipient == null ? null : recipient.entity(instances);
+        boolean reachable = target != null && target.isValid() && npcLocation != null
+                && target.getWorld() == npcLocation.getWorld();
+        if (recipient != null && !reachable)
+            return;
+        GiveItemTransfer transfer = GiveItemTransfer.of(give, sample,
+                item -> DeliveryItem.matches(give.item(), sample, item), instance.getInventoryContents());
+        if (transfer == null)
+            return;
+        String recipientName = recipient == null
+                ? null
+                : recipient.player() != null
+                        ? recipient.player().getName()
+                        : definitions.find(recipient.npc().getDefinitionKey()).map(NpcDefinition::getDisplayName)
+                                .orElse(null);
+        if (transfer.takenFromInventory())
+            updateInventory(instance, transfer.remaining(), target,
+                    recipient == null ? InventoryChange.Cause.DROPPED : InventoryChange.Cause.GIVEN, recipientName);
+        if (recipient == null) {
+            transfer.given().forEach(item -> tossForward(instance, giver, item));
+            return;
+        }
+        List<ItemStack> leftovers = new ArrayList<>();
+        if (recipient.player() != null) {
+            Player player = recipient.player();
+            leftovers.addAll(player.getInventory().addItem(transfer.given().toArray(ItemStack[]::new)).values());
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4F, 1.6F);
+        } else {
+            String giverName = definitions.find(instance.getDefinitionKey()).map(NpcDefinition::getDisplayName)
+                    .orElse(null);
+            Inventory carried = carriedInventory(recipient.npc().getInventoryContents());
+            for (ItemStack item : transfer.given())
+                leftovers.addAll(carried.addItem(item).values());
+            updateInventory(recipient.npc(), carriedContents(carried), giver, InventoryChange.Cause.GIVEN, giverName);
+        }
+        for (ItemStack leftover : leftovers)
+            target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+    }
+
+    /**
+     * Drops {@code item} the way a player throws one, towards where the NPC faces.
+     */
+    private void tossForward(NpcInstance instance, LivingEntity giver, ItemStack item) {
+        if (giver == null) {
+            dropItemForNpc(instance, item);
+            return;
+        }
+        Location from = giver.getEyeLocation().subtract(0.0, 0.3, 0.0);
+        Vector direction = from.getDirection().setY(0.0);
+        if (direction.lengthSquared() > 1.0E-4)
+            direction.normalize();
+        giver.getWorld().dropItem(from, item, dropped -> {
+            dropped.setVelocity(direction.multiply(0.3).setY(0.1));
+            dropped.setPickupDelay(40);
+        });
+        itemPickupLockedUntilTick.put(instance.getId(), currentTick + OWN_DROP_PICKUP_LOCK_TICKS);
     }
 
     private void dropItemForNpc(NpcInstance instance, ItemStack item) {
