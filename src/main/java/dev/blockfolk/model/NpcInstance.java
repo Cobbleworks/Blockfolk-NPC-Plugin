@@ -300,17 +300,37 @@ public final class NpcInstance {
         }
     }
 
-    /** Skin source URL this instance renders with: its own, else the preset's. */
+    /**
+     * The preset pool skin this variant renders with when it has no skin of its
+     * own; null when the preset has none.
+     */
+    public NpcSkin presetSkin(NpcDefinition definition) {
+        return definition.skinFor(id);
+    }
+
+    /**
+     * Skin source URL this instance renders with: its own, else its pick from the
+     * preset's pool.
+     */
     public String resolvedSkinUrl(NpcDefinition definition) {
-        return hasSkinOverride() ? skinUrl : definition.getSkinUrl();
+        if (hasSkinOverride())
+            return skinUrl;
+        NpcSkin skin = presetSkin(definition);
+        return skin == null ? null : skin.url();
     }
 
     public String resolvedSkinTextureValue(NpcDefinition definition) {
-        return hasSkinOverride() ? skinTextureValue : definition.getSkinTextureValue();
+        if (hasSkinOverride())
+            return skinTextureValue;
+        NpcSkin skin = presetSkin(definition);
+        return skin == null ? null : skin.textureValue();
     }
 
     public String resolvedSkinTextureSignature(NpcDefinition definition) {
-        return hasSkinOverride() ? skinTextureSignature : definition.getSkinTextureSignature();
+        if (hasSkinOverride())
+            return skinTextureSignature;
+        NpcSkin skin = presetSkin(definition);
+        return skin == null ? null : skin.textureSignature();
     }
 
     private static String blankToNull(String value) {

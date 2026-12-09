@@ -53,7 +53,7 @@ class NpcCreationDialogTest {
         assertNull(read("combat", "berserk"));
         assertNull(read("combat", null));
         assertNull(read("name", "x".repeat(65)));
-        assertNull(read("skin", "x".repeat(513)));
+        assertNull(read("skin", "x".repeat(8193)));
         assertNull(read("skin", null));
     }
 

@@ -451,13 +451,13 @@ public final class BlockfolkPlugin extends JavaPlugin {
 
     private void resolveStoredExternalSkins() {
         for (NpcDefinition definition : definitionRepository.findAll()) {
-            String skinUrl = definition.getSkinUrl();
-            if (skinUrl == null || definition.getSkinTextureValue() != null
-                    || SkinTextureUtil.isMinecraftTextureUrl(skinUrl)) {
-                continue;
+            for (dev.blockfolk.model.NpcSkin skin : definition.getSkins()) {
+                String skinUrl = skin.url();
+                if (skinUrl == null || skin.textureValue() != null || SkinTextureUtil.isMinecraftTextureUrl(skinUrl))
+                    continue;
+                skinResolver.resolve(skinUrl).whenComplete((resolved, error) -> Bukkit.getScheduler().runTask(this,
+                        () -> finishStoredSkinResolution(definition.getKey(), skinUrl, resolved, error)));
             }
-            skinResolver.resolve(skinUrl).whenComplete((resolved, error) -> Bukkit.getScheduler().runTask(this,
-                    () -> finishStoredSkinResolution(definition.getKey(), skinUrl, resolved, error)));
         }
         for (dev.blockfolk.model.NpcInstance instance : instanceRegistry.findAll()) {
             String skinUrl = instance.getSkinUrl();
@@ -494,12 +494,10 @@ public final class BlockfolkPlugin extends JavaPlugin {
             return;
         }
         definitionRepository.find(definitionKey).ifPresent(definition -> {
-            if (!requestedUrl.equals(definition.getSkinUrl())) {
-                return;
-            }
             // Preserve the configured source URL; only the resolved texture data
             // needs to come from MineSkin.
-            definition.setResolvedSkin(requestedUrl, resolved.textureValue(), resolved.textureSignature());
+            if (!definition.applyResolvedSkin(requestedUrl, resolved.textureValue(), resolved.textureSignature()))
+                return;
             definitionRepository.save(definition);
             instanceRegistry.refreshDefinition(definition);
             getLogger().info(() -> "Processed the external skin for NPC " + definitionKey + ".");

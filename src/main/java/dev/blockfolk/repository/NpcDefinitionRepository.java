@@ -37,6 +37,7 @@ import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.NpcColor;
 import dev.blockfolk.model.NpcPose;
+import dev.blockfolk.model.NpcSkin;
 import dev.blockfolk.model.StoredLocation;
 import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.util.LocationCodec;
@@ -180,9 +181,7 @@ public final class NpcDefinitionRepository {
         YamlConfiguration configuration = new YamlConfiguration();
         configuration.set("key", definition.getKey());
         configuration.set("display-name", definition.getDisplayName());
-        configuration.set("skin-url", definition.getSkinUrl());
-        configuration.set("skin-texture-value", definition.getSkinTextureValue());
-        configuration.set("skin-texture-signature", definition.getSkinTextureSignature());
+        writeSkins(configuration, definition.getSkins());
         if (definition.getStoredSpawnpoint() != null) {
             LocationCodec.write(configuration.createSection("spawnpoint"), definition.getStoredSpawnpoint());
         }
@@ -343,13 +342,58 @@ public final class NpcDefinitionRepository {
         return new Shop(key, title == null || title.isBlank() ? displayName : title, offers);
     }
 
+    /**
+     * One skin keeps the single {@code skin-url} keys older versions read; a pool
+     * of several is a {@code skins} list of url/value/signature entries.
+     */
+    static void writeSkins(YamlConfiguration configuration, List<NpcSkin> skins) {
+        if (skins.size() <= 1) {
+            NpcSkin skin = skins.isEmpty() ? null : skins.get(0);
+            configuration.set("skin-url", skin == null ? null : skin.url());
+            configuration.set("skin-texture-value", skin == null ? null : skin.textureValue());
+            configuration.set("skin-texture-signature", skin == null ? null : skin.textureSignature());
+            return;
+        }
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (NpcSkin skin : skins) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            if (skin.url() != null)
+                entry.put("url", skin.url());
+            if (skin.textureValue() != null)
+                entry.put("value", skin.textureValue());
+            if (skin.textureSignature() != null)
+                entry.put("signature", skin.textureSignature());
+            entries.add(entry);
+        }
+        configuration.set("skins", entries);
+    }
+
+    static List<NpcSkin> readSkins(YamlConfiguration configuration) {
+        List<NpcSkin> skins = new ArrayList<>();
+        for (Map<?, ?> entry : configuration.getMapList("skins")) {
+            NpcSkin skin = NpcSkin.of(text(entry.get("url")), text(entry.get("value")), text(entry.get("signature")));
+            if (skin != null)
+                skins.add(skin);
+        }
+        if (skins.isEmpty()) {
+            NpcSkin skin = NpcSkin.of(configuration.getString("skin-url"),
+                    configuration.getString("skin-texture-value"), configuration.getString("skin-texture-signature"));
+            if (skin != null)
+                skins.add(skin);
+        }
+        return skins;
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : value.toString();
+    }
+
     private NpcDefinition load(File file) {
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
         String key = configuration.getString("key", file.getName().replaceFirst("\\.yml$", ""));
         NpcDefinition definition = new NpcDefinition(NpcDefinition.toKey(key));
         definition.setDisplayName(configuration.getString("display-name", definition.getKey()));
-        definition.setResolvedSkin(configuration.getString("skin-url"), configuration.getString("skin-texture-value"),
-                configuration.getString("skin-texture-signature"));
+        definition.setSkins(readSkins(configuration));
         definition.setStoredSpawnpoint(LocationCodec.readStored(configuration.getConfigurationSection("spawnpoint")));
         definition.setStartingInventory(readStartingInventory(configuration, definition.getKey()));
         definition.setArmorContents(readItemArray(configuration, "inventory.armor", 4));

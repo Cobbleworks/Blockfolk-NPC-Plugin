@@ -235,4 +235,70 @@ class NpcDefinitionTest {
         assertNotSame(template, contents);
         assertNotSame(contents, definition.getStartingInventory());
     }
+
+    @Test
+    void eachVariantKeepsItsPickFromTheSkinPool() {
+        NpcDefinition definition = NpcDefinition.create("Villager");
+        List<NpcSkin> pool = List.of(NpcSkin.unresolved("https://example.com/a.png"),
+                NpcSkin.unresolved("https://example.com/b.png"), NpcSkin.unresolved("https://example.com/c.png"));
+        definition.setSkins(pool);
+        java.util.Random random = new java.util.Random(7);
+        java.util.Map<NpcSkin, Integer> counts = new java.util.HashMap<>();
+
+        for (int index = 0; index < 300; index++) {
+            UUID variant = new UUID(random.nextLong(), random.nextLong());
+            NpcSkin pick = definition.skinFor(variant);
+            assertEquals(pick, definition.skinFor(variant), "the same variant always wears the same skin");
+            counts.merge(pick, 1, Integer::sum);
+        }
+
+        assertEquals(3, counts.size());
+        counts.values().forEach(count -> assertTrue(count > 60, "picks spread over the pool: " + counts));
+    }
+
+    @Test
+    void addingASkinOnlyMovesVariantsOntoTheNewSkin() {
+        NpcDefinition definition = NpcDefinition.create("Villager");
+        NpcSkin added = NpcSkin.unresolved("https://example.com/c.png");
+        definition.setSkins(List.of(NpcSkin.unresolved("https://example.com/a.png"),
+                NpcSkin.unresolved("https://example.com/b.png")));
+        List<UUID> variants = java.util.stream.IntStream.range(0, 100).mapToObj(index -> UUID.randomUUID()).toList();
+        List<NpcSkin> before = variants.stream().map(definition::skinFor).toList();
+
+        definition.setSkins(List.of(definition.getSkins().get(0), definition.getSkins().get(1), added));
+
+        for (int index = 0; index < variants.size(); index++) {
+            NpcSkin after = definition.skinFor(variants.get(index));
+            assertTrue(after.equals(before.get(index)) || after.equals(added));
+        }
+    }
+
+    @Test
+    void skinPoolDropsRepeatsAndStoresResolvedTexturesByUrl() {
+        NpcDefinition definition = NpcDefinition.create("Villager");
+        definition.setSkins(List.of(NpcSkin.unresolved("https://example.com/a.png"),
+                NpcSkin.unresolved("https://example.com/a.png"), NpcSkin.unresolved("https://example.com/b.png")));
+
+        assertEquals(2, definition.getSkins().size());
+        assertTrue(definition.applyResolvedSkin("https://example.com/b.png", "value", "signature"));
+        assertFalse(definition.applyResolvedSkin("https://example.com/gone.png", "value", "signature"));
+        assertEquals(new NpcSkin("https://example.com/b.png", "value", "signature"), definition.getSkins().get(1));
+        assertEquals("https://example.com/a.png", definition.getSkinUrl(), "icons show the first skin");
+        assertEquals(definition.getSkins(), definition.copyAs("Copy").getSkins());
+    }
+
+    @Test
+    void variantsWithoutTheirOwnSkinRenderTheirPoolPick() {
+        NpcDefinition definition = NpcDefinition.create("Villager");
+        definition.setSkins(List.of(new NpcSkin("https://example.com/a.png", "a-value", "a-signature"),
+                new NpcSkin("https://example.com/b.png", "b-value", "b-signature")));
+        NpcInstance variant = new NpcInstance(UUID.randomUUID(), definition.getKey(),
+                new StoredLocation("world", 0, 64, 0, 0, 0), new StoredLocation("world", 0, 64, 0, 0, 0), 0L);
+        NpcSkin pick = definition.skinFor(variant.getId());
+
+        assertEquals(pick, variant.presetSkin(definition));
+        assertEquals(pick.url(), variant.resolvedSkinUrl(definition));
+        assertEquals(pick.textureValue(), variant.resolvedSkinTextureValue(definition));
+        assertEquals(pick.textureSignature(), variant.resolvedSkinTextureSignature(definition));
+    }
 }

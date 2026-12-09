@@ -20,9 +20,8 @@ public final class NpcDefinition {
 
     private final String key;
     private String displayName;
-    private String skinUrl;
-    private String skinTextureValue;
-    private String skinTextureSignature;
+    /** The skin pool; each variant without its own skin renders one of these. */
+    private List<NpcSkin> skins = List.of();
     private StoredLocation spawnpoint;
     private ItemStack[] startingInventory;
     private ItemStack[] armorContents;
@@ -72,7 +71,7 @@ public final class NpcDefinition {
 
     public NpcDefinition copyAs(String displayName) {
         NpcDefinition copy = create(displayName);
-        copy.setResolvedSkin(skinUrl, skinTextureValue, skinTextureSignature);
+        copy.setSkins(skins);
         copy.setStoredSpawnpoint(spawnpoint);
         copy.setStartingInventory(startingInventory);
         copy.setArmorContents(armorContents);
@@ -116,30 +115,63 @@ public final class NpcDefinition {
             this.displayName = key;
     }
 
+    /** The first skin of the pool, shown on the preset's icons; null if none. */
     public String getSkinUrl() {
-        return skinUrl;
+        return skins.isEmpty() ? null : skins.get(0).url();
     }
 
+    /** Replaces the pool with one skin still to be resolved; null clears it. */
     public void setSkinUrl(String skinUrl) {
-        this.skinUrl = skinUrl == null || skinUrl.isBlank() ? null : skinUrl.trim();
-        this.skinTextureValue = null;
-        this.skinTextureSignature = null;
+        setSkins(skinUrl == null || skinUrl.isBlank() ? List.of() : List.of(NpcSkin.unresolved(skinUrl)));
     }
 
     public String getSkinTextureValue() {
-        return skinTextureValue;
+        return skins.isEmpty() ? null : skins.get(0).textureValue();
     }
 
     public String getSkinTextureSignature() {
-        return skinTextureSignature;
+        return skins.isEmpty() ? null : skins.get(0).textureSignature();
     }
 
+    /** Replaces the pool with one skin; all blank clears it. */
     public void setResolvedSkin(String skinUrl, String textureValue, String textureSignature) {
-        this.skinUrl = skinUrl == null || skinUrl.isBlank() ? null : skinUrl.trim();
-        this.skinTextureValue = textureValue == null || textureValue.isBlank() ? null : textureValue.trim();
-        this.skinTextureSignature = textureSignature == null || textureSignature.isBlank()
-                ? null
-                : textureSignature.trim();
+        NpcSkin skin = NpcSkin.of(skinUrl, textureValue, textureSignature);
+        setSkins(skin == null ? List.of() : List.of(skin));
+    }
+
+    /** The skin pool in the order it was entered; empty means the default skin. */
+    public List<NpcSkin> getSkins() {
+        return skins;
+    }
+
+    /** Replaces the pool; repeated entries are kept once. */
+    public void setSkins(List<NpcSkin> skins) {
+        this.skins = NpcSkin.distinct(skins);
+    }
+
+    /** The pool skin the variant {@code variantId} renders with; null if none. */
+    public NpcSkin skinFor(java.util.UUID variantId) {
+        return NpcSkin.pick(skins, variantId);
+    }
+
+    /**
+     * Stores the signed texture for every pool entry with source {@code url}; false
+     * when the pool no longer has that URL.
+     */
+    public boolean applyResolvedSkin(String url, String textureValue, String textureSignature) {
+        boolean changed = false;
+        List<NpcSkin> updated = new ArrayList<>(skins.size());
+        for (NpcSkin skin : skins) {
+            if (url != null && url.equals(skin.url())) {
+                updated.add(new NpcSkin(url, textureValue, textureSignature));
+                changed = true;
+            } else {
+                updated.add(skin);
+            }
+        }
+        if (changed)
+            skins = List.copyOf(updated);
+        return changed;
     }
 
     public Location getSpawnpoint() {

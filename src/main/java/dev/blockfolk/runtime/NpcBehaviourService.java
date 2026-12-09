@@ -120,6 +120,11 @@ public final class NpcBehaviourService implements Listener {
      */
     static final long POSE_SWITCH_TICKS = 14L;
     private static final long MOVE_TO_TIMEOUT_TICKS = 30L * 20L;
+    /**
+     * How long a click's actions may hold the NPC busy at most, should they never
+     * finish (e.g. a question that was never shown).
+     */
+    private static final long CLICK_LOCK_MAX_TICKS = 2L * 60L * 20L;
     private static final List<BlockFace> HORIZONTAL_FACES = List.of(BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH,
             BlockFace.WEST);
     private final Plugin plugin;
@@ -151,6 +156,7 @@ public final class NpcBehaviourService implements Listener {
     private final Map<UUID, ArrayDeque<AiInteractionRequest>> aiInteractionQueues = new HashMap<>();
     private final Map<UUID, Long> itemPickupLockedUntilTick = new HashMap<>();
     private final Map<UUID, Object> spawnSequences = new HashMap<>();
+    private final ClickLocks clickLocks = new ClickLocks(CLICK_LOCK_MAX_TICKS);
     private final Map<UUID, Object> idleCycles = new HashMap<>();
     private final Set<ProximityKey> nearbyPlayers = new HashSet<>();
     private final Map<ProximityKey, Long> proximityCooldownUntilTick = new HashMap<>();
@@ -581,6 +587,7 @@ public final class NpcBehaviourService implements Listener {
         aiInteractions.clear();
         itemPickupLockedUntilTick.clear();
         spawnSequences.clear();
+        clickLocks.clear();
         idleCycles.clear();
         nearbyPlayers.clear();
         proximityCooldownUntilTick.clear();
@@ -628,6 +635,20 @@ public final class NpcBehaviourService implements Listener {
                         if (spawnSequences.remove(instanceId, token))
                             startIdle(instance);
                     });
+        } else if (isClick(event) && actor instanceof Player player && !actions.isEmpty()) {
+            // A click's actions run to the end before the NPC reacts to the same
+            // player's next click, so repeated clicks do not stack dialogs and
+            // questions; other players can still click it meanwhile.
+            UUID instanceId = instance.getId();
+            UUID playerId = player.getUniqueId();
+            Object lock = clickLocks.tryLock(instanceId, playerId, currentTick);
+            if (lock == null) {
+                player.sendActionBar(Component.text(definition.getDisplayName(), definition.getColor().textColor())
+                        .append(Component.text(" is busy right now.", NamedTextColor.GRAY)));
+                return;
+            }
+            executeSequence(event, actions, 0, instance, definition, actor, eventDetail, alive,
+                    () -> clickLocks.release(instanceId, playerId, lock));
         } else {
             executeSequence(event, actions, 0, instance, definition, actor, eventDetail, alive, () -> {
             });
@@ -636,6 +657,10 @@ public final class NpcBehaviourService implements Listener {
         // sees this event as its trigger rather than also as a memory.
         if (aiControlService != null)
             aiControlService.recordEvent(event, instance, definition, actor, eventDetail);
+    }
+
+    private static boolean isClick(BehaviourEvent event) {
+        return event == BehaviourEvent.RIGHT_CLICK || event == BehaviourEvent.LEFT_CLICK;
     }
 
     private static boolean isScheduleEvent(BehaviourEvent event) {

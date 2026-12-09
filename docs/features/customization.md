@@ -2,7 +2,9 @@
 
 ## Appearance
 
-The preset editor supports a display name and a skin URL or texture hash. Enter `default` when editing the skin to clear it. External image URLs are resolved through MineSkin; a MineSkin API key is optional but raises the public rate limit.
+The preset editor supports a display name and one or more skins. Clicking **Skin** opens a text box with one HTTPS image URL or Minecraft texture hash per line (commas also separate entries); empty it to use the default skin. External image URLs are resolved through MineSkin; a MineSkin API key is optional but raises the public rate limit. Skins already in the list are not processed again when you add or remove others.
+
+With several skins, every variant that has no skin of its own wears one of them, picked at random. Each variant keeps its pick across restarts and respawns; adding a skin moves only some variants onto the new one, and removing a skin re-picks only the variants that wore it. A preset takes up to 32 skins.
 
 Click the NPC head in the preset editor to open **NPC Properties**, where you can configure:
 

@@ -28,3 +28,11 @@ How to maintain this file (for people and AI assistants):
 -->
 
 ## [Unreleased]
+
+### Added
+
+- **Presets can have several skins, and each variant wears one of them at random.** Clicking **Skin** in the preset editor now opens a text box instead of a chat prompt, so long URL lists are no longer cut off by the chat limit. Enter one HTTPS image URL or Minecraft texture hash per line (commas also work), up to 32; leave it empty for the default skin. Every variant without its own skin picks one and keeps it across restarts and respawns. Adding a skin moves only some variants onto it, and removing one re-picks only the variants that wore it. Skins already in the list are not sent to MineSkin again. The **Create NPC** dialog takes several skins the same way. A variant's **Skin** button shows which preset skin it wears, such as **From preset (skin 2 of 3)**, and **Detach as New NPC** keeps the skin the variant wears. Presets with one skin are saved as before; a preset with several stores them as a `skins` list in its `definitions/*.yml` file.
+
+### Fixed
+
+- Clicking an NPC repeatedly no longer runs its **On Right-Click** or **On Left-Click** actions once per click, which showed the same dialog lines and questions several times. The NPC now finishes a click's actions before it reacts to the same player's next click, and clicking it again meanwhile shows "*Name* is busy right now." above the hotbar. Other players can still click the NPC in the meantime. If a click's actions are still not done after two minutes, the NPC takes that player's clicks again.

@@ -30,6 +30,7 @@ import dev.blockfolk.ai.CharacterSection;
 import dev.blockfolk.input.ChatInputService;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcSkin;
 import dev.blockfolk.model.StoredLocation;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.runtime.NpcInstanceRegistry;
@@ -191,10 +192,24 @@ public final class VariantGuiService implements Listener {
     public List<String> overrideSummary(NpcInstance instance, NpcDefinition definition) {
         List<String> lines = new ArrayList<>();
         lines.add(LegacyText.GRAY + "Skin: "
-                + (instance.hasSkinOverride() ? LegacyText.AQUA + "Own skin" : LegacyText.WHITE + "From preset"));
+                + (instance.hasSkinOverride()
+                        ? LegacyText.AQUA + "Own skin"
+                        : LegacyText.WHITE + presetSkinLabel(instance, definition)));
         lines.addAll(behaviourSummary(instance));
         lines.add(aiSummary(instance));
         return lines;
+    }
+
+    /**
+     * "From preset", naming which of the preset's skins the variant wears when the
+     * preset has several.
+     */
+    static String presetSkinLabel(NpcInstance instance, NpcDefinition definition) {
+        List<NpcSkin> skins = definition.getSkins();
+        if (skins.size() <= 1)
+            return "From preset";
+        return "From preset (skin " + (skins.indexOf(instance.presetSkin(definition)) + 1) + " of " + skins.size()
+                + ")";
     }
 
     private static String aiSummary(NpcInstance instance) {
@@ -253,7 +268,7 @@ public final class VariantGuiService implements Listener {
         List<String> skinLore = new ArrayList<>();
         skinLore.add(instance.hasSkinOverride()
                 ? LegacyText.AQUA + "Own skin: " + LegacyText.WHITE + abbreviate(instance.getSkinUrl())
-                : LegacyText.WHITE + "From preset");
+                : LegacyText.WHITE + presetSkinLabel(instance, definition));
         skinLore.add("");
         skinLore.add(GuiItems.hint("Click", "set this variant's skin"));
         if (instance.hasSkinOverride())
@@ -643,6 +658,12 @@ public final class VariantGuiService implements Listener {
         }
         String normalized;
         try {
+            if (SkinTextureUtil.normalizeTextureUrls(value).size() > 1) {
+                player.sendMessage(UiText.error("A variant wears one skin. To vary the look of every variant, give "
+                        + "the preset several skins in its Skin button."));
+                reopen(player, definition.getKey(), instance.getId());
+                return;
+            }
             normalized = SkinTextureUtil.normalizeTextureUrl(value);
         } catch (IllegalArgumentException exception) {
             player.sendMessage(UiText.error(exception.getMessage()));

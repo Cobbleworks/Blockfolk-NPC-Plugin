@@ -25,6 +25,7 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput;
+import io.papermc.paper.registry.data.dialog.input.TextDialogInput;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
@@ -43,7 +44,8 @@ final class NpcCreationDialog {
     private static final String LOOK_AT_PLAYER = "look_at_player";
     private static final String PUSHABLE = "pushable";
     private static final int MAX_NAME_LENGTH = 64;
-    private static final int MAX_SKIN_LENGTH = 512;
+    /** Room for a pool of several long image URLs, one per line. */
+    private static final int MAX_SKIN_LENGTH = 8192;
     /**
      * Kept well below {@link CombatProfile#MAX_HEALTH} so the slider moves in
      * useful steps; the NPC editor still allows the full range afterwards.
@@ -128,8 +130,12 @@ final class NpcCreationDialog {
                 .inputs(List.of(
                         DialogInput.text(NAME, Component.text("Name")).width(300).initial(initial.name())
                                 .maxLength(MAX_NAME_LENGTH).build(),
-                        DialogInput.text(SKIN, Component.text("Skin URL or texture hash (optional)")).width(300)
-                                .initial(initial.skin()).maxLength(MAX_SKIN_LENGTH).build(),
+                        DialogInput
+                                .text(SKIN,
+                                        Component.text("Skin URLs or texture hashes (optional, one per line; "
+                                                + "with several, each variant gets one at random)"))
+                                .width(300).initial(initial.skin()).maxLength(MAX_SKIN_LENGTH)
+                                .multiline(TextDialogInput.MultilineOptions.create(null, 48)).build(),
                         DialogInput.numberRange(HEALTH, Component.text("HP"), 0, MAX_CREATION_HEALTH)
                                 .initial((float) initial.health()).step(1.0F).width(300).build(),
                         DialogInput
@@ -173,7 +179,7 @@ final class NpcCreationDialog {
         String skinInput = values.skin().trim();
         if (!skinInput.isEmpty()) {
             try {
-                SkinTextureUtil.normalizeTextureUrl(skinInput);
+                SkinTextureUtil.normalizeTextureUrls(skinInput);
             } catch (IllegalArgumentException exception) {
                 player.sendMessage(UiText.error(exception.getMessage()));
                 show(player, values);

@@ -6,7 +6,7 @@ NPC administration starts in the preset browser opened by `/bf`.
 
 Create a preset with `/bf create <name>` or from the browser. Commands refer to a preset by its current name, and names must be unique. Behind the scenes each preset also keeps a stable key from the name it was created with, so routes, scenes, and quests stay linked after a rename. Duplicate a preset with `/bf npc <name> duplicate <new name>`. The browser supports paging.
 
-The creation dialog sets the starting values: name, an optional skin (HTTPS image URL or Minecraft texture hash), HP and dropped XP (each up to 200 here; the editor allows more later), a basic combat reaction (**Ignore attacks**, **Fight back**, **Flee**, or **Hunt hostile mobs**), respawn time, and the pickup, name, look-at and push toggles.
+The creation dialog sets the starting values: name, optional skins (HTTPS image URLs or Minecraft texture hashes, one per line; with several, each variant gets one at random), HP and dropped XP (each up to 200 here; the editor allows more later), a basic combat reaction (**Ignore attacks**, **Fight back**, **Flee**, or **Hunt hostile mobs**), respawn time, and the pickup, name, look-at and push toggles.
 
 ![The preset creation dialog with initial health, appearance, and behaviour settings](../screenshots/screenshot-npc-create.jpeg)
 
@@ -39,7 +39,7 @@ A variant is the same character in another place. It shares its identity with th
 | Override | What it does |
 | --- | --- |
 | **Label** | A name only administrators see, such as "North Gate", shown in the variant list instead of "Variant 2". |
-| **Skin** | Its own skin URL or texture hash. Shift-right-click the Skin button, or enter `inherit`, to use the preset's skin again. |
+| **Skin** | Its own skin URL or texture hash. Shift-right-click the Skin button, or enter `inherit`, to use the preset's skin again. When the preset has several skins, a variant without its own shows which one it wears, such as **From preset (skin 2 of 3)**. |
 | **Spawn Point** | Where it stands after restarts and combat respawns. Every variant has its own. |
 | **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
 | **AI Character** | Its own text for any of the five AI Character sections, such as local knowledge about the village. Only available while the preset's AI Behaviour is on. |
@@ -90,7 +90,7 @@ Short-term memory (recent events and conversations) belongs to each variant, whi
 
 ### Detach as new NPC
 
-When a variant has drifted far enough to be its own character, click **Detach as New NPC** in the variant editor and enter a name. Blockfolk creates a new preset copied from the original, with the variant's skin, spawn point, own behaviour rows, and own AI Character sections built in. The original's routes are copied for the new NPC. The new NPC spawns where the variant stands, and the variant is removed.
+When a variant has drifted far enough to be its own character, click **Detach as New NPC** in the variant editor and enter a name. Blockfolk creates a new preset copied from the original, with the variant's skin (the one it wears, not the preset's whole skin list), spawn point, own behaviour rows, and own AI Character sections built in. The original's routes are copied for the new NPC. The new NPC spawns where the variant stands, and the variant is removed.
 
 The new NPC starts with the long-term memories the preset has at that moment but no longer shares new ones. Scene roles, quests, and integrations that target the original preset or the variant's UUID do not carry over. The variant's world must be loaded to detach it.
 

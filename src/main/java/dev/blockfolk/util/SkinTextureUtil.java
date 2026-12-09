@@ -4,13 +4,20 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class SkinTextureUtil {
 
     private static final String TEXTURE_PREFIX = "https://textures.minecraft.net/texture/";
     private static final Pattern TEXTURE_HASH = Pattern.compile("[0-9a-fA-F]{32,128}");
+    /** Commas, line breaks, and spaces separate the entries of a skin list. */
+    private static final Pattern LIST_SEPARATOR = Pattern.compile("[,\\s]+");
+    /** The most skins one preset's pool takes. */
+    public static final int MAX_SKINS = 32;
 
     private SkinTextureUtil() {
     }
@@ -50,6 +57,33 @@ public final class SkinTextureUtil {
         }
     }
 
+    /**
+     * Normalizes a list of skins, one per line or separated by commas, in order and
+     * without repeats; empty, 'default', or 'none' gives an empty list.
+     */
+    public static List<String> normalizeTextureUrls(String input) {
+        Set<String> urls = new LinkedHashSet<>();
+        if (input == null)
+            return List.of();
+        String[] entries = LIST_SEPARATOR.split(input.trim());
+        for (String entry : entries) {
+            String normalized;
+            try {
+                normalized = normalizeTextureUrl(entry);
+            } catch (IllegalArgumentException exception) {
+                throw entries.length == 1
+                        ? exception
+                        : new IllegalArgumentException(
+                                "'" + abbreviate(entry) + "' is not a skin. " + exception.getMessage());
+            }
+            if (normalized != null)
+                urls.add(normalized);
+        }
+        if (urls.size() > MAX_SKINS)
+            throw new IllegalArgumentException("Enter at most " + MAX_SKINS + " skins.");
+        return List.copyOf(urls);
+    }
+
     public static boolean isMinecraftTextureUrl(String value) {
         if (value == null) {
             return false;
@@ -65,6 +99,10 @@ public final class SkinTextureUtil {
 
     private static IllegalArgumentException invalidTextureUrl() {
         return new IllegalArgumentException("Use an HTTPS skin image URL, a Minecraft texture hash, or 'default'.");
+    }
+
+    private static String abbreviate(String value) {
+        return value.length() <= 40 ? value : value.substring(0, 40) + "...";
     }
 
     private static String escapeJson(String value) {

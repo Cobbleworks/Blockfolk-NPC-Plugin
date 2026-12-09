@@ -1,5 +1,6 @@
 package dev.blockfolk.repository;
 
+import dev.blockfolk.model.NpcSkin;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -166,5 +167,25 @@ class NpcDefinitionRepositoryTest {
         YamlConfiguration old = new YamlConfiguration();
         old.loadFromString("combat:\n  max-health: 30\n");
         assertNull(NpcDefinitionRepository.readLegacyShop(old, "baker", "Baker"));
+    }
+
+    @Test
+    void skinPoolsRoundTripAndSingleSkinsKeepTheOldKeys() throws Exception {
+        List<NpcSkin> pool = List.of(new NpcSkin("https://example.com/a.png", "value", "signature"),
+                NpcSkin.unresolved("https://textures.minecraft.net/texture/0123456789abcdef0123456789abcdef"));
+        YamlConfiguration saved = new YamlConfiguration();
+        NpcDefinitionRepository.writeSkins(saved, pool);
+        YamlConfiguration loaded = new YamlConfiguration();
+        loaded.loadFromString(saved.saveToString());
+        assertEquals(pool, NpcDefinitionRepository.readSkins(loaded));
+        assertNull(loaded.getString("skin-url"));
+
+        YamlConfiguration single = new YamlConfiguration();
+        NpcDefinitionRepository.writeSkins(single, List.of(pool.get(0)));
+        assertEquals("https://example.com/a.png", single.getString("skin-url"));
+        assertEquals("value", single.getString("skin-texture-value"));
+        assertTrue(single.getMapList("skins").isEmpty());
+        assertEquals(List.of(pool.get(0)), NpcDefinitionRepository.readSkins(single));
+        assertEquals(List.of(), NpcDefinitionRepository.readSkins(new YamlConfiguration()));
     }
 }

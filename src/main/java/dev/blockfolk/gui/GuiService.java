@@ -3,11 +3,13 @@ package dev.blockfolk.gui;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -59,6 +61,7 @@ import dev.blockfolk.model.NamedLocation;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcColor;
 import dev.blockfolk.model.NpcPose;
+import dev.blockfolk.model.NpcSkin;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcQuestion;
 import dev.blockfolk.model.NpcRoute;
@@ -199,6 +202,10 @@ public final class GuiService implements Listener {
     private static final int SCENE_BEAT_NEXT_SLOT = 26;
     private static final String AI_TRIGGER_PROMPT_INPUT = "ai_trigger_prompt";
     private static final int AI_TRIGGER_PROMPT_MAX_LENGTH = 2048;
+    private static final String SKIN_INPUT = "skins";
+    /** Room for the full pool of long image URLs, one per line. */
+    private static final int SKIN_INPUT_MAX_LENGTH = 8192;
+    private static final int SKIN_LORE_LINES = 5;
     private static final int EQUIPMENT_INFO_SLOT = 44;
     private static final Set<Integer> INVENTORY_EDIT_SLOTS = Set.of(1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16,
             17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 45, 46, 47, 48, 50, 51);
@@ -229,7 +236,8 @@ public final class GuiService implements Listener {
     private ShopGuiService shopGuiService;
     private Consumer<Player> locationsOpener;
     private final Set<UUID> explicitInventorySaves = new HashSet<>();
-    private final Map<String, String> pendingSkinUrls = new HashMap<>();
+    /** The latest skin edit per preset whose images are still being processed. */
+    private final Map<String, Object> pendingSkinUpdates = new HashMap<>();
     private final Map<UUID, WaypointSession> waypointSessions = new HashMap<>();
     private final Map<UUID, RouteActionWaypointSession> routeWaypointSessions = new HashMap<>();
     private final Map<UUID, QuestionWaypointSession> questionWaypointSessions = new HashMap<>();
@@ -546,9 +554,14 @@ public final class GuiService implements Listener {
             return;
         }
         NpcDefinition copy = source.copyAs(trimmed);
-        if (variant.hasSkinOverride())
+        if (variant.hasSkinOverride()) {
             copy.setResolvedSkin(variant.getSkinUrl(), variant.getSkinTextureValue(),
                     variant.getSkinTextureSignature());
+        } else {
+            // The new NPC keeps the look this variant had, not the whole skin pool.
+            NpcSkin worn = variant.presetSkin(source);
+            copy.setSkins(worn == null ? List.of() : List.of(worn));
+        }
         copy.setStoredSpawnpoint(variant.getStoredSpawnLocation());
         for (BehaviourEvent event : variant.getBehaviourOverrideEvents())
             copy.setBehaviourActions(event, variant.getBehaviourOverride(event));
@@ -685,14 +698,15 @@ public final class GuiService implements Listener {
         int instances = instanceRegistry.findByDefinition(definition).size();
         Inventory inventory = Bukkit.createInventory(new EditorHolder(definition.getKey()), EDITOR_SIZE,
                 UiText.manageTitle(definition.getDisplayName()));
-        inventory.setItem(EDITOR_SUMMARY_SLOT, definitionIcon(definition, List.of(
-                LegacyText.DARK_GRAY + "Key: " + definition.getKey(),
-                LegacyText.GRAY + "Variants: " + LegacyText.WHITE + instances,
-                LegacyText.GRAY + "Skin: " + LegacyText.WHITE
-                        + (definition.getSkinUrl() == null ? "Default" : "Custom"),
-                LegacyText.GRAY + "Spawn: " + LegacyText.WHITE + formatLocation(definition.getStoredSpawnpoint()), "",
-                GuiItems.hint("Click", "appearance & properties"),
-                GuiItems.danger("Shift-right-click", "delete this NPC"))));
+        inventory.setItem(EDITOR_SUMMARY_SLOT,
+                definitionIcon(definition,
+                        List.of(LegacyText.DARK_GRAY + "Key: " + definition.getKey(),
+                                LegacyText.GRAY + "Variants: " + LegacyText.WHITE + instances,
+                                LegacyText.GRAY + "Skin: " + LegacyText.WHITE + skinSummary(definition),
+                                LegacyText.GRAY + "Spawn: " + LegacyText.WHITE
+                                        + formatLocation(definition.getStoredSpawnpoint()),
+                                "", GuiItems.hint("Click", "appearance & properties"),
+                                GuiItems.danger("Shift-right-click", "delete this NPC"))));
         inventory.setItem(EDITOR_IDENTITY_HEADER_SLOT, GuiItems.sectionHeader(Material.LIGHT_BLUE_STAINED_GLASS_PANE,
                 LegacyText.AQUA, "Identity", "Name, skin, and appearance"));
         inventory.setItem(EDITOR_WORLD_HEADER_SLOT, GuiItems.sectionHeader(Material.LIME_STAINED_GLASS_PANE,
@@ -703,15 +717,8 @@ public final class GuiService implements Listener {
                 LegacyText.RED, "Combat & Items", "Fighting, gear, loot, and trades"));
         inventory.setItem(EDITOR_NAME_SLOT, item(Material.NAME_TAG, "Display Name",
                 List.of(LegacyText.WHITE + definition.getDisplayName(), "", GuiItems.hint("Click", "rename"))));
-        inventory
-                .setItem(EDITOR_SKIN_SLOT,
-                        NpcHeadUtil
-                                .applySkin(
-                                        item(Material.PLAYER_HEAD, "Skin",
-                                                List.of(LegacyText.WHITE + abbreviatedSkin(definition.getSkinUrl()), "",
-                                                        GuiItems.hint("Click", "set a URL or texture hash"),
-                                                        LegacyText.DARK_GRAY + "Enter 'default' to clear it")),
-                                        definition));
+        inventory.setItem(EDITOR_SKIN_SLOT,
+                NpcHeadUtil.applySkin(item(Material.PLAYER_HEAD, "Skin", skinLore(definition)), definition));
         inventory.setItem(EDITOR_PROPERTIES_SLOT,
                 item(Material.ARMOR_STAND, "Appearance & Properties", List.of(
                         LegacyText.GRAY + "Pose: " + LegacyText.WHITE + definition.getPose().displayName()
@@ -1992,9 +1999,7 @@ public final class GuiService implements Listener {
                 player.sendMessage(UiText.success("Renamed to '" + definition.getDisplayName() + "'."));
                 openEditor(player, definition);
             }, reopen);
-            case EDITOR_SKIN_SLOT ->
-                chatInputService.request(player, "Enter an HTTPS skin image URL, texture hash, or 'default':",
-                        value -> updateSkin(player, definition, value), reopen);
+            case EDITOR_SKIN_SLOT -> requestSkins(player, definition);
             case EDITOR_SPAWN_SLOT -> {
                 definition.setSpawnpoint(player.getLocation());
                 definitionRepository.save(definition);
@@ -4295,56 +4300,161 @@ public final class GuiService implements Listener {
         instanceRegistry.refreshDefinition(definition);
     }
 
+    private List<String> skinLore(NpcDefinition definition) {
+        List<NpcSkin> skins = definition.getSkins();
+        List<String> lore = new ArrayList<>();
+        if (skins.size() <= 1) {
+            lore.add(LegacyText.WHITE + abbreviatedSkin(definition.getSkinUrl()));
+        } else {
+            lore.add(LegacyText.WHITE + skins.size() + " skins" + LegacyText.GRAY + ", one per variant at random:");
+            int shown = Math.min(skins.size(), SKIN_LORE_LINES);
+            for (int index = 0; index < shown; index++)
+                lore.add(LegacyText.DARK_GRAY + "• " + LegacyText.GRAY + abbreviatedSkin(skins.get(index).url()));
+            if (skins.size() > shown)
+                lore.add(LegacyText.DARK_GRAY + "  and " + (skins.size() - shown) + " more");
+        }
+        lore.add("");
+        lore.add(GuiItems.hint("Click", "edit skin URLs or texture hashes"));
+        lore.add(LegacyText.DARK_GRAY + "Several skins: one per line");
+        return lore;
+    }
+
+    private static String skinSummary(NpcDefinition definition) {
+        int count = definition.getSkins().size();
+        return count == 0 ? "Default" : count == 1 ? "Custom" : count + " skins";
+    }
+
+    /**
+     * Edits the preset's skin pool in a text box, one skin per line, so long URL
+     * lists fit where chat would cut them off.
+     */
+    private void requestSkins(Player player, NpcDefinition definition) {
+        String initial = String.join("\n",
+                definition.getSkins().stream().map(NpcSkin::url).filter(java.util.Objects::nonNull).toList());
+        int maxLength = Math.max(SKIN_INPUT_MAX_LENGTH, initial.length());
+        String key = definition.getKey();
+        ActionButton save = ActionButton.builder(Component.text("Save", NamedTextColor.GREEN))
+                .action(DialogAction.customClick((view, audience) -> {
+                    if (!(audience instanceof Player submitting)
+                            || !submitting.getUniqueId().equals(player.getUniqueId()))
+                        return;
+                    String value = view.getText(SKIN_INPUT);
+                    if (value == null || value.length() > maxLength)
+                        return;
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (submitting.isOnline() && submitting.hasPermission("blockfolk.admin"))
+                            definitionRepository.find(key).ifPresent(current -> updateSkin(submitting, current, value));
+                    });
+                }, ClickCallback.Options.builder().uses(1).build())).build();
+        ActionButton cancel = ActionButton.builder(Component.text("Cancel", NamedTextColor.RED))
+                .action(DialogAction.customClick((view, audience) -> Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (player.isOnline())
+                        definitionRepository.find(key).ifPresent(current -> openEditor(player, current));
+                }), ClickCallback.Options.builder().uses(1).build())).build();
+        Dialog dialog = Dialog.create(builder -> builder.empty().base(DialogBase
+                .builder(Component.text("Skins of " + definition.getDisplayName())).canCloseWithEscape(true)
+                .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                .body(List.of(DialogBody.plainMessage(Component
+                        .text("One HTTPS skin image URL or Minecraft texture hash per line. With several skins, "
+                                + "each variant wears one of them, picked at random and kept from then on. "
+                                + "Variants with their own skin keep it. Leave empty for the default skin."))))
+                .inputs(List.of(DialogInput.text(SKIN_INPUT, Component.text("Skins")).width(400).initial(initial)
+                        .maxLength(maxLength).multiline(TextDialogInput.MultilineOptions.create(null, 160)).build()))
+                .build()).type(DialogType.confirmation(save, cancel)));
+        player.showDialog(dialog);
+    }
+
+    /**
+     * Sets the preset's skin pool from a list of URLs or texture hashes. Skins
+     * already in the pool keep their processed texture; new image URLs are sent to
+     * MineSkin first, and the pool changes once they are all back.
+     */
     private void updateSkin(Player player, NpcDefinition definition, String input) {
-        String normalized;
+        List<String> urls;
         try {
-            normalized = SkinTextureUtil.normalizeTextureUrl(input);
+            urls = SkinTextureUtil.normalizeTextureUrls(input);
         } catch (IllegalArgumentException exception) {
             player.sendMessage(UiText.error(exception.getMessage()));
             openEditor(player, definition);
             return;
         }
 
-        if (normalized == null || SkinTextureUtil.isMinecraftTextureUrl(normalized)) {
-            pendingSkinUrls.remove(definition.getKey());
-            definition.setSkinUrl(normalized);
+        Map<String, NpcSkin> known = new HashMap<>();
+        for (NpcSkin skin : definition.getSkins()) {
+            if (skin.url() != null)
+                known.putIfAbsent(skin.url(), skin);
+        }
+        List<NpcSkin> pool = urls.stream().map(url -> known.getOrDefault(url, NpcSkin.unresolved(url))).toList();
+        Map<String, CompletableFuture<ResolvedSkin>> requests = new LinkedHashMap<>();
+        for (NpcSkin skin : pool) {
+            if (skin.textureValue() == null && !SkinTextureUtil.isMinecraftTextureUrl(skin.url()))
+                requests.put(skin.url(), skinResolver.resolve(skin.url()));
+        }
+
+        String key = definition.getKey();
+        if (requests.isEmpty()) {
+            pendingSkinUpdates.remove(key);
+            definition.setSkins(pool);
             saveRefresh(definition);
-            player.sendMessage(UiText.info(normalized == null ? "Using the default skin." : "Skin updated."));
+            player.sendMessage(UiText.info(pool.isEmpty()
+                    ? "Using the default skin."
+                    : pool.size() == 1 ? "Skin updated." : "Skins updated: " + pool.size() + " skins."));
             openEditor(player, definition);
             return;
         }
 
-        player.sendMessage(UiText.info("Processing the skin image. This can take a few seconds..."));
-        pendingSkinUrls.put(definition.getKey(), normalized);
-        skinResolver.resolve(normalized).whenComplete((resolved, error) -> Bukkit.getScheduler().runTask(plugin,
-                () -> finishSkinUpdate(player, definition.getKey(), normalized, resolved, error)));
+        player.sendMessage(UiText.info((requests.size() == 1
+                ? "Processing the skin image."
+                : "Processing " + requests.size() + " skin images.") + " This can take a few seconds..."));
+        Object token = new Object();
+        pendingSkinUpdates.put(key, token);
+        CompletableFuture
+                .allOf(requests.values().stream().map(request -> request.handle((resolved, error) -> null))
+                        .toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, error) -> Bukkit.getScheduler().runTask(plugin,
+                        () -> finishSkinUpdate(player, key, token, pool, requests)));
     }
 
-    private void finishSkinUpdate(Player player, String definitionKey, String requestedUrl, ResolvedSkin resolved,
-            Throwable error) {
-        if (!requestedUrl.equals(pendingSkinUrls.get(definitionKey))) {
+    private void finishSkinUpdate(Player player, String definitionKey, Object token, List<NpcSkin> pool,
+            Map<String, CompletableFuture<ResolvedSkin>> requests) {
+        if (!pendingSkinUpdates.remove(definitionKey, token))
             return;
-        }
-        pendingSkinUrls.remove(definitionKey);
         NpcDefinition current = definitionRepository.find(definitionKey).orElse(null);
-        if (error != null) {
-            if (player.isOnline()) {
-                player.sendMessage(UiText.error(rootMessage(error)));
-                if (current != null) {
-                    openEditor(player, current);
-                }
+        List<String> failures = new ArrayList<>();
+        List<NpcSkin> processed = new ArrayList<>();
+        for (NpcSkin skin : pool) {
+            CompletableFuture<ResolvedSkin> request = requests.get(skin.url());
+            if (request == null) {
+                processed.add(skin);
+            } else if (request.state() == java.util.concurrent.Future.State.SUCCESS) {
+                // Keep the URL entered by the user for the menu and future re-resolution.
+                // The signed texture data is the part supplied by MineSkin for rendering.
+                ResolvedSkin resolved = request.resultNow();
+                processed.add(new NpcSkin(skin.url(), resolved.textureValue(), resolved.textureSignature()));
+            } else {
+                String message = rootMessage(request.exceptionNow());
+                failures.add(requests.size() == 1 ? message : abbreviatedSkin(skin.url()) + ": " + message);
             }
+        }
+        if (player.isOnline())
+            failures.forEach(failure -> player.sendMessage(UiText.error(failure)));
+        if (current == null)
+            return;
+        if (processed.isEmpty() && !pool.isEmpty()) {
+            // Nothing could be processed: the NPC keeps the skins it had.
+            if (player.isOnline())
+                openEditor(player, current);
             return;
         }
-        if (current == null) {
-            return;
-        }
-        // Keep the URL entered by the user for the menu and future re-resolution.
-        // The signed texture data is the part supplied by MineSkin for rendering.
-        current.setResolvedSkin(requestedUrl, resolved.textureValue(), resolved.textureSignature());
+        current.setSkins(processed);
         saveRefresh(current);
         if (player.isOnline()) {
-            player.sendMessage(UiText.success("Skin processed and updated."));
+            if (failures.isEmpty())
+                player.sendMessage(UiText.success(processed.size() == 1
+                        ? "Skin processed and updated."
+                        : "Skins processed and updated: " + processed.size() + " skins."));
+            else
+                player.sendMessage(UiText.warning("Saved the " + processed.size() + " skins that could be processed."));
             openEditor(player, current);
         }
     }
