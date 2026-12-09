@@ -35,6 +35,7 @@ How to maintain this file (for people and AI assistants):
 
 ### Changed
 
+- **Take Item** is now **Take from Inventory**. The tooltip explains that the NPC takes up to one stack from the nearest container or player inventory.
 - **Drop Inventory is now Give Item, which hands items to players and NPCs or drops them.** Its editor chooses the **Item** (click one in your inventory, type a name, or **Everything it carries**), the **Amount** (up to 999), and **To**: **Whoever triggered it**, **Drop on the ground**, or another role's NPC in a scene. The NPC uses matching items it carries first and creates the rest, so the recipient always gets the full amount. Before handing over, the NPC turns to the recipient and holds the item for a second. It then swings its arm and the item flies across into the recipient's inventory, or lands at their feet if it is full. NPC recipients run **On Receive Item**, and the next action waits until the item has arrived. Existing **Drop Inventory** actions keep working unchanged: they become **Everything it carries** with **Drop on the ground**, which still fills nearby containers first and drops the rest.
 
 ### Fixed

@@ -4794,7 +4794,7 @@ public final class GuiService implements Listener {
             case WAIT -> "Delays the next action for a chosen duration";
             case AI_TRIGGER -> "Lets the configured AI choose a response or action";
             case INTERACT -> "Uses nearby buttons and levers";
-            case TAKE_ITEM -> "Picks up a nearby or offered item";
+            case TAKE_ITEM -> "Takes up to one stack from the nearest container or player inventory";
             case SHOW_INVENTORY -> "Opens the NPC's inventory for the player";
             case OPEN_SHOP -> "Opens a chosen shared shop's trading screen for the player";
             case GIVE_ITEM -> "Hands an item to a player or NPC, or drops it";

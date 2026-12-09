@@ -9,8 +9,8 @@ public enum BehaviourActionType {
                             "Use Ability", true), START_NAVIGATION("Resume Route", false), STOP_NAVIGATION(
                                     "Pause Route", false), SET_WALK_SPEED("Set Walk Speed", true), MOVE_TO("Move To",
                                             true), TELEPORT_TO("Teleport To", true), WAIT("Wait", true), AI_TRIGGER(
-                                                    "AI Trigger",
-                                                    false), INTERACT("Interact", false), TAKE_ITEM("Take Item",
+                                                    "AI Trigger", false), INTERACT("Interact", false), TAKE_ITEM(
+                                                            "Take from Inventory",
                                                             false), SHOW_INVENTORY("Show Inventory", false), GIVE_ITEM(
                                                                     "Give Item",
                                                                     true), HARVEST("Harvest", false), START_SCENE(

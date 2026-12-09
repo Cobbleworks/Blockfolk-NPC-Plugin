@@ -56,7 +56,7 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 | --- | --- |
 | Dialogue & scripting | Send Dialog, Show Holo Dialog, Ask Question, Console Command, AI Trigger, Wait |
 | Movement | Set Route, Resume/Pause Route, Turn Around, Set Walk Speed, Move To, Teleport To, Follow, Unfollow |
-| World & inventory | Interact, Harvest, Take Item, Show Inventory, Give Item, Open Shop |
+| World & inventory | Interact, Harvest, Take from Inventory, Show Inventory, Give Item, Open Shop |
 | Combat | Start Combat, Change Fight Options |
 | Animation | Sleeping, Swimming, Fall Flying, Standing, Sneaking, Sitting, Wave, Jump |
 | Scenes | Start Scene, Stop Scene, Next Beat, Player Task (in scene beats only) |
@@ -64,6 +64,8 @@ Set `line-of-sight` to `false` to let NPCs notice everything in range, also thro
 **Move To** pauses the rest of its action sequence until the NPC arrives. If it cannot arrive, the sequence continues after 30 seconds.
 
 **Open Shop** opens the chosen shared [shop](./shop.md) in the vanilla trading screen for the triggering player. It does nothing on triggers without a player.
+
+**Take from Inventory** moves as much as will fit from the first non-empty slot in the nearest eligible inventory into the NPC's inventory. It checks containers such as chests and barrels up to three blocks away along each axis and players within four blocks. Any nearby player can be selected, regardless of who triggered the action. If the closest inventory is empty, the action stops there. Dropped items are collected separately through the **Item Pickup** setting.
 
 **Give Item** hands an item to someone or drops it. It opens an editor with three settings:
 
