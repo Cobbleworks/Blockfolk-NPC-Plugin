@@ -201,7 +201,9 @@ public final class GuiService implements Listener {
     private static final int SCENE_BEAT_PREVIOUS_SLOT = 18;
     private static final int SCENE_BEAT_BACK_SLOT = 22;
     private static final int SCENE_BEAT_NEXT_SLOT = 26;
-    private static final String AI_TRIGGER_PROMPT_INPUT = "ai_trigger_prompt";
+    private static final String TEXT_DIALOG_INPUT = "text_value";
+    /** Typed dialog lines and commands are capped by the chat limit. */
+    private static final int TEXT_ACTION_MAX_LENGTH = 256;
     private static final int AI_TRIGGER_PROMPT_MAX_LENGTH = 2048;
     private static final String SKIN_INPUT = "skins";
     /** Room for the full pool of long image URLs, one per line. */
@@ -220,7 +222,7 @@ public final class GuiService implements Listener {
     private final Consumer<Player> routeGuiOpener;
     private final BiConsumer<Player, String> npcRoutesOpener;
     private final RouteCreator routeCreator;
-    private final BiConsumer<Player, NpcRoute> routeEditor;
+    private final RouteEditor routeEditor;
     private final SceneRepository sceneRepository;
     private SceneNavigation sceneNavigation;
     private final LocationRepository locationRepository;
@@ -248,7 +250,7 @@ public final class GuiService implements Listener {
     public GuiService(Plugin plugin, NpcDefinitionRepository definitionRepository, RouteRepository routeRepository,
             NpcInstanceRegistry instanceRegistry, ChatInputService chatInputService, SkinResolver skinResolver,
             Consumer<Player> routeGuiOpener, BiConsumer<Player, String> npcRoutesOpener, RouteCreator routeCreator,
-            BiConsumer<Player, NpcRoute> routeEditor, SceneRepository sceneRepository,
+            RouteEditor routeEditor, SceneRepository sceneRepository,
             LocationRepository locationRepository) {
         this.plugin = plugin;
         this.definitionRepository = definitionRepository;
@@ -1162,7 +1164,7 @@ public final class GuiService implements Listener {
                 int slot = row * 9 + column + 2;
                 if (column < actions.size()) {
                     BehaviourAction action = actions.get(column);
-                    inventory.setItem(slot, actionItem(action, column));
+                    inventory.setItem(slot, actionItem(action, column, null, true));
                 }
             }
         }
@@ -1305,7 +1307,7 @@ public final class GuiService implements Listener {
         inventory.setItem(first, label);
         inventory.setItem(first + 1, addActionItem(actions.size(), MAX_ROW_ACTIONS));
         for (int column = 0; column < Math.min(7, actions.size()); column++)
-            inventory.setItem(first + column + 2, actionItem(actions.get(column), column, scene));
+            inventory.setItem(first + column + 2, actionItem(actions.get(column), column, scene, true));
     }
 
     /**
@@ -1501,7 +1503,7 @@ public final class GuiService implements Listener {
         Inventory inventory = Bukkit
                 .createInventory(
                         new BehaviourValuePickerHolder(action.key(), action.event(), action.lane(),
-                                action.actionIndex(), action.page(), pickerType, folder, valuePage),
+                                action.actionIndex(), action.page(), pickerType, folder, valuePage, action.inPlace()),
                         54, pickerTitle(pickerType, folder));
         int from = valuePage * PAGE_SIZE;
         int to = Math.min(from + PAGE_SIZE, options.size());
@@ -1520,7 +1522,7 @@ public final class GuiService implements Listener {
         if (valuePage > 0) {
             inventory.setItem(45, GuiItems.previousPage(valuePage, pages));
         }
-        inventory.setItem(49, routePickerBack(folder));
+        inventory.setItem(49, routePickerBack(folder, action.inPlace() ? "the actions" : "the action picker"));
         if (pickerType == BehaviourValuePickerType.ROUTE) {
             inventory.setItem(51,
                     item(Material.EMERALD, "Create Route", List.of(GuiItems.hint("Click", "enter its name"))));
@@ -1639,8 +1641,13 @@ public final class GuiService implements Listener {
      * Back from inside a zone group leads up a group, else to the action picker.
      */
     private static ItemStack routePickerBack(String folder) {
+        return routePickerBack(folder, "the action picker");
+    }
+
+    /** {@code topDestination}: where Back leads from the top level. */
+    private static ItemStack routePickerBack(String folder, String topDestination) {
         if (RouteBrowserModel.zoneGroup(folder).isEmpty())
-            return GuiItems.back("the action picker");
+            return GuiItems.back(topDestination);
         String parent = RouteBrowserModel.zoneGroup(RouteBrowserModel.pickerParent(folder));
         return GuiItems.back(parent.isEmpty() ? "all routes" : "the group " + parent);
     }
@@ -2564,6 +2571,10 @@ public final class GuiService implements Listener {
             actions.remove(column);
             storeActions(definition, behaviourEvent, lane, actions);
             reopen.run();
+        } else if (column < actions.size() && event.getClick() == ClickType.MIDDLE) {
+            editActionSettings(player, definition,
+                    new ActionPickerHolder(definition.getKey(), behaviourEvent, lane, column, holder.page(), true),
+                    actions.get(column));
         } else if (column < actions.size() && actions.get(column).type() == BehaviourActionType.ASK_QUESTION
                 && !event.isShiftClick()) {
             openQuestionEditor(player,
@@ -2689,6 +2700,9 @@ public final class GuiService implements Listener {
         if (slotInRow == 1) {
             if (actions.size() < MAX_ROW_ACTIONS)
                 openActionPicker(player, preset, null, lane, actions.size(), page);
+        } else if (column < actions.size() && event.getClick() == ClickType.MIDDLE) {
+            editActionSettings(player, preset, new ActionPickerHolder(preset.getKey(), null, lane, column, page, true),
+                    actions.get(column));
         } else if (column < actions.size() && actions.get(column).type() == BehaviourActionType.ASK_QUESTION
                 && !event.isShiftClick()) {
             openQuestionEditor(player, QuestionTarget.definition(preset.getKey(), null, lane, column, page));
@@ -2769,7 +2783,7 @@ public final class GuiService implements Listener {
                 RoutePoint updated = setRoutePointAction(action, type, prompt);
                 if (updated != null)
                     openWaypointActions(player, action.routeKey(), updated);
-            });
+            }, () -> openRoutePointActionPicker(player, action));
         } else if (type == BehaviourActionType.SET_ROUTE) {
             openRoutePointValuePicker(player, action, BehaviourValuePickerType.ROUTE, 0);
         } else if (type == BehaviourActionType.SET_WALK_SPEED) {
@@ -2905,7 +2919,7 @@ public final class GuiService implements Listener {
             return;
         }
         if (holder.pickerType() == BehaviourValuePickerType.ROUTE && event.isRightClick()) {
-            routeRepository.find(option.value()).ifPresent(route -> routeEditor.accept(player, route));
+            routeRepository.find(option.value()).ifPresent(route -> routeEditor.edit(player, route, null));
             return;
         }
         RoutePoint updated = setRoutePointAction(action, holder.pickerType().actionType(), option.value());
@@ -2917,14 +2931,8 @@ public final class GuiService implements Listener {
 
     private void requestRouteWaitAction(Player player, RoutePointActionPickerHolder holder) {
         chatInputService.request(player, "Enter the number of seconds to wait (decimals are allowed):", value -> {
-            String normalized;
-            try {
-                double seconds = Double.parseDouble(value.trim());
-                if (!Double.isFinite(seconds) || seconds <= 0.0 || seconds > Long.MAX_VALUE / 20.0) {
-                    throw new NumberFormatException();
-                }
-                normalized = Double.toString(seconds);
-            } catch (NullPointerException | NumberFormatException exception) {
+            String normalized = normalizeWaitSeconds(value);
+            if (normalized == null) {
                 player.sendMessage(UiText.error("Enter a positive number of seconds, for example 5 or 1.5."));
                 requestRouteWaitAction(player, holder);
                 return;
@@ -2995,6 +3003,16 @@ public final class GuiService implements Listener {
         if (type == null) {
             return;
         }
+        chooseActionValue(player, definition, holder, type);
+    }
+
+    /**
+     * Asks for the setting of a {@code type} action and stores it at the holder's
+     * slot. Editors start from the setting already there when the slot holds the
+     * same type.
+     */
+    private void chooseActionValue(Player player, NpcDefinition definition, ActionPickerHolder holder,
+            BehaviourActionType type) {
         if (type == BehaviourActionType.PLAYER_TASK) {
             if (holder.lane() != null && holder.lane().part() == ActionLaneRef.Part.BEAT && taskEditor != null)
                 requestPlayerTask(player, definition, holder);
@@ -3010,7 +3028,7 @@ public final class GuiService implements Listener {
                     return;
                 setAction(current, holder, type, prompt);
                 openBehaviourHome(player, current, holder);
-            });
+            }, () -> reopenActionPicker(player, holder));
         } else if (type == BehaviourActionType.SET_ROUTE) {
             openBehaviourValuePicker(player, definition, holder, BehaviourValuePickerType.ROUTE, 0);
         } else if (type == BehaviourActionType.START_COMBAT && holder.lane() != null && !holder.lane().isVariant()) {
@@ -3030,8 +3048,7 @@ public final class GuiService implements Listener {
                     key -> definitionRepository.find(holder.key()).ifPresent(current -> {
                         setAction(current, holder, type, key);
                         openBehaviourHome(player, current, holder);
-                    }), p -> definitionRepository.find(holder.key()).ifPresent(current -> openActionPicker(p, current,
-                            holder.event(), holder.lane(), holder.actionIndex(), holder.page())));
+                    }), p -> reopenActionPicker(p, holder));
         } else if (type == BehaviourActionType.CHANGE_FIGHT_OPTIONS) {
             requestFightOptionsAction(player, definition, holder);
         } else if (type == BehaviourActionType.GIVE_ITEM) {
@@ -3040,8 +3057,7 @@ public final class GuiService implements Listener {
             shopGuiService.selectShop(player, key -> definitionRepository.find(holder.key()).ifPresent(current -> {
                 setAction(current, holder, type, key);
                 openBehaviourHome(player, current, holder);
-            }), p -> definitionRepository.find(holder.key()).ifPresent(current -> openActionPicker(p, current,
-                    holder.event(), holder.lane(), holder.actionIndex(), holder.page())));
+            }), p -> reopenActionPicker(p, holder));
         } else if (!type.requiresValue()) {
             setAction(definition, holder, type, null);
             openBehaviourHome(player, definition, holder);
@@ -3054,21 +3070,23 @@ public final class GuiService implements Listener {
         }
     }
 
+    /**
+     * Back out of choosing an action's setting: to the action picker, or to the row
+     * when the setting was edited in place.
+     */
     private void reopenActionPicker(Player player, ActionPickerHolder holder) {
-        definitionRepository.find(holder.key()).ifPresentOrElse(current -> openActionPicker(player, current,
-                holder.event(), holder.lane(), holder.actionIndex(), holder.page()), () -> openMain(player));
+        definitionRepository.find(holder.key()).ifPresentOrElse(current -> {
+            if (holder.inPlace())
+                openBehaviourHome(player, current, holder);
+            else
+                openActionPicker(player, current, holder.event(), holder.lane(), holder.actionIndex(), holder.page());
+        }, () -> openMain(player));
     }
 
     private void requestWaitAction(Player player, NpcDefinition definition, ActionPickerHolder holder) {
         chatInputService.request(player, "Enter the number of seconds to wait (decimals are allowed):", value -> {
-            String normalized;
-            try {
-                double seconds = Double.parseDouble(value.trim());
-                if (!Double.isFinite(seconds) || seconds <= 0.0 || seconds > Long.MAX_VALUE / 20.0) {
-                    throw new NumberFormatException();
-                }
-                normalized = Double.toString(seconds);
-            } catch (NullPointerException | NumberFormatException exception) {
+            String normalized = normalizeWaitSeconds(value);
+            if (normalized == null) {
                 player.sendMessage(UiText.error("Enter a positive number of seconds, for example 5 or 1.5."));
                 requestWaitAction(player, definition, holder);
                 return;
@@ -3096,34 +3114,181 @@ public final class GuiService implements Listener {
     }
 
     private void requestAiTriggerPrompt(Player player, List<BehaviourAction> actions, int index,
-            Consumer<String> onSave) {
+            Consumer<String> onSave, Runnable onCancel) {
         String initial = index < actions.size() && actions.get(index).type() == BehaviourActionType.AI_TRIGGER
                 && actions.get(index).value() != null ? actions.get(index).value() : "";
+        showTextDialog(player, "AI Trigger Prompt",
+                "Optional guidance for this AI trigger. Leave empty to use the event context.", "Prompt", initial,
+                AI_TRIGGER_PROMPT_MAX_LENGTH, true, onSave, onCancel);
+    }
+
+    /**
+     * A dialog with one text box that starts with {@code initial}. Save hands the
+     * text to {@code onSave}; Cancel runs {@code onCancel}. Longer stored text than
+     * {@code maxLength} still fits, so editing never cuts it off.
+     */
+    private void showTextDialog(Player player, String title, String body, String label, String initial,
+            int maxLength, boolean multiline, Consumer<String> onSave, Runnable onCancel) {
+        int limit = Math.max(maxLength, initial.length());
         ActionButton save = ActionButton.builder(Component.text("Save", NamedTextColor.GREEN))
                 .action(DialogAction.customClick((view, audience) -> {
                     if (!(audience instanceof Player submitting)
                             || !submitting.getUniqueId().equals(player.getUniqueId()))
                         return;
-                    String prompt = view.getText(AI_TRIGGER_PROMPT_INPUT);
-                    if (prompt == null || prompt.length() > Math.max(AI_TRIGGER_PROMPT_MAX_LENGTH, initial.length()))
+                    String text = view.getText(TEXT_DIALOG_INPUT);
+                    if (text == null || text.length() > limit)
                         return;
                     Bukkit.getScheduler().runTask(plugin, () -> {
                         if (submitting.isOnline() && submitting.hasPermission("blockfolk.admin"))
-                            onSave.accept(prompt);
+                            onSave.accept(text);
                     });
                 }, ClickCallback.Options.builder().uses(1).build())).build();
-        ActionButton cancel = ActionButton.builder(Component.text("Cancel", NamedTextColor.RED)).build();
+        ActionButton.Builder cancelBuilder = ActionButton.builder(Component.text("Cancel", NamedTextColor.RED));
+        if (onCancel != null)
+            cancelBuilder = cancelBuilder.action(DialogAction.customClick((view, audience) -> {
+                if (audience instanceof Player cancelling && cancelling.getUniqueId().equals(player.getUniqueId()))
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        if (cancelling.isOnline())
+                            onCancel.run();
+                    });
+            }, ClickCallback.Options.builder().uses(1).build()));
+        TextDialogInput.Builder input = DialogInput.text(TEXT_DIALOG_INPUT, Component.text(label)).width(400)
+                .initial(initial).maxLength(limit);
+        if (multiline)
+            input = input.multiline(TextDialogInput.MultilineOptions.create(null, 160));
+        TextDialogInput textBox = input.build();
+        ActionButton cancel = cancelBuilder.build();
         Dialog dialog = Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text("AI Trigger Prompt")).canCloseWithEscape(true)
+                .base(DialogBase.builder(Component.text(title)).canCloseWithEscape(true)
                         .afterAction(DialogBase.DialogAfterAction.CLOSE)
-                        .body(List.of(DialogBody.plainMessage(Component
-                                .text("Optional guidance for this AI trigger. Leave empty to use the event context."))))
-                        .inputs(List.of(DialogInput.text(AI_TRIGGER_PROMPT_INPUT, Component.text("Prompt")).width(400)
-                                .initial(initial).maxLength(Math.max(AI_TRIGGER_PROMPT_MAX_LENGTH, initial.length()))
-                                .multiline(TextDialogInput.MultilineOptions.create(null, 160)).build()))
-                        .build())
+                        .body(List.of(DialogBody.plainMessage(Component.text(body)))).inputs(List.of(textBox)).build())
                 .type(DialogType.confirmation(save, cancel)));
+        player.closeInventory();
         player.showDialog(dialog);
+    }
+
+    /**
+     * Whether a middle-click can change the action's settings without replacing
+     * it. Start Combat only has a target inside a scene's own rows.
+     */
+    private static boolean hasEditableSettings(BehaviourActionType type, boolean sceneRow) {
+        return switch (type) {
+            case ASK_QUESTION, AI_TRIGGER -> true;
+            case START_COMBAT -> sceneRow;
+            default -> type.requiresValue();
+        };
+    }
+
+    /** The middle-click hint of an action item, or null when it has none. */
+    private String editSettingsHint(BehaviourAction action, boolean sceneRow) {
+        if (!hasEditableSettings(action.type(), sceneRow))
+            return null;
+        return switch (action.type()) {
+            // Left-click already edits these.
+            case ASK_QUESTION, PLAYER_TASK -> null;
+            case SEND_DIALOG, SHOW_HOLO_DIALOG -> "edit the text";
+            case RUN_CONSOLE_COMMAND -> "edit the command";
+            case AI_TRIGGER -> "edit the prompt";
+            case WAIT -> "change the time";
+            case SET_ROUTE -> setRouteTarget(action)
+                    .map(route -> route.isZone() ? "edit the zone in the world" : "edit the route in the world")
+                    .orElse("choose another route");
+            case MOVE_TO, TELEPORT_TO -> "pick another spot";
+            case SET_WALK_SPEED -> "change the speed";
+            case START_COMBAT -> "change the target";
+            case CHANGE_FIGHT_OPTIONS -> "edit the fight options";
+            case USE_ABILITY -> "choose another ability";
+            case GIVE_ITEM -> "edit what it gives";
+            case OPEN_SHOP -> "choose another shop";
+            case START_SCENE, STOP_SCENE -> "choose another scene";
+            default -> "edit settings";
+        };
+    }
+
+    /**
+     * Middle-click on an action of a behaviour or scene row: changes its settings,
+     * starting from the current ones, without picking the action again. Backing out
+     * leaves it as it was and returns to the row. Set Route edits the chosen route
+     * or zone in the world instead. Does nothing for actions without settings.
+     */
+    private void editActionSettings(Player player, NpcDefinition definition, ActionPickerHolder holder,
+            BehaviourAction action) {
+        ActionLaneRef lane = holder.lane();
+        boolean sceneRow = lane != null && !lane.isVariant();
+        BehaviourActionType type = action.type();
+        if (!hasEditableSettings(type, sceneRow))
+            return;
+        switch (type) {
+            case ASK_QUESTION -> openQuestionEditor(player, QuestionTarget.definition(holder.key(), holder.event(),
+                    lane, holder.actionIndex(), holder.page()));
+            case SET_ROUTE -> {
+                NpcRoute route = setRouteTarget(action).orElse(null);
+                if (route != null) {
+                    player.closeInventory();
+                    routeEditor.edit(player, route, p -> reopenActionPicker(p, holder));
+                } else {
+                    player.sendMessage(UiText.warning("That route no longer exists. Choose another one."));
+                    openBehaviourValuePicker(player, definition, holder, BehaviourValuePickerType.ROUTE, 0);
+                }
+            }
+            case SEND_DIALOG, SHOW_HOLO_DIALOG, RUN_CONSOLE_COMMAND -> editTextAction(player, holder, action);
+            case WAIT -> editWaitAction(player, holder, action.value());
+            default -> chooseActionValue(player, definition, holder, type);
+        }
+    }
+
+    /** The route or zone a Set Route walks, if it still exists. */
+    private java.util.Optional<NpcRoute> setRouteTarget(BehaviourAction action) {
+        return action.value() == null ? java.util.Optional.empty() : routeRepository.find(action.value());
+    }
+
+    /** Edits a dialog line or command in a text box that starts with it. */
+    private void editTextAction(Player player, ActionPickerHolder holder, BehaviourAction action) {
+        String initial = action.value() == null ? "" : action.value();
+        showTextDialog(player, action.type().displayName(), valuePrompt(action.type()),
+                action.type() == BehaviourActionType.RUN_CONSOLE_COMMAND ? "Command" : "Text", initial,
+                TEXT_ACTION_MAX_LENGTH, false, text -> {
+                    NpcDefinition current = definitionRepository.find(holder.key()).orElse(null);
+                    if (current == null)
+                        return;
+                    if (text.isBlank()) {
+                        player.sendMessage(UiText.error("Enter some text, or remove the action with a right-click."));
+                        editTextAction(player, holder, action);
+                        return;
+                    }
+                    setAction(current, holder, action.type(), text);
+                    openBehaviourHome(player, current, holder);
+                }, () -> reopenActionPicker(player, holder));
+    }
+
+    /** Edits a Wait's seconds in a text box that starts with them. */
+    private void editWaitAction(Player player, ActionPickerHolder holder, String seconds) {
+        showTextDialog(player, "Wait", "How many seconds to wait. Decimals are allowed, for example 1.5.", "Seconds",
+                seconds == null ? "" : seconds, 32, false, text -> {
+                    NpcDefinition current = definitionRepository.find(holder.key()).orElse(null);
+                    if (current == null)
+                        return;
+                    String normalized = normalizeWaitSeconds(text);
+                    if (normalized == null) {
+                        player.sendMessage(UiText.error("Enter a positive number of seconds, for example 5 or 1.5."));
+                        editWaitAction(player, holder, text);
+                        return;
+                    }
+                    setAction(current, holder, BehaviourActionType.WAIT, normalized);
+                    openBehaviourHome(player, current, holder);
+                }, () -> reopenActionPicker(player, holder));
+    }
+
+    /** A Wait's stored seconds, or null when {@code value} is not a usable time. */
+    private static String normalizeWaitSeconds(String value) {
+        try {
+            double seconds = Double.parseDouble(value.trim());
+            if (!Double.isFinite(seconds) || seconds <= 0.0 || seconds > Long.MAX_VALUE / 20.0)
+                return null;
+            return Double.toString(seconds);
+        } catch (NullPointerException | NumberFormatException exception) {
+            return null;
+        }
     }
 
     /**
@@ -3136,7 +3301,8 @@ public final class GuiService implements Listener {
                 && actions.get(holder.actionIndex()).type() == BehaviourActionType.PLAYER_TASK
                         ? PlayerTask.fromStored(actions.get(holder.actionIndex()).value())
                         : PlayerTask.defaults();
-        setAction(definition, holder, BehaviourActionType.PLAYER_TASK, task.storedValue());
+        if (!holder.inPlace())
+            setAction(definition, holder, BehaviourActionType.PLAYER_TASK, task.storedValue());
         openPlayerTask(player, holder, task);
     }
 
@@ -3152,7 +3318,10 @@ public final class GuiService implements Listener {
         List<BehaviourAction> actions = actionsFor(definition, holder.event(), holder.lane());
         FightOptions options = fightOptionsForAction(actions, holder.actionIndex(),
                 FightOptions.from(definition.getCombatProfile()));
-        setAction(definition, holder, BehaviourActionType.CHANGE_FIGHT_OPTIONS, options.storedValue());
+        // Editing in place: the action is already there, and saving it unchanged
+        // would give a variant its own row just for looking.
+        if (!holder.inPlace())
+            setAction(definition, holder, BehaviourActionType.CHANGE_FIGHT_OPTIONS, options.storedValue());
         openFightOptionsAction(player, FightOptionsActionHolder.definition(holder, options));
     }
 
@@ -3184,7 +3353,8 @@ public final class GuiService implements Listener {
 
     private void requestGiveItem(Player player, NpcDefinition definition, ActionPickerHolder holder) {
         GiveItem give = giveItemForAction(actionsFor(definition, holder.event(), holder.lane()), holder.actionIndex());
-        setAction(definition, holder, BehaviourActionType.GIVE_ITEM, give.storedValue());
+        if (!holder.inPlace())
+            setAction(definition, holder, BehaviourActionType.GIVE_ITEM, give.storedValue());
         ActionLaneRef lane = holder.lane();
         giveItemEditor.edit(player, give, lane == null ? null : lane.sceneKey(), lane == null ? null : lane.roleId(),
                 updated -> definitionRepository.find(holder.key()).ifPresent(
@@ -3400,8 +3570,7 @@ public final class GuiService implements Listener {
         NpcDefinition definition = definitionRepository.find(session.action().key()).orElse(null);
         player.sendMessage(UiText.warning("Waypoint selection cancelled."));
         if (definition != null) {
-            Bukkit.getScheduler().runTask(plugin, () -> openActionPicker(player, definition, session.action().event(),
-                    session.action().lane(), session.action().actionIndex(), session.action().page()));
+            Bukkit.getScheduler().runTask(plugin, () -> reopenActionPicker(player, session.action()));
         }
     }
 
@@ -3712,7 +3881,7 @@ public final class GuiService implements Listener {
             return;
         }
         ActionPickerHolder action = new ActionPickerHolder(holder.key(), holder.event(), holder.lane(),
-                holder.actionIndex(), holder.behaviourPage());
+                holder.actionIndex(), holder.behaviourPage(), holder.inPlace());
         int slot = event.getRawSlot();
         if (slot == 45) {
             openBehaviourValuePicker(player, definition, action, holder.pickerType(), holder.folder(),
@@ -3725,8 +3894,7 @@ public final class GuiService implements Listener {
                         RouteBrowserModel.pickerParent(holder.folder()), 0);
                 return;
             }
-            openActionPicker(player, definition, holder.event(), holder.lane(), holder.actionIndex(),
-                    holder.behaviourPage());
+            reopenActionPicker(player, action);
             return;
         }
         if (slot == 53) {
@@ -3767,7 +3935,7 @@ public final class GuiService implements Listener {
             return;
         }
         if (holder.pickerType() == BehaviourValuePickerType.ROUTE && event.isRightClick()) {
-            routeRepository.find(option.value()).ifPresent(route -> routeEditor.accept(player, route));
+            routeRepository.find(option.value()).ifPresent(route -> routeEditor.edit(player, route, null));
             return;
         }
         setAction(definition, action, holder.pickerType().actionType(), option.value());
@@ -3991,7 +4159,7 @@ public final class GuiService implements Listener {
             requestAiTriggerPrompt(player, actions, holder.actionIndex(), prompt -> {
                 setQuestionBranchAction(holder, new BehaviourAction(type, prompt));
                 openAfterQuestionBranchPicker(player, holder);
-            });
+            }, () -> openQuestionBranchPicker(player, holder.target(), holder.optionIndex(), holder.actionIndex()));
             return;
         }
         if (type == BehaviourActionType.GIVE_ITEM) {
@@ -4104,7 +4272,7 @@ public final class GuiService implements Listener {
             return;
         }
         if (event.isRightClick()) {
-            routeRepository.find(option.value()).ifPresent(route -> routeEditor.accept(player, route));
+            routeRepository.find(option.value()).ifPresent(route -> routeEditor.edit(player, route, null));
             return;
         }
         setQuestionBranchAction(holder.action(), new BehaviourAction(BehaviourActionType.SET_ROUTE, option.value()));
@@ -4729,11 +4897,18 @@ public final class GuiService implements Listener {
     }
 
     private ItemStack actionItem(BehaviourAction action, int index) {
-        return actionItem(action, index, null);
+        return actionItem(action, index, null, false);
     }
 
-    private ItemStack actionItem(BehaviourAction action, int index, Scene scene) {
+    /**
+     * {@code scene}: the scene a scene row belongs to, else null.
+     * {@code middleClickEdit}: the row lets a middle-click edit the settings.
+     */
+    private ItemStack actionItem(BehaviourAction action, int index, Scene scene, boolean middleClickEdit) {
         List<String> lore = new ArrayList<>(List.of(LegacyText.WHITE + actionValueDisplay(action, scene), ""));
+        String editHint = middleClickEdit ? editSettingsHint(action, scene != null) : null;
+        if (editHint != null)
+            lore.add(GuiItems.hint("Middle-click", editHint));
         if (action.type() == BehaviourActionType.ASK_QUESTION) {
             lore.add(GuiItems.hint("Left-click", "edit question"));
             lore.add(GuiItems.hint("Shift-left-click", "replace"));
@@ -5002,8 +5177,16 @@ public final class GuiService implements Listener {
     private record SceneBeatHolder(String sceneKey, String roleId, String beatId) implements GuiHolder {
     }
 
-    private record ActionPickerHolder(String key, BehaviourEvent event, ActionLaneRef lane, int actionIndex,
-            int page) implements GuiHolder {
+    /**
+     * One action of a behaviour or scene row. {@code inPlace}: its settings are
+     * being edited with a middle-click, so backing out returns to the row instead
+     * of to the action picker.
+     */
+    private record ActionPickerHolder(String key, BehaviourEvent event, ActionLaneRef lane, int actionIndex, int page,
+            boolean inPlace) implements GuiHolder {
+        ActionPickerHolder(String key, BehaviourEvent event, ActionLaneRef lane, int actionIndex, int page) {
+            this(key, event, lane, actionIndex, page, false);
+        }
     }
 
     private interface WaypointToolSession {
@@ -5049,7 +5232,8 @@ public final class GuiService implements Listener {
     }
 
     private record BehaviourValuePickerHolder(String key, BehaviourEvent event, ActionLaneRef lane, int actionIndex,
-            int behaviourPage, BehaviourValuePickerType pickerType, String folder, int valuePage) implements GuiHolder {
+            int behaviourPage, BehaviourValuePickerType pickerType, String folder, int valuePage,
+            boolean inPlace) implements GuiHolder {
     }
 
     private record QuestionTarget(String definitionKey, BehaviourEvent event, ActionLaneRef lane, String routeKey,
@@ -5082,6 +5266,15 @@ public final class GuiService implements Listener {
     private record BehaviourPickerOption(String value, String label, ItemStack icon, List<String> lore,
             boolean folder) {
 
+    }
+
+    @FunctionalInterface
+    public interface RouteEditor {
+        /**
+         * Starts editing {@code route} in the world; {@code onFinished} runs when the
+         * player is done (null opens the Routes menu).
+         */
+        void edit(Player player, NpcRoute route, Consumer<Player> onFinished);
     }
 
     @FunctionalInterface

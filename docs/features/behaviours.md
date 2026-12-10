@@ -86,7 +86,21 @@ The NPC first uses matching items from its own inventory and creates whatever it
 
 Everything collected goes into the NPC's inventory. Crop drops that do not fit fall nearby.
 
-Left-click an action to replace it and right-click to remove it. Shift-left-click an event row to copy it; shift-right-click another compatible row to paste.
+Left-click an action to replace it and right-click to remove it. Middle-click an action to change its settings without picking it again; each action's tooltip says what middle-click does:
+
+| Action | Middle-click |
+| --- | --- |
+| Send Dialog, Show Holo Dialog, Run Console Command, Wait, AI Trigger | opens a text box that already holds the current text, command, seconds, or prompt |
+| Give Item, Change Fight Options, Player Task | opens its editor with the current settings |
+| Set Route | gives you the route wand to edit that route or zone in the world; drop the wand to return to the actions |
+| Move To, Teleport To | gives you the selector compass to pick another spot |
+| Set Walk Speed, Use Ability, Open Shop, Start Scene, Stop Scene | opens the list to choose another speed, ability, shop, or scene |
+| Start Combat (scene rows only) | opens the list to choose another target |
+| Ask Question | opens the question editor, like left-click |
+
+Back or Cancel leaves the action unchanged and returns to its row. Actions without settings, such as poses, ignore middle-click. Middle-click works in event rows, variant rows, and scene rows; waypoint actions and question answers still use left-click to replace.
+
+Shift-left-click an event row to copy it; shift-right-click another compatible row to paste.
 
 <div class="screenshot-grid">
   <img src="../screenshots/screenshot-behaviour-menu.jpeg" alt="NPC event behaviour editor">

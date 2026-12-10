@@ -1198,7 +1198,11 @@ public final class RouteGuiService implements Listener {
         beginEditing(player, route, null);
     }
 
-    private void beginEditing(Player player, NpcRoute route, Consumer<Player> onFinished) {
+    /**
+     * Gives the player the route wand for {@code route}; dropping it runs
+     * {@code onFinished}, or opens the Routes menu when that is null.
+     */
+    public void beginEditing(Player player, NpcRoute route, Consumer<Player> onFinished) {
         finishEditing(player, false);
         UUID token = UUID.randomUUID();
         editSessions.put(player.getUniqueId(), new EditSession(route.getKey(), token, onFinished));
