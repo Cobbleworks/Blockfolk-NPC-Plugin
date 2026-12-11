@@ -41,7 +41,7 @@ A variant is the same character in another place. It shares its identity with th
 | **Label** | A name only administrators see, such as "North Gate", shown in the variant list instead of "Variant 2". |
 | **Skin** | Its own skin URL or texture hash. Shift-right-click the Skin button, or enter `inherit`, to use the preset's skin again. When the preset has several skins, a variant without its own shows which one it wears, such as **From preset (skin 2 of 3)**. |
 | **Spawn Point** | Where it stands after restarts and combat respawns. Every variant has its own. |
-| **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
+| **Behaviour** | Its own actions for chosen events, such as a different **On Right-Click** in the village than in the jungle, or an event the preset does not use at all, such as a greeting **On Player Approach** for one market stall only. Events it does not override keep running the preset's actions. To walk a different route here, give the variant its own row with another **Set Route**. |
 | **AI Character** | Its own text for any of the five AI Character sections, such as local knowledge about the village. Only available while the preset's AI Behaviour is on. |
 
 ![Mira’s two spawned variants, with the main variant marked in the list](../screenshots/screenshot-npc-variants.jpeg)
@@ -76,7 +76,7 @@ Open **Behaviour** in the variant editor to see the same event rows as the prese
 - or simply edit, add, or remove an action: the row becomes the variant's own first;
 - right-click the header of an own row (it glints) to use the preset's actions again.
 
-An own row replaces the preset's row for that event completely; it is not merged with it. An own row with no actions makes the variant do nothing on that event, for example no shop on right-click in one place. Later changes to the preset's row do not reach an own row. Scene reactions still take priority while the variant plays a scene role.
+Events the preset leaves empty show **Preset does nothing here**: adding an action gives the variant a reaction only it has, while the preset's other variants keep ignoring that event. An own row replaces the preset's row for that event completely; it is not merged with it. An own row with no actions makes the variant do nothing on that event, for example no shop on right-click in one place. Later changes to the preset's row do not reach an own row. Scene reactions still take priority while the variant plays a scene role.
 
 ![The East Stall variant overrides On Player Approach and inherits the other event rows](../screenshots/screenshot-variant-behaviour.jpeg)
 

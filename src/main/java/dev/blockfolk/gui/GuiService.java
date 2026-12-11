@@ -1139,13 +1139,23 @@ public final class GuiService implements Listener {
             List<String> intro = new ArrayList<>();
             boolean own = variant != null && variant.hasBehaviourOverride(behaviourEvent);
             if (variant != null) {
-                if (own) {
+                // An event the preset leaves empty is one only this variant reacts to.
+                boolean presetActs = !definition.getBehaviourActions(behaviourEvent).isEmpty();
+                if (own && presetActs) {
                     intro.add(LegacyText.AQUA + "Own actions" + LegacyText.GRAY + " — replace the preset's");
                     if (actions.isEmpty())
                         intro.add(LegacyText.GRAY + "Does nothing here");
-                } else {
+                } else if (own) {
+                    intro.add(LegacyText.AQUA + "Own actions" + LegacyText.GRAY + " — only this variant");
+                    if (actions.isEmpty())
+                        intro.add(LegacyText.GRAY + "No actions yet");
+                } else if (presetActs) {
                     intro.add(LegacyText.WHITE + "From preset");
                     intro.add(LegacyText.DARK_GRAY + "Editing an action gives this variant its own row");
+                } else {
+                    intro.add(LegacyText.WHITE + "Preset does nothing here");
+                    intro.add(LegacyText.DARK_GRAY + "Add an action to react to this event");
+                    intro.add(LegacyText.DARK_GRAY + "with this variant only");
                 }
             }
             intro.add(LegacyText.GRAY + "Actions run from left to right");
