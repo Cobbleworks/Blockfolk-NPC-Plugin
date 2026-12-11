@@ -245,10 +245,10 @@ class NpcSpecialAttackServiceTest {
             return true;
         }, victim -> {
         });
-        nearby = List.of(target.entity);
         SpecialAttackOptions options = SpecialAttackOptions.disabled();
         assertEquals(-1, local.useAbility(instanceId, npc.entity, null, "dash", options, victim -> true, 0));
         assertTrue(landings.isEmpty());
+        nearby = List.of(target.entity);
         assertEquals(0, local.useAbility(instanceId, npc.entity, null, "blink", options, victim -> true, 0));
         assertEquals(1, landings.size());
         assertTrue(landings.getFirst().distanceSquared(npc.entity.getLocation()) <= 16);
@@ -283,6 +283,25 @@ class NpcSpecialAttackServiceTest {
         assertFalse(service.isCasting(instanceId));
         assertEquals(20, service.useAbility(instanceId, npc.entity, target.entity, "lightning_mark", options,
                 victim -> true, 21), "scripted casts ignore the cooldown");
+    }
+
+    @Test
+    void scriptedAbilityWithoutValidTargetFallsBackToNearestEntityForItsEffect() {
+        var options = SpecialAttackOptions.disabled();
+        Actor animal = new Actor(5);
+        Actor farther = new Actor(9);
+        nearby = List.of(npc.entity, farther.entity, animal.entity);
+        // The opponent is out of range and nothing nearby may be attacked, yet the scene still shows the cast.
+        Actor opponent = new Actor(40);
+        assertEquals(20, service.useAbility(instanceId, npc.entity, opponent.entity, "lightning_mark", options,
+                victim -> false, 0));
+        assertTrue(service.isCasting(instanceId));
+        assertTrue(service.tick(instanceId, npc.entity, null, options, victim -> false, 20));
+        assertFalse(service.isCasting(instanceId));
+        assertEquals(1, lightningEffects);
+        assertTrue(particlePositions.stream().anyMatch(location -> Math.abs(location.getX() - 5) < 2.5));
+        assertEquals(20, animal.health, "a stand-in that may not be hit only shows the effect");
+        assertEquals(20, farther.health);
     }
 
     @Test

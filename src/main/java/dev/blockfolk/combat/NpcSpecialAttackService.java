@@ -1,6 +1,7 @@
 package dev.blockfolk.combat;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
@@ -16,13 +17,16 @@ import java.util.function.Supplier;
 
 import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent.DamageCause;
 import org.bukkit.potion.PotionEffect;
@@ -46,6 +50,8 @@ public final class NpcSpecialAttackService {
     private static final int MAX_ZONES = 4;
     /** Dashes stop this far in front of their target. */
     private static final double DASH_STOP_DISTANCE = 1.5;
+    /** How far a scripted cast looks for a stand-in target when it has no valid one. */
+    private static final double FALLBACK_TARGET_RADIUS = 32;
 
     private final Map<UUID, SpecialAttackScheduler> schedulers = new HashMap<>();
     private final Map<UUID, Cast> casts = new HashMap<>();
@@ -101,7 +107,9 @@ public final class NpcSpecialAttackService {
                 }
             } else {
                 casts.remove(instanceId);
-                if (castTarget == null || (canHit.test(castTarget) && npc.hasLineOfSight(castTarget)))
+                // Scripted casts always land; damage is still limited to victims that may be hit.
+                if (castTarget == null || cast.scripted()
+                        || (canHit.test(castTarget) && npc.hasLineOfSight(castTarget)))
                     execute(instanceId, npc, castTarget, cast, canHit, tick);
             }
             return true;
@@ -122,7 +130,9 @@ public final class NpcSpecialAttackService {
     /**
      * Explicit casts do not require random assignment, active combat, minimum
      * range, trigger conditions, or a finished cooldown. Returns delay, or -1 if
-     * unavailable.
+     * unavailable. An ability that needs a target but has no valid one in range
+     * falls back to the nearest living entity, so scenes can still show its
+     * effect; that stand-in is only damaged if it may be hit anyway.
      */
     public int useAbility(UUID instanceId, LivingEntity npc, LivingEntity target, String key,
             SpecialAttackOptions options, Predicate<LivingEntity> canHit, long tick) {
@@ -136,12 +146,31 @@ public final class NpcSpecialAttackService {
                         || npc.getLocation().distanceSquared(target.getLocation()) > attack.range() * attack.range()))
             target = null;
         if (needsTarget && target == null)
+            target = nearestStandInTarget(npc);
+        if (needsTarget && target == null)
             return -1;
         // Scripted casts ignore the cooldown but still start it for automatic casts.
         schedulers.computeIfAbsent(instanceId, ignored -> new SpecialAttackScheduler(tick, options)).markUsed(attack,
                 tick);
         begin(instanceId, npc, target, attack, canHit, tick, true);
         return attack.delayTicks();
+    }
+
+    /**
+     * Nearest NPC, animal or mob around the caster, ignoring who it may attack.
+     * Players are only chosen when nothing else is around, and visible entities
+     * win over hidden ones.
+     */
+    private static LivingEntity nearestStandInTarget(LivingEntity npc) {
+        Location from = npc.getLocation();
+        return from.getNearbyLivingEntities(FALLBACK_TARGET_RADIUS).stream()
+                .filter(candidate -> !candidate.equals(npc) && candidate.isValid() && !candidate.isDead()
+                        && candidate.getWorld() == npc.getWorld() && !(candidate instanceof ArmorStand)
+                        && !(candidate instanceof Player player && player.getGameMode() == GameMode.SPECTATOR))
+                .min(Comparator.<LivingEntity, Boolean>comparing(Player.class::isInstance)
+                        .thenComparing(candidate -> !npc.hasLineOfSight(candidate))
+                        .thenComparingDouble(candidate -> candidate.getLocation().distanceSquared(from)))
+                .orElse(null);
     }
 
     private void begin(UUID id, LivingEntity npc, LivingEntity target, FighterAttack attack,
