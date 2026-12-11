@@ -93,4 +93,13 @@ class PlayerTaskTest {
         assertTrue(PlayerTask.exactItemData("wheat").isEmpty());
         assertTrue(loaded.isComplete());
     }
+
+    @Test
+    void onlyDefeatTasksNamingAnNpcCountAnyDeath() {
+        assertTrue(new PlayerTask(PlayerTask.Kind.KILL, "npc:guard", null, 1, 3, null).defeatsNpc());
+        assertTrue(new PlayerTask(PlayerTask.Kind.KILL, "role:bandit", null, 1, 3, null).defeatsNpc());
+        assertFalse(new PlayerTask(PlayerTask.Kind.KILL, "zombie", null, 1, 3, null).defeatsNpc());
+        assertFalse(new PlayerTask(PlayerTask.Kind.KILL, null, null, 1, 3, null).defeatsNpc());
+        assertFalse(new PlayerTask(PlayerTask.Kind.TALK, null, "npc:guard", 1, 3, null).defeatsNpc());
+    }
 }

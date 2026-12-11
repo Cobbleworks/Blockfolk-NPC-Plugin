@@ -240,26 +240,32 @@ public final class SceneTaskService implements Listener {
         refreshSidebar(player);
     }
 
+    /** {@code player} is null when the task's player is offline or not found yet. */
     private void complete(ActiveTask task, Player player) {
         if (!tasks.remove(task))
             return;
         runs.computeIfAbsent(task.run, ignored -> new RunState()).completed.add(task.key);
-        player.sendMessage(Component.text("Task complete: ", NamedTextColor.GREEN, TextDecoration.BOLD)
-                .append(Component.text(task.description, NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
-        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.2f);
-        refreshSidebar(player);
+        if (player != null) {
+            player.sendMessage(Component.text("Task complete: ", NamedTextColor.GREEN, TextDecoration.BOLD).append(
+                    Component.text(task.description, NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
+            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.2f);
+            refreshSidebar(player);
+        }
         List<Waiter> waiters = List.copyOf(task.waiters);
         task.waiters.clear();
         // A tick later, so the event that finished the task is handled first.
         Bukkit.getScheduler().runTask(plugin, () -> waiters.forEach(waiter -> waiter.continuation().accept(player)));
     }
 
+    /** {@code player} is null when the task's player is offline or not found yet. */
     private void progress(ActiveTask task, Player player, int amount) {
         task.progress = Math.min(task.task.amount(), task.progress + amount);
         if (task.progress >= task.task.amount()) {
             complete(task, player);
             return;
         }
+        if (player == null)
+            return;
         player.sendActionBar(Component.text(task.description + " ", NamedTextColor.WHITE)
                 .append(Component.text(task.progress + "/" + task.task.amount(), NamedTextColor.GOLD)));
         player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.4f, 1.4f);
@@ -300,13 +306,19 @@ public final class SceneTaskService implements Listener {
 
     // ---------------------------------------------------------------- events
 
+    /**
+     * Mobs count when the task's player kills them. An NPC the task names counts
+     * however it dies: it may be gone for good, and the task could never be done.
+     */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onKill(EntityDeathEvent event) {
         Player killer = event.getEntity().getKiller();
-        if (killer == null)
-            return;
-        for (ActiveTask task : tasksOf(killer)) {
-            if (task.task.kind() == PlayerTask.Kind.KILL && killCounts(task, event.getEntity()))
+        for (ActiveTask task : List.copyOf(tasks)) {
+            if (task.task.kind() != PlayerTask.Kind.KILL || !killCounts(task, event.getEntity()))
+                continue;
+            if (task.task.defeatsNpc())
+                progress(task, task.playerId == null ? null : Bukkit.getPlayer(task.playerId), 1);
+            else if (killer != null && killer.getUniqueId().equals(task.playerId))
                 progress(task, killer, 1);
         }
     }

@@ -14,7 +14,8 @@ import java.util.Optional;
  * <p>
  * {@code target} depends on the kind: a location value for Go To, a mob type
  * key, {@code npc:<preset>} or {@code role:<id>} (only the NPCs playing that
- * role in the same scene run) for Defeat (empty means any hostile mob), an item
+ * role in the same scene run) for Defeat (empty means any hostile mob; mobs must
+ * be killed by the player, NPCs count however they die), an item
  * type key or {@code item:<data>} (one exact item) for Deliver, and
  * {@code world|x|y|z} for Use Block. {@code npc} names who receives a delivery
  * or must be talked to: {@code role:<id>} for a role of the same scene,
@@ -96,6 +97,11 @@ public record PlayerTask(Kind kind, String target, String npc, int amount, int r
     /** Kinds that name an NPC who receives the delivery or must be talked to. */
     public boolean namesNpc() {
         return kind == Kind.DELIVER || kind == Kind.TALK;
+    }
+
+    /** A Defeat task for an NPC preset or a scene role rather than for mobs. */
+    public boolean defeatsNpc() {
+        return kind == Kind.KILL && (presetKey(target).isPresent() || roleId(target).isPresent());
     }
 
     /** Whether the task can be done at all; one without a target is skipped. */

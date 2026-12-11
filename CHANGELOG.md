@@ -47,4 +47,5 @@ How to maintain this file (for people and AI assistants):
 
 ### Fixed
 
+- A **Player Task** set to **Defeat Mobs or NPCs** with an NPC or scene role as its **Enemy** now counts every death of that NPC. Before, only a kill by the task's own player counted, so the scene got stuck when a guard, a mob, another player, or a fall killed the NPC first. Deaths also count while the task's player is offline or before anyone has taken the task. Mobs still have to be killed by the player.
 - Clicking an NPC repeatedly no longer runs its **On Right-Click** or **On Left-Click** actions once per click, which showed the same dialog lines and questions several times. The NPC now finishes a click's actions before it reacts to the same player's next click, and clicking it again meanwhile shows "*Name* is busy right now." above the hotbar. Other players can still click the NPC in the meantime. If a click's actions are still not done after two minutes, the NPC takes that player's clicks again.

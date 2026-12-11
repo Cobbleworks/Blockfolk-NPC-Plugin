@@ -93,7 +93,7 @@ A **Player Task** action turns a beat into a small quest. The role's row stops a
 | Task | Done when the player… |
 | --- | --- |
 | **Go To Location** | stands within the radius (3 blocks by default) of a clicked block, a location marker, where you stood, or a saved location. |
-| **Defeat Mobs or NPCs** | has defeated the amount of a mob type, of an NPC preset, or of any hostile mob. Other NPCs never count. |
+| **Defeat Mobs or NPCs** | has defeated the amount of a mob type, of any hostile mob, of an NPC preset, or of a role of this scene. Mobs must be killed by the player. A chosen NPC counts however it dies: killed by the player, someone else, another NPC, a mob, or the environment. Other NPCs never count. |
 | **Deliver Items** | right-clicks the receiving NPC with the items in their inventory. Each click hands over as many as are still needed; the items are used up. |
 | **Talk to NPC** | right-clicks the NPC. The NPC's own right-click reaction still plays. |
 | **Use Block** | right-clicks the chosen block (a lever, button, door, chest…) or steps on it, for pressure plates. |

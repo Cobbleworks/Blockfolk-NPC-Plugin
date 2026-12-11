@@ -214,6 +214,8 @@ public final class PlayerTaskGuiService implements Listener {
                             List.of(LegacyText.WHITE + text.killName(task.target(), holder.sceneKey()), "",
                                     LegacyText.GRAY + "A mob type, a role of this scene,",
                                     LegacyText.GRAY + "or any NPC. Other NPCs never count",
+                                    LegacyText.GRAY + "Mobs must be killed by the player,",
+                                    LegacyText.GRAY + "a chosen NPC counts however it dies",
                                     GuiItems.hint("Left-click", "choose an NPC"),
                                     GuiItems.hint("Shift-click", "type a mob type"),
                                     GuiItems.hint("Right-click", "any hostile mob"))));
