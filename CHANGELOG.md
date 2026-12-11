@@ -39,6 +39,7 @@ How to maintain this file (for people and AI assistants):
 
 ### Changed
 
+- **A scene role is now played by one NPC instance, the free one nearest to the scene, instead of every instance of that NPC.** Before, all instances of a preset played the role together, so variants in different places ran the same actions and walked the same routes on top of each other. The scene's place is the centre of its **Player enters the area** area while that trigger is on, otherwise the player or NPC that started it, otherwise the instance closest to a player online in that world. A busy instance is passed over for the next nearest free one. Existing scenes need no changes. If several NPCs should act together, give each its own preset and role.
 - **An NPC that stands on a route point when Set Route starts the route now sets off from that point.** Before, the point's actions ran immediately. A **Pause Route** there stopped the NPC on the spot, so an "A to B and back to A" walk needed two routes. Now a single A–B route with **Pause Route** on A walks to B, comes back, and stops at A. The same applies to scene walks: an NPC that starts on the route's **Pause Route** point now walks there and back instead of ending the walk at once. NPCs that spawn onto their route behave as before.
 - **Cancel** in the **AI Trigger** prompt now returns to the menu you came from instead of closing it.
 - **Take Item** is now **Take from Inventory**. The tooltip explains that the NPC takes up to one stack from the nearest container or player inventory.

@@ -55,7 +55,7 @@ Choose **Add Role** in the top row, then pick the NPC preset that plays it. Clic
 
 NPCs play themselves: a role has no name of its own and is shown with its NPC's name. **Played By** in the bottom bar of the role editor swaps the NPC.
 
-Every free instance of the NPC plays the role. Usually there is just one; filler NPCs with several instances all do the same thing. If an NPC should act differently from the others, make it a separate preset. A role needs at least one free instance, otherwise the scene is skipped (see [Skipped scenes](#skipped-scenes)).
+One instance of the NPC plays the role: the free one nearest to where the scene plays. That is the centre of the scene's area while **Player enters the area** is on, otherwise the player or NPC that started the scene, otherwise the instance closest to a player online in the scene's world. With none of those, for example a console start with nobody online, the first free instance plays. This way one character with instances in several places, such as a villain who shows up in the jungle and later in a cave, plays only where the scene happens and keeps one shared memory. Instances in unloaded chunks count too; their chunks are loaded before the scene starts. A role needs at least one free instance, otherwise the scene is skipped (see [Skipped scenes](#skipped-scenes)).
 
 An NPC preset plays at most one role per scene; the role picker greys out NPCs that already have one. That role can act in as many beats as needed.
 

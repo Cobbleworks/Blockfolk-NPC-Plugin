@@ -35,6 +35,7 @@ import dev.blockfolk.model.SceneBeatAdvance;
 import dev.blockfolk.model.SceneEnding;
 import dev.blockfolk.model.SceneRole;
 import dev.blockfolk.model.SceneTrigger;
+import dev.blockfolk.model.StoredLocation;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.SceneRepository;
 import dev.blockfolk.util.UiText;
@@ -335,21 +336,14 @@ public final class SceneService {
         out.append("Phase: ").append(scene.phase == Phase.RUNNING ? "playing" : "ending (wrapping up)").append('\n');
         if (!scene.scene.getDescription().isBlank())
             out.append("Description:\n").append(scene.scene.getDescription()).append('\n');
-        Map<String, Integer> others = new LinkedHashMap<>();
+        List<String> others = new ArrayList<>();
         for (Member member : scene.members.values()) {
             if (member.instance.getId().equals(instance.getId()))
                 continue;
-            String name = definitions.find(member.instance.getDefinitionKey()).map(NpcDefinition::getDisplayName)
-                    .orElse(member.instance.getDefinitionKey());
-            others.merge(name, 1, Integer::sum);
+            others.add(definitions.find(member.instance.getDefinitionKey()).map(NpcDefinition::getDisplayName)
+                    .orElse(member.instance.getDefinitionKey()));
         }
-        out.append("Others in the scene: ");
-        if (others.isEmpty())
-            out.append("nobody");
-        else
-            out.append(String.join(", ", others.entrySet().stream().map(
-                    entry -> entry.getValue() == 1 ? entry.getKey() : entry.getKey() + " (" + entry.getValue() + ")")
-                    .toList()));
+        out.append("Others in the scene: ").append(others.isEmpty() ? "nobody" : String.join(", ", others));
         out.append('\n');
         if (scene.phase == Phase.RUNNING && scene.scene.getBeats().size() > 1)
             out.append("Progress: ")
@@ -463,7 +457,8 @@ public final class SceneService {
             skip(scene, "it has no roles yet", requester, automatic);
             return false;
         }
-        Casting casting = cast(scene, world, chunkLoader != null);
+        List<StoredLocation> anchors = anchors(scene, actor, world);
+        Casting casting = cast(scene, world, anchors, chunkLoader != null);
         if (casting.reason() != null) {
             skip(scene, casting.reason(), requester, automatic);
             return false;
@@ -472,7 +467,7 @@ public final class SceneService {
             Set<UUID> loading = new HashSet<>();
             casting.unloaded().forEach(instance -> loading.add(instance.getId()));
             pending.put(scene.getKey(), new PendingStart(scene.getKey(), scene, actor, requester, automatic, world,
-                    tick + LOAD_TIMEOUT_TICKS, loading));
+                    anchors, tick + LOAD_TIMEOUT_TICKS, loading));
             pin(loading);
             if (requester != null)
                 requester.sendMessage(
@@ -499,12 +494,13 @@ public final class SceneService {
     }
 
     /**
-     * Every free loaded instance of a role's preset plays it. A role without a
-     * single free instance skips the whole scene, so it never plays with a part
-     * missing.
+     * One instance of a role's preset plays it: the free one nearest to
+     * {@code anchors} (see {@link #anchors}), so an NPC with instances in several
+     * places only plays where the scene happens. A role without a single free
+     * instance skips the whole scene, so it never plays with a part missing.
      */
-    private Casting cast(Scene scene, World world, boolean includeUnloaded) {
-        Set<UUID> taken = new HashSet<>();
+    private Casting cast(Scene scene, World world, List<StoredLocation> anchors, boolean includeUnloaded) {
+        Set<String> castPresets = new HashSet<>();
         List<Member> members = new ArrayList<>();
         List<NpcInstance> unloaded = new ArrayList<>();
         Set<UUID> loadedIds = new HashSet<>();
@@ -517,6 +513,10 @@ public final class SceneService {
                 return Casting
                         .failed("the NPC preset '" + role.getPresetKey() + "' of one of its roles no longer exists");
             String name = definition.getDisplayName();
+            if (!castPresets.add(definition.getKey()))
+                return Casting
+                        .failed(name + " plays two roles in this scene; an NPC plays one role per scene, so remove"
+                                + " the extra role and give its actions to the other one");
             List<NpcInstance> loaded = instances.findActive().stream()
                     .filter(instance -> instance.getDefinitionKey().equals(definition.getKey()))
                     .filter(instance -> world == null || world.equals(instances.currentLocation(instance).getWorld()))
@@ -537,24 +537,67 @@ public final class SceneService {
                 return Casting.failed("no " + name + " is loaded" + (world != null ? " in " + world.getName() : "")
                         + (awaitingRespawn ? " (waiting for respawn)" : " (not spawned, or its chunk is not loaded)"));
             }
-            List<NpcInstance> unclaimed = java.util.stream.Stream.concat(loaded.stream(), elsewhere.stream())
-                    .filter(instance -> !taken.contains(instance.getId())).toList();
-            if (unclaimed.isEmpty())
-                return Casting
-                        .failed(name + " plays two roles in this scene; an NPC plays one role per scene, so remove"
-                                + " the extra role and give its actions to the other one");
-            List<NpcInstance> free = unclaimed.stream().filter(instance -> blocker(instance) == null).toList();
-            if (free.isEmpty())
-                return Casting.failed(name + " " + blocker(unclaimed.getFirst()));
-            for (NpcInstance instance : free) {
-                taken.add(instance.getId());
-                if (loadedIds.contains(instance.getId()))
-                    members.add(new Member(instance, role));
-                else
-                    unloaded.add(instance);
+            List<NpcInstance> candidates = java.util.stream.Stream.concat(loaded.stream(), elsewhere.stream())
+                    .toList();
+            NpcInstance nearest = null;
+            double nearestDistance = Double.POSITIVE_INFINITY;
+            for (NpcInstance instance : candidates) {
+                if (blocker(instance) != null)
+                    continue;
+                StoredLocation where = loadedIds.contains(instance.getId())
+                        ? StoredLocation.from(instances.currentLocation(instance))
+                        : instance.getStoredLocation();
+                double distance = distanceSquared(where, anchors);
+                if (nearest == null || distance < nearestDistance) {
+                    nearest = instance;
+                    nearestDistance = distance;
+                }
             }
+            if (nearest == null)
+                return Casting.failed(name + " " + blocker(candidates.getFirst()));
+            if (loadedIds.contains(nearest.getId()))
+                members.add(new Member(nearest, role));
+            else
+                unloaded.add(nearest);
         }
         return new Casting(members, unloaded, null);
+    }
+
+    /**
+     * Where the scene plays, to cast the instances nearest to it: the centre of
+     * its Player Enters area while that trigger is on, otherwise the player or
+     * NPC that started it, otherwise every player online in {@code world} (every
+     * world when null), so the scene plays where someone can see it. Empty when
+     * none of those exist; then the first free instance plays.
+     */
+    private List<StoredLocation> anchors(Scene scene, Entity actor, World world) {
+        if (scene.hasTrigger(SceneTrigger.PLAYER_ENTERS)) {
+            Location center = areaCenter(scene).orElse(null);
+            if (center != null && (world == null || world.equals(center.getWorld())))
+                return List.of(StoredLocation.from(center));
+        }
+        Location actorLocation = actor == null ? null : actor.getLocation();
+        if (actorLocation != null)
+            return List.of(StoredLocation.from(actorLocation));
+        if (Bukkit.getServer() == null)
+            return List.of();
+        Collection<? extends Player> players = world != null ? world.getPlayers() : Bukkit.getOnlinePlayers();
+        return players.stream().filter(player -> player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
+                .map(Player::getLocation).filter(java.util.Objects::nonNull).map(StoredLocation::from).toList();
+    }
+
+    /** Squared distance to the closest anchor; other worlds count as infinitely far. */
+    private static double distanceSquared(StoredLocation where, List<StoredLocation> anchors) {
+        double closest = Double.POSITIVE_INFINITY;
+        for (StoredLocation anchor : anchors) {
+            if (!anchor.worldName().equals(where.worldName()))
+                continue;
+            double dx = anchor.x() - where.x();
+            double dy = anchor.y() - where.y();
+            double dz = anchor.z() - where.z();
+            closest = Math.min(closest, dx * dx + dy * dy + dz * dz);
+        }
+        return closest;
     }
 
     /** Why the instance cannot join a scene now, or null when it is free. */
@@ -862,7 +905,9 @@ public final class SceneService {
                 continue;
             pending.remove(start.key());
             Scene scene = scenes.find(start.key()).orElse(null);
-            Casting casting = scene == null ? Casting.failed("it was deleted") : cast(scene, start.world(), false);
+            Casting casting = scene == null
+                    ? Casting.failed("it was deleted")
+                    : cast(scene, start.world(), start.anchors(), false);
             Set<UUID> cast = new HashSet<>();
             casting.members().forEach(member -> cast.add(member.instance.getId()));
             start.loading().stream().filter(id -> !cast.contains(id)).forEach(this::unpin);
@@ -1211,7 +1256,7 @@ public final class SceneService {
 
     /** A scene waiting for the chunks of the NPCs in {@code loading} to load. */
     private record PendingStart(String key, Scene scene, Entity actor, CommandSender requester, boolean automatic,
-            World world, long deadline, Set<UUID> loading) {
+            World world, List<StoredLocation> anchors, long deadline, Set<UUID> loading) {
     }
 
     /**

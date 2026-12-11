@@ -1250,7 +1250,7 @@ public final class GuiService implements Listener {
         List<String> presetLore = List.of(
                 preset == null
                         ? LegacyText.RED + "No NPC preset: the scene cannot start"
-                        : LegacyText.GRAY + "Every free instance of this NPC plays it",
+                        : LegacyText.GRAY + "Its free instance nearest the scene plays it",
                 "", GuiItems.hint("Click", "choose another preset"));
         inventory.setItem(46,
                 preset == null

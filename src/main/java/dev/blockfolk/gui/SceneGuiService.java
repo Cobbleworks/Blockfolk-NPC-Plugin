@@ -948,7 +948,7 @@ public final class SceneGuiService implements Listener, GuiService.SceneNavigati
 
     private ItemStack roleHeaderItem(Scene scene, SceneRole role) {
         List<String> lore = new ArrayList<>();
-        lore.add(LegacyText.GRAY + "Every free instance of this NPC plays it");
+        lore.add(LegacyText.GRAY + "Its free instance nearest the scene plays it");
         if (scene.roleOf(role.getPresetKey(), role.getId()).isPresent()) {
             lore.add(LegacyText.RED + "This NPC has two roles: the scene cannot");
             lore.add(LegacyText.RED + "start until one of them is removed");

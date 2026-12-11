@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * One part in a scene, played by every free instance of an NPC preset. NPCs
- * play themselves, so a role has no name of its own. What a role does in each
+ * One part in a scene, played by the free instance of an NPC preset nearest to
+ * where the scene plays. NPCs play themselves, so a role has no name of its own. What a role does in each
  * step lives in the scene's {@link SceneBeat beats}; the role itself holds what
  * it does when the scene ends (its wrap-up) and reactions that replace the
  * preset's own behaviour while the scene runs.

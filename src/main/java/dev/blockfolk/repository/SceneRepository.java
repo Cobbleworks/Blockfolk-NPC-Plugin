@@ -208,7 +208,7 @@ public final class SceneRepository {
             if (id == null)
                 continue;
             // Older files also store a role name and a cast; NPCs now play
-            // themselves and every free instance takes part, so both are ignored.
+            // themselves and the nearest free instance takes part, so both are ignored.
             Object preset = stored.get("preset");
             SceneRole role = new SceneRole(id.toString(), preset == null ? null : preset.toString());
             role.setWrapUp(BehaviourActionCodec.decodeList(stored.get("wrap-up")));

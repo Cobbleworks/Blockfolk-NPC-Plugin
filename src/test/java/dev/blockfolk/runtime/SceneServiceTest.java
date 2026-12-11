@@ -29,6 +29,7 @@ import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.BeforeEach;
@@ -149,7 +150,23 @@ class SceneServiceTest {
     }
 
     @Test
-    void everyFreeInstanceOfARolesNpcTakesPart() {
+    void theInstanceNearestToWhoeverStartedTheScenePlaysTheRole() {
+        NpcInstance jungle = spawn("villain");
+        NpcInstance cave = spawn("villain");
+        cave.setLocation(new Location(null, 100, 64, 0));
+        scene("ambush", "villain");
+        Entity player = mock(Entity.class);
+        when(player.getLocation()).thenReturn(new Location(null, 90, 64, 0));
+
+        assertTrue(service.startManually("ambush", null, player));
+
+        assertTrue(service.isCast(cave));
+        assertFalse(service.isCast(jungle));
+        assertEquals(1, runningLanes.size());
+    }
+
+    @Test
+    void withoutAPlaceTheFirstFreeInstancePlaysAndTheOthersStayFree() {
         NpcInstance first = spawn("guard");
         NpcInstance second = spawn("guard");
         scene("alarm", "guard");
@@ -157,12 +174,33 @@ class SceneServiceTest {
 
         assertTrue(service.startManually("alarm", null, null));
         assertTrue(service.isCast(first));
-        assertTrue(service.isCast(second));
-        assertEquals(2, runningLanes.size());
+        assertFalse(service.isCast(second));
+
+        assertTrue(service.startManually("patrol", null, null));
+        assertEquals(Optional.of("patrol"), service.sceneOf(second));
 
         CommandSender admin = mock(CommandSender.class);
-        assertFalse(service.startManually("patrol", admin, null));
+        scene("drill", "guard");
+        assertFalse(service.startManually("drill", admin, null));
         assertTrue(message(admin).contains("Guard is busy in scene 'alarm'"), message(admin));
+    }
+
+    @Test
+    void aBusyNearestInstanceIsPassedOverForTheNextNearestFreeOne() {
+        NpcInstance near = spawn("guard");
+        NpcInstance far = spawn("guard");
+        far.setLocation(new Location(null, 50, 64, 0));
+        spawn("guard").setLocation(new Location(null, 200, 64, 0));
+        scene("alarm", "guard");
+        scene("patrol", "guard");
+        service.startManually("alarm", null, null);
+        Entity player = mock(Entity.class);
+        when(player.getLocation()).thenReturn(new Location(null, 0, 64, 0));
+
+        assertTrue(service.startManually("patrol", null, player));
+
+        assertEquals(Optional.of("alarm"), service.sceneOf(near));
+        assertEquals(Optional.of("patrol"), service.sceneOf(far));
     }
 
     @Test
@@ -197,7 +235,7 @@ class SceneServiceTest {
         assertTrue(context.contains("Name: Last Train Is Late"), context);
         assertTrue(context.contains("Phase: playing"), context);
         assertTrue(context.contains("The evening train is overdue.\nThe town waits at the station."), context);
-        assertTrue(context.contains("Others in the scene: Luigi, Guard (2)"), context);
+        assertTrue(context.contains("Others in the scene: Luigi, Guard"), context);
     }
 
     @Test
