@@ -148,6 +148,8 @@ public final class NpcBehaviourService implements Listener {
      * runs.
      */
     private final Set<UUID> routeReverseRequests = new HashSet<>();
+    /** Set Route / Resume Route since the route worker last looked. */
+    private final Set<UUID> routeStartRequests = new HashSet<>();
     private final Set<UUID> externallyPaused = new HashSet<>();
     private final Map<UUID, Location> moveTargets = new HashMap<>();
     /**
@@ -584,6 +586,7 @@ public final class NpcBehaviourService implements Listener {
         finishSceneReturns();
         routePaused.clear();
         routeReverseRequests.clear();
+        routeStartRequests.clear();
         externallyPaused.clear();
         moveTargets.clear();
         aiMoveTargets.clear();
@@ -804,6 +807,7 @@ public final class NpcBehaviourService implements Listener {
         speedOverrides.remove(instance.getId());
         routePaused.remove(instance.getId());
         routeReverseRequests.remove(instance.getId());
+        routeStartRequests.remove(instance.getId());
         externallyPaused.remove(instance.getId());
         moveTargets.remove(instance.getId());
         pendingMoves.remove(instance.getId());
@@ -919,6 +923,10 @@ public final class NpcBehaviourService implements Listener {
      * Returns and clears a pending Turn Around request, which makes the route
      * worker walk the route in the opposite direction.
      */
+    public boolean consumeRouteStart(NpcInstance instance) {
+        return routeStartRequests.remove(instance.getId());
+    }
+
     public boolean consumeRouteReverse(NpcInstance instance) {
         return routeReverseRequests.remove(instance.getId());
     }
@@ -1379,6 +1387,7 @@ public final class NpcBehaviourService implements Listener {
                         break;
                     }
                     routePaused.remove(instance.getId());
+                    routeStartRequests.add(instance.getId());
                     instances.stopNavigating(instance);
                 }
             }
@@ -1406,6 +1415,8 @@ public final class NpcBehaviourService implements Listener {
             }
             case START_NAVIGATION -> {
                 routePaused.remove(instance.getId());
+                // Restarts a finished Once / There and back walk.
+                routeStartRequests.add(instance.getId());
                 // Clear the old native path. The route worker will select the
                 // nearest logical waypoint and create a fresh path next tick.
                 instances.stopNavigating(instance);

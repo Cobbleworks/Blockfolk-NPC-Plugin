@@ -37,6 +37,7 @@ import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcRoute;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.model.Scene;
 import dev.blockfolk.model.WalkingSpeed;
@@ -96,6 +97,9 @@ class SceneRouteTest {
                         new BehaviourAction(BehaviourActionType.WAVE, null))));
         when(instances.navigate(eq(instance), any(Location.class), eq(WalkingSpeed.NORMAL))).thenReturn(ARRIVED, MOVING,
                 ARRIVED);
+        // Starts short of the first waypoint, so it arrives there (standing on it
+        // would set off from it instead).
+        when(instances.currentLocation(instance)).thenReturn(new Location(world, -2.5, 65, 0.5));
 
         try (var bukkit = mockStatic(Bukkit.class)) {
             Runnable tick = routeTick(bukkit);
@@ -127,6 +131,64 @@ class SceneRouteTest {
             assertEquals("patrol", behaviour.currentRouteKey(instance, definition));
             assertFalse(behaviour.isRoutePaused(instance));
         }
+    }
+
+    @Test
+    void thereAndBackSetsOffFromTheStartAndHoldsTheBeatUntilBack() {
+        route.setMode(RouteMode.THERE_AND_BACK);
+        route.addPoint(point(0, BehaviourActionType.WAVE));
+        route.addPoint(point(4));
+        when(instances.navigate(eq(instance), any(Location.class), eq(WalkingSpeed.NORMAL))).thenReturn(ARRIVED);
+
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            Runnable tick = routeTick(bukkit);
+            assertTrue(scenes.startManually(scene.getKey(), null, null));
+            tick.run(); // sets off from x=0 without waving, arrives at x=4 and turns
+            assertTrue(scenes.isRunning(scene.getKey()));
+            verify(instances, never()).wave(instance);
+
+            tick.run(); // back at x=0: waves, the walk is done, the beat goes on
+
+            var order = inOrder(instances);
+            order.verify(instances).navigate(instance, new Location(world, 4.5, 65, 0.5), WalkingSpeed.NORMAL);
+            order.verify(instances).navigate(instance, new Location(world, 0.5, 65, 0.5), WalkingSpeed.NORMAL);
+            order.verify(instances).wave(instance);
+            order.verify(instances).jump(instance);
+            assertFalse(scenes.isRunning(scene.getKey()));
+        }
+    }
+
+    @Test
+    void anAutoRouteStartedOnItsOnlyPauseWalksThereAndBack() {
+        route.addPoint(point(0, BehaviourActionType.STOP_NAVIGATION, BehaviourActionType.WAVE));
+        route.addPoint(point(4));
+        when(instances.navigate(eq(instance), any(Location.class), eq(WalkingSpeed.NORMAL))).thenReturn(ARRIVED);
+
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            Runnable tick = routeTick(bukkit);
+            assertTrue(scenes.startManually(scene.getKey(), null, null));
+            tick.run();
+            assertTrue(scenes.isRunning(scene.getKey()));
+            tick.run();
+
+            verify(instances).wave(instance);
+            verify(instances).jump(instance);
+            assertFalse(scenes.isRunning(scene.getKey()));
+        }
+    }
+
+    @Test
+    void aLoopModeRouteIsAssignedWithoutWaiting() {
+        route.setMode(RouteMode.LOOP);
+        route.addPoint(point(0, BehaviourActionType.STOP_NAVIGATION));
+        route.addPoint(point(4));
+        route.addPoint(point(8));
+
+        assertTrue(scenes.startManually(scene.getKey(), null, null));
+
+        verify(instances).jump(instance);
+        assertFalse(scenes.isRunning(scene.getKey()));
+        assertEquals(route.getKey(), behaviour.currentRouteKey(instance, definition));
     }
 
     @Test

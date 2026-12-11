@@ -16,6 +16,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcRoute;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 
 public final class RouteRepository {
@@ -62,6 +63,8 @@ public final class RouteRepository {
             if (section.isString("owner")) {
                 route.setOwnerKey(section.getString("owner"));
             }
+            route.setMode(RouteMode.fromStored(section.getString("mode")));
+            route.setReversed(section.getBoolean("reverse", false));
             ConfigurationSection points = section.getConfigurationSection("points");
             if (points != null) {
                 points.getKeys(false).stream().sorted(RouteRepository::comparePointKeys).forEach(index -> {
@@ -211,6 +214,10 @@ public final class RouteRepository {
                 section.set("folder", route.getFolder().isEmpty() ? null : route.getFolder());
             }
             section.set("owner", route.getOwnerKey());
+            if (route.getMode() != RouteMode.AUTO)
+                section.set("mode", route.getMode().storedName());
+            if (route.isReversed())
+                section.set("reverse", true);
             ConfigurationSection points = section.createSection("points");
             for (int index = 0; index < route.getPoints().size(); index++) {
                 RoutePoint routePoint = route.getPoints().get(index);

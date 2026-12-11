@@ -14,6 +14,40 @@ import org.junit.jupiter.api.Test;
 class RouteLayoutTest {
 
     @Test
+    void modesOverrideTheShape() {
+        List<RoutePoint> street = points(0, 0, 10, 0, 20, 0, 30, 0);
+        List<RoutePoint> square = points(0, 0, 10, 0, 10, 10, 0, 10);
+
+        assertTrue(RouteLayout.of(street, RouteMode.LOOP, false).loops());
+        assertFalse(RouteLayout.of(square, RouteMode.BACK_AND_FORTH, false).loops());
+        assertFalse(RouteLayout.of(square, RouteMode.ONCE, false).loops());
+        assertFalse(RouteLayout.of(points(0, 0, 5, 0), RouteMode.LOOP, false).loops());
+    }
+
+    @Test
+    void directionalRoutesHeadForTheirEndAndCanBeFlipped() {
+        List<RoutePoint> street = points(0, 0, 10, 0, 20, 0, 30, 0);
+        RouteLayout once = RouteLayout.of(street, RouteMode.ONCE, false);
+        RouteLayout flipped = RouteLayout.of(street, RouteMode.ONCE, true);
+
+        assertTrue(once.directional());
+        assertEquals(1, once.entryDirection(3));
+        assertEquals(List.of(30, 20, 10, 0), flipped.points().stream().map(RoutePoint::x).toList());
+        // Auto routes have no direction to flip.
+        assertEquals(List.of(0, 10, 20, 30),
+                RouteLayout.of(street, RouteMode.AUTO, true).points().stream().map(RoutePoint::x).toList());
+    }
+
+    @Test
+    void storedModeNamesRoundTrip() {
+        for (RouteMode mode : RouteMode.values())
+            assertEquals(mode, RouteMode.fromStored(mode.storedName()));
+        assertEquals(RouteMode.AUTO, RouteMode.fromStored(null));
+        assertEquals(RouteMode.AUTO, RouteMode.fromStored("sideways"));
+        assertEquals(RouteMode.THERE_AND_BACK, RouteMode.fromStored("THERE_AND_BACK"));
+    }
+
+    @Test
     void straightStreetIsALine() {
         RouteLayout layout = RouteLayout.of(points(0, 0, 40, 0, 10, 0, 30, 0, 20, 0));
 

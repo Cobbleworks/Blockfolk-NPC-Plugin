@@ -25,6 +25,7 @@ import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.RouteLayout;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.model.ZoneShape;
 import dev.blockfolk.repository.NpcDefinitionRepository;
@@ -78,7 +79,9 @@ public final class RouteMovementService {
     }
 
     /**
-     * A scene can walk a route once when it has one unambiguous stopping waypoint.
+     * A scene walks a route once, holding its row until the walk ends, when the
+     * route is Once or There and back, or an Auto route with one unambiguous
+     * stopping waypoint. Other routes are only assigned.
      */
     boolean walkSceneRoute(NpcInstance instance, String routeKey, BooleanSupplier alive, Runnable continuation) {
         if (routeKey == null || sceneWalks.containsKey(instance.getId()))
@@ -87,14 +90,24 @@ public final class RouteMovementService {
         if (route == null || route.isZone() || !route.isUsableBy(instance.getDefinitionKey()))
             return false;
         List<RoutePoint> points = route.getPoints();
-        long pauses = points.stream().flatMap(point -> point.actions().stream())
-                .filter(action -> action.type() == BehaviourActionType.STOP_NAVIGATION).limit(2).count();
-        if (pauses != 1)
+        if (points.isEmpty())
             return false;
-        RouteProgress progress = new RouteProgress(route.getKey(), points, route.layout(),
-                instanceRegistry.currentLocation(instance));
+        RouteLayout layout = route.layout();
+        if (!layout.directional()) {
+            if (layout.mode() != RouteMode.AUTO)
+                return false;
+            long pauses = points.stream().flatMap(point -> point.actions().stream())
+                    .filter(action -> action.type() == BehaviourActionType.STOP_NAVIGATION).limit(2).count();
+            if (pauses != 1)
+                return false;
+        }
+        Location start = instanceRegistry.currentLocation(instance);
+        RouteProgress progress = new RouteProgress(route.getKey(), points, layout, start);
+        // Starting on the stop sets off from it, so A-B with the stop on A walks
+        // there and back instead of ending on the spot.
+        progress.departFrom(start);
         sceneWalks.put(instance.getId(),
-                new SceneWalk(route.getKey(), progress, points.size() * 2, alive, continuation));
+                new SceneWalk(route.getKey(), progress, points.size() * 2 + 2, alive, continuation));
         return true;
     }
 
@@ -174,10 +187,13 @@ public final class RouteMovementService {
             stop(instance, walk);
             return;
         }
-        if (walk != null && (route.isZone() || !walk.progress.matches(route.getKey(), sourcePoints))) {
+        if (walk != null && (route.isZone() || !walk.progress.matches(route.getKey(), sourcePoints, route.layout()))) {
             stop(instance, walk);
             return;
         }
+        // Set Route or Resume Route since the last tick: a fresh or finished walk
+        // sets off from where the NPC stands.
+        boolean startRequested = walk == null && behaviourService.consumeRouteStart(instance);
         if (route.isZone()) {
             progressByInstance.remove(instance.getId());
             wander(instance, route, movement, current);
@@ -188,8 +204,14 @@ public final class RouteMovementService {
 
         RouteProgress progress = walk == null ? progressByInstance.get(instance.getId()) : walk.progress;
         RouteLayout layout = route.layout();
-        if (walk == null && (progress == null || !progress.matches(route.getKey(), sourcePoints))) {
+        if (walk == null && (progress == null || !progress.matches(route.getKey(), sourcePoints, layout)
+                || startRequested && progress.finished())) {
             progress = new RouteProgress(route.getKey(), sourcePoints, layout, current);
+            // An NPC spawning onto an Auto route keeps arriving at the point it
+            // stands on, as it always did; walks that were started, and
+            // directional routes, set off from it instead.
+            if (startRequested || layout.directional())
+                progress.departFrom(current);
             progressByInstance.put(instance.getId(), progress);
         }
         if (layout.loops()) {
@@ -201,6 +223,13 @@ public final class RouteMovementService {
         if (behaviourService.consumeRouteReverse(instance)) {
             instanceRegistry.stopNavigating(instance);
             progress.reverse(instance.getLocation());
+        }
+        if (progress.finished()) {
+            // A Once or There and back walk is done: stand still until the route
+            // is started again or turned around.
+            if (walk != null)
+                finishSceneWalk(instance, walk);
+            return;
         }
 
         if (!progress.ready(instance.getLocation())) {
@@ -249,9 +278,12 @@ public final class RouteMovementService {
     }
 
     private void runSceneWaypoint(NpcInstance instance, NpcDefinition definition, SceneWalk walk, RoutePoint point) {
-        boolean atStop = RouteLayout.hasPause(point);
+        // A directional walk ends by itself; on an Auto route the Pause Route
+        // marks the end. Either way, nothing may pause the scene's walk.
+        boolean directional = walk.progress.directional();
+        boolean atStop = !directional && RouteLayout.hasPause(point);
         List<BehaviourAction> actions = point.actions();
-        if (atStop)
+        if (atStop || directional)
             actions = actions.stream().filter(action -> action.type() != BehaviourActionType.STOP_NAVIGATION).toList();
         walk.runningWaypointActions = true;
         behaviourService.runSceneWaypointActions(actions, instance, definition,
@@ -259,7 +291,7 @@ public final class RouteMovementService {
                     walk.runningWaypointActions = false;
                     // A normal route can turn back once before reaching the stop.
                     // Waypoint actions can also send it in circles.
-                    if (atStop || --walk.remainingArrivals == 0)
+                    if (atStop || walk.progress.finished() || --walk.remainingArrivals == 0)
                         finishSceneWalk(instance, walk);
                 });
     }

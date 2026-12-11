@@ -17,6 +17,12 @@ import org.bukkit.Location;
  * neighbouring points do ({@link #LOOP_GAP_FACTOR}, stricter for three points),
  * i.e. the drawn shape is closed. Otherwise NPCs walk to an end and turn back.
  * A Turn Around action on an end point keeps a closed shape from looping.
+ *
+ * <p>
+ * That is {@link RouteMode#AUTO}. Other modes override the shape: Loop, Back
+ * and forth, and the directional Once and There and back, whose Start is index
+ * 0 and End the last index. Every mode but Auto may be reversed, which swaps
+ * Start and End (and a loop's direction).
  */
 public final class RouteLayout {
 
@@ -38,15 +44,33 @@ public final class RouteLayout {
 
     private final List<RoutePoint> points;
     private final boolean closedShape;
+    private final RouteMode mode;
 
-    private RouteLayout(List<RoutePoint> points, boolean closedShape) {
+    private RouteLayout(List<RoutePoint> points, boolean closedShape, RouteMode mode) {
         this.points = List.copyOf(points);
         this.closedShape = closedShape;
+        this.mode = mode;
     }
 
     public static RouteLayout of(List<RoutePoint> points) {
+        return of(points, RouteMode.AUTO, false);
+    }
+
+    public static RouteLayout of(List<RoutePoint> points, RouteMode mode, boolean reversed) {
         List<RoutePoint> ordered = order(points);
-        return new RouteLayout(ordered, isClosedShape(ordered));
+        RouteMode effective = mode == null ? RouteMode.AUTO : mode;
+        if (reversed && effective != RouteMode.AUTO)
+            java.util.Collections.reverse(ordered);
+        return new RouteLayout(ordered, isClosedShape(ordered), effective);
+    }
+
+    public RouteMode mode() {
+        return mode;
+    }
+
+    /** Once or There and back: the walk runs from index 0 to the last and stops. */
+    public boolean directional() {
+        return mode.directional();
     }
 
     /** Points in walking order; index 0 and the last index are the line's ends. */
@@ -64,11 +88,15 @@ public final class RouteLayout {
     }
 
     /**
-     * Whether NPCs continue from the last point to the first. False for open shapes
-     * and for closed shapes with Turn Around on an end point.
+     * Whether NPCs continue from the last point to the first. In Auto mode, false
+     * for open shapes and for closed shapes with Turn Around on an end point.
      */
     public boolean loops() {
-        return closedShape && !hasTurnAround(points.getFirst()) && !hasTurnAround(points.getLast());
+        return switch (mode) {
+            case AUTO -> closedShape && !hasTurnAround(points.getFirst()) && !hasTurnAround(points.getLast());
+            case LOOP -> points.size() >= 3;
+            default -> false;
+        };
     }
 
     public boolean isEnd(int index) {
@@ -93,10 +121,11 @@ public final class RouteLayout {
      * The direction (+1 or -1) an NPC continues in after joining at this point.
      * Loops run forward. On a line, an NPC heads for the end that pauses the route
      * when exactly one end does, and otherwise for the farther end, so it walks as
-     * much of the route as possible before turning.
+     * much of the route as possible before turning. Directional routes always head
+     * for their End.
      */
     public int entryDirection(int entryIndex) {
-        if (loops() || points.size() < 2)
+        if (loops() || directional() || points.size() < 2)
             return 1;
         boolean firstPauses = hasPause(points.getFirst());
         boolean lastPauses = hasPause(points.getLast());

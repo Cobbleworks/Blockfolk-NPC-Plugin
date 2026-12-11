@@ -50,6 +50,7 @@ import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.NpcRoute;
 import dev.blockfolk.model.RouteLayout;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 import dev.blockfolk.model.ZoneShape;
 import dev.blockfolk.repository.NpcDefinitionRepository;
@@ -307,10 +308,14 @@ public final class RouteGuiService implements Listener {
                 }
             } else {
                 routeLore.add(LegacyText.GRAY + "Points: " + LegacyText.WHITE + pointCount);
+                routeLore.add(LegacyText.GRAY + "Walks: " + LegacyText.WHITE + modeLabel(route));
+                routeLore.add(LegacyText.DARK_GRAY + route.getMode().description());
             }
             routeLore.add("");
             routeLore.add(GuiItems.hint("Left-click",
                     route.isZone() ? "edit corners in the world" : "edit points in the world"));
+            if (!route.isZone())
+                routeLore.add(GuiItems.hint("Shift-left-click", "change how NPCs walk it"));
             if (pointCount > 0)
                 routeLore.add(GuiItems.hint("Right-click",
                         route.isZone() ? "teleport to the first corner" : "teleport to the first waypoint"));
@@ -862,6 +867,12 @@ public final class RouteGuiService implements Listener {
             }, () -> openRoutes(player, folder, page, returnNpcKey));
         } else if (event.isRightClick() && event.isShiftClick()) {
             openDeleteConfirmation(player, route, folder, page, returnNpcKey);
+        } else if (event.isLeftClick() && event.isShiftClick() && !route.isZone()) {
+            route.setMode(route.getMode().next());
+            routeRepository.save(route);
+            player.sendMessage(UiText.success("'" + route.getDisplayName() + "' now walks: " + modeLabel(route)
+                    + ". " + route.getMode().description() + "."));
+            openRoutes(player, folder, page, returnNpcKey);
         } else if (event.getClick() == ClickType.RIGHT) {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() == holder)
@@ -1221,6 +1232,45 @@ public final class RouteGuiService implements Listener {
         showRoutePoints(player, route);
     }
 
+    /** The route's mode, with the direction for routes that have a Start. */
+    static String modeLabel(NpcRoute route) {
+        RouteMode mode = route.getMode();
+        if (mode == RouteMode.AUTO && !route.getPoints().isEmpty())
+            return "Auto (" + (route.layout().loops() ? "loops" : "back and forth") + ")";
+        return mode.label() + (route.isReversed() && mode != RouteMode.AUTO ? " (flipped)" : "");
+    }
+
+    /**
+     * Right-click into the air with the route shard: swap Start and End (or a
+     * loop's direction). Auto routes have neither.
+     */
+    @EventHandler
+    public void onRouteFlip(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_AIR)
+            return;
+        Player player = event.getPlayer();
+        EditSession session = validSession(player, event.getItem());
+        if (session == null)
+            return;
+        NpcRoute route = routeRepository.find(session.routeKey()).orElse(null);
+        if (route == null || route.isZone())
+            return;
+        event.setCancelled(true);
+        RouteMode mode = route.getMode();
+        if (mode == RouteMode.AUTO || mode == RouteMode.BACK_AND_FORTH) {
+            player.sendMessage(UiText.info("This route has no Start or End to flip. Set it to Once, There and back"
+                    + " or Loop with shift-left-click in the Routes menu."));
+            return;
+        }
+        route.setReversed(!route.isReversed());
+        routeRepository.save(route);
+        player.sendMessage(UiText.success(mode == RouteMode.LOOP
+                ? "NPCs now walk the loop the other way."
+                : "Start and End swapped."));
+        player.playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.7f, 1.0f);
+        showRoutePoints(player, route);
+    }
+
     private ItemStack createWand(NpcRoute route, UUID token) {
         ItemStack wand = new ItemStack(Material.AMETHYST_SHARD);
         ItemMeta meta = wand.getItemMeta();
@@ -1244,7 +1294,8 @@ public final class RouteGuiService implements Listener {
                             LegacyText.GOLD + "Right-click: edit point actions",
                             LegacyText.YELLOW + "Shift-right-click: remove point",
                             LegacyText.LIGHT_PURPLE + "Points and walking order stay highlighted",
-                            LegacyText.GRAY + "Closed shapes loop, open ones walk back and forth",
+                            LegacyText.GRAY + "Walks: " + modeLabel(route),
+                            LegacyText.YELLOW + "Right-click the air: flip Start and End",
                             LegacyText.GRAY + "The white line shows where an NPC here would join",
                             LegacyText.RED + "Red legs are unreachable (checked while held)",
                             LegacyText.GREEN + "Drop: save and finish")));
@@ -1431,8 +1482,10 @@ public final class RouteGuiService implements Listener {
         boolean closingBlocked = layout.loops()
                 && reach(route, source, points.getLast(), points.getFirst()) != LegReach.OPEN;
         boolean loops = layout.loops() && !closingBlocked;
+        // Once walks one way only; every other line goes both ways.
+        boolean twoWay = !loops && layout.mode() != RouteMode.ONCE;
         for (int index = 0; index + 1 < count; index++)
-            showLeg(player, route, source, points, locations, index, index + 1, !loops, PATH_COLOR, labels);
+            showLeg(player, route, source, points, locations, index, index + 1, twoWay, PATH_COLOR, labels);
         if (layout.loops() && count >= 3)
             showLeg(player, route, source, points, locations, count - 1, 0, false, LOOP_CLOSING_COLOR, labels);
 
@@ -1443,7 +1496,8 @@ public final class RouteGuiService implements Listener {
         for (int index = 0; index < count; index++) {
             if (locations[index] == null)
                 continue;
-            List<String> lines = waypointLabel(points.get(index), index, layout.isEnd(index) && !loops, closingBlocked);
+            List<String> lines = waypointLabel(points.get(index), index, layout, layout.isEnd(index) && !loops,
+                    closingBlocked);
             if (!lines.isEmpty())
                 labels.put("point:" + index, new LabelSpec(locations[index].clone().add(0.0, 2.0, 0.0), lines));
         }
@@ -1571,9 +1625,18 @@ public final class RouteGuiService implements Listener {
             showChevron(player, target, locations[next], 0.5, new Particle.DustOptions(ENTRY_COLOR, 1.2f));
     }
 
-    private List<String> waypointLabel(RoutePoint point, int index, boolean lineEnd, boolean closingBlocked) {
+    private List<String> waypointLabel(RoutePoint point, int index, RouteLayout layout, boolean lineEnd,
+            boolean closingBlocked) {
         List<String> lines = new ArrayList<>();
-        if (lineEnd) {
+        boolean once = layout.mode() == RouteMode.ONCE;
+        if (lineEnd && layout.directional()) {
+            if (index == 0)
+                lines.add(LegacyText.GREEN + "\u25B6 Start" + (once ? "" : LegacyText.GRAY + " (stops here on return)"));
+            else
+                lines.add(once
+                        ? LegacyText.GOLD + "\u25A0 End " + LegacyText.GRAY + "(stops here)"
+                        : LegacyText.AQUA + "\u21A9 End " + LegacyText.GRAY + "(turns back)");
+        } else if (lineEnd) {
             if (RouteLayout.hasPause(point))
                 lines.add(LegacyText.GOLD + "\u23F8 Pauses here");
             else if (closingBlocked)

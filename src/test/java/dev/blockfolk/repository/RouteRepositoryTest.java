@@ -17,6 +17,7 @@ import dev.blockfolk.model.BehaviourActionType;
 import dev.blockfolk.model.BehaviourEvent;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcRoute;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 
 class RouteRepositoryTest {
@@ -74,6 +75,27 @@ class RouteRepositoryTest {
         routes.copyOwnedRoutes(guard, copy);
 
         assertEquals("patrol-guard-two", copy.getBehaviourActions(BehaviourEvent.SPAWN).getFirst().value());
+    }
+
+    @Test
+    void routeModeAndDirectionSurviveReloads() {
+        RouteRepository routes = repository();
+        NpcRoute errand = route("villager/errand", "villager", List.of());
+        errand.setMode(RouteMode.THERE_AND_BACK);
+        errand.setReversed(true);
+        routes.save(errand);
+        routes.save(route("villager/patrol", "villager", List.of()));
+        routes.flush();
+
+        RouteRepository reloaded = repository();
+        reloaded.loadAll();
+
+        NpcRoute loaded = reloaded.find("villager/errand").orElseThrow();
+        assertEquals(RouteMode.THERE_AND_BACK, loaded.getMode());
+        assertEquals(true, loaded.isReversed());
+        NpcRoute patrol = reloaded.find("villager/patrol").orElseThrow();
+        assertEquals(RouteMode.AUTO, patrol.getMode());
+        assertEquals(false, patrol.isReversed());
     }
 
     @Test

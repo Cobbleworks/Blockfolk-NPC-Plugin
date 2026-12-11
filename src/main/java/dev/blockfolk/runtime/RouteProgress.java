@@ -20,6 +20,11 @@ import dev.blockfolk.model.RoutePoint;
  * loop whose closing leg turned out to be unwalkable, it turns around and walks
  * the points back. Unreachable points are skipped in favour of the nearest one
  * still reachable.
+ *
+ * <p>
+ * Directional routes (Once, There and back) may only turn as often as their mode
+ * allows; at the next line end the walk is {@link #finished()} and the NPC
+ * stands still until the route is started again or turned around.
  */
 final class RouteProgress {
 
@@ -41,19 +46,52 @@ final class RouteProgress {
     private int retryTicks;
     private boolean targetHandled;
     private boolean closingLegBlocked;
+    /** Line-end turns left before a directional walk is done; -1 is unlimited. */
+    private int turnsLeft;
+    private boolean finished;
 
     RouteProgress(String routeKey, List<RoutePoint> sourcePoints, RouteLayout layout, Location start) {
         this.routeKey = routeKey;
         this.sourcePoints = List.copyOf(sourcePoints);
         this.layout = layout;
         this.points = layout.points();
+        this.turnsLeft = layout.mode().turns();
         this.targetIndex = layout.entryIndex(start);
         this.direction = layout.entryDirection(targetIndex);
         this.arrivalDirection = direction;
     }
 
-    boolean matches(String candidateRouteKey, List<RoutePoint> candidatePoints) {
-        return routeKey.equals(candidateRouteKey) && sourcePoints.equals(candidatePoints);
+    /**
+     * Whether this progress still describes the route: same key, points and the
+     * same layout (a changed mode or direction starts over).
+     */
+    boolean matches(String candidateRouteKey, List<RoutePoint> candidatePoints, RouteLayout candidateLayout) {
+        return routeKey.equals(candidateRouteKey) && sourcePoints.equals(candidatePoints)
+                && layout.mode() == candidateLayout.mode() && layout.points().equals(candidateLayout.points());
+    }
+
+    /**
+     * Sets off from the joining point when the NPC already stands on it: the
+     * point counts as left, not reached, so its actions (a Pause Route at home,
+     * say) do not run and the NPC heads on. One-point routes are left alone, as
+     * their only point is also their goal.
+     */
+    void departFrom(Location current) {
+        if (finished || lastReachedIndex >= 0 || points.size() < 2
+                || points.get(targetIndex).distanceSquared(current) > AT_POINT_SQUARED)
+            return;
+        lastReachedIndex = targetIndex;
+        arrivalDirection = direction;
+        advanceFrom(targetIndex);
+    }
+
+    /** A directional walk that reached its last stop. */
+    boolean finished() {
+        return finished;
+    }
+
+    boolean directional() {
+        return layout.directional();
     }
 
     RoutePoint targetPoint() {
@@ -113,6 +151,8 @@ final class RouteProgress {
      */
     void reverse(Location current) {
         failedTargets.clear();
+        // Turning a finished walk around walks it back the other way.
+        finished = false;
         if (lastReachedIndex < 0) {
             direction = -direction;
             return;
@@ -155,7 +195,16 @@ final class RouteProgress {
      */
     private void advanceFrom(int index) {
         int next = step(index, direction);
+        if (next < 0 && turnsLeft == 0) {
+            finished = true;
+            targetIndex = index;
+            legFromIndex = index;
+            targetHandled = true;
+            return;
+        }
         if (next < 0) {
+            if (turnsLeft > 0)
+                turnsLeft--;
             direction = -direction;
             next = step(index, direction);
         }
@@ -186,6 +235,8 @@ final class RouteProgress {
         }
         if (previous < 0) {
             direction = layout.entryDirection(candidate);
+        } else if (layout.directional()) {
+            // Keep heading for the goal; a detour does not change the walk.
         } else if (loops()) {
             int count = points.size();
             int forward = Math.floorMod(candidate - previous, count);

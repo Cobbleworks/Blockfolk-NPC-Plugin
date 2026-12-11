@@ -74,7 +74,7 @@ Each beat holds at most seven actions per role, and a scene holds up to 64 beats
 
 When a beat moves on, actions still running in it are cut off. **Move To** waits until the NPC arrives (at most 30 seconds), and **Send Dialog** and **Show Holo Dialog** wait until the line had time to be read, so a beat of dialogue moves on by itself once the last line was read.
 
-In a beat or wrap-up, **Set Route** walks a route once if it has exactly one **Pause Route** action in its waypoint rows. The NPC follows the waypoints, runs the destination's remaining actions, then continues the scene row. A blocked leg can end the walk early. Zones and other routes are assigned for after the scene, and the row continues right away.
+In a beat or wrap-up, **Set Route** walks a [route](routes.md#route-modes) set to **Once** or **There and back** and holds the row until the walk is done. An **Auto** route is walked once if it has exactly one **Pause Route** action in its waypoint rows, and ends at that point. The NPC follows the waypoints and runs their actions on the way (a **Pause Route** among them is skipped), then continues the scene row. If the NPC stands on a point when the walk starts, it sets off from it, so an **Auto** route with **Pause Route** on the point it starts on walks there and back. A blocked leg can end the walk early. Zones, **Loop** and **Back and forth** routes, and other **Auto** routes are assigned for after the scene, and the row continues right away.
 
 The NPCs stay in the scene from the first beat to the last. Between beats they are not handed back to their routine, so no other scene can take them halfway through.
 

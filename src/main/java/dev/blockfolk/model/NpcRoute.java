@@ -26,6 +26,9 @@ public final class NpcRoute {
     /** A zone's browser group, like scene folders; always empty for routes. */
     private String folder = "";
     private final List<RoutePoint> points = new ArrayList<>();
+    private RouteMode mode = RouteMode.AUTO;
+    /** Swaps Start and End of a directional route (and a loop's direction). */
+    private boolean reversed;
     private RouteLayout layout;
     private ZoneShape zoneShape;
 
@@ -73,6 +76,8 @@ public final class NpcRoute {
         copy.setDisplayName(displayName);
         copy.setOwnerKey(newOwnerKey);
         copy.setFolder(folder);
+        copy.setMode(mode);
+        copy.setReversed(reversed);
         copy.points.addAll(points);
         return copy;
     }
@@ -165,6 +170,31 @@ public final class NpcRoute {
         this.displayName = Objects.requireNonNullElse(displayName, key).trim();
         if (this.displayName.isBlank()) {
             this.displayName = key;
+        }
+    }
+
+    /** How NPCs walk this route; zones are always {@link RouteMode#AUTO}. */
+    public RouteMode getMode() {
+        return mode;
+    }
+
+    public void setMode(RouteMode mode) {
+        RouteMode next = zone || mode == null ? RouteMode.AUTO : mode;
+        if (next != this.mode) {
+            this.mode = next;
+            clearShapes();
+        }
+    }
+
+    public boolean isReversed() {
+        return reversed;
+    }
+
+    public void setReversed(boolean reversed) {
+        boolean next = !zone && reversed;
+        if (next != this.reversed) {
+            this.reversed = next;
+            clearShapes();
         }
     }
 
@@ -325,14 +355,14 @@ public final class NpcRoute {
 
     /**
      * The walking order and shape of this route, derived from the point positions
-     * alone (see {@link RouteLayout}). Cached until points change.
+     * and its mode (see {@link RouteLayout}). Cached until either changes.
      */
     public RouteLayout layout() {
         if (points.isEmpty())
             throw new IllegalStateException("A route without points has no layout");
         RouteLayout cached = layout;
         if (cached == null)
-            layout = cached = RouteLayout.of(points);
+            layout = cached = RouteLayout.of(points, mode, reversed);
         return cached;
     }
 }

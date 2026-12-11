@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.BehaviourActionType;
 import dev.blockfolk.model.RouteLayout;
+import dev.blockfolk.model.RouteMode;
 import dev.blockfolk.model.RoutePoint;
 
 class RouteProgressTest {
@@ -162,8 +163,133 @@ class RouteProgressTest {
         assertEquals(5, progress.targetPoint().x());
     }
 
+    @Test
+    void onceWalksToTheEndAndStops() {
+        RouteProgress progress = progress(street, RouteMode.ONCE, false, at(0, 0));
+        progress.departFrom(at(0, 0));
+
+        assertEquals(List.of(10, 20, 30, 40), walkUntilFinished(progress));
+        assertTrue(progress.targetHandled());
+        assertEquals(40, progress.targetPoint().x());
+    }
+
+    @Test
+    void onceJoinedMidRouteStillHeadsForTheEnd() {
+        // The farther end would be x=0; a Once route always goes to its End.
+        assertEquals(List.of(30, 40), walkUntilFinished(progress(street, RouteMode.ONCE, false, at(31, 0))));
+    }
+
+    @Test
+    void flippedOnceRunsTheOtherWay() {
+        RouteProgress progress = progress(street, RouteMode.ONCE, true, at(40, 0));
+        progress.departFrom(at(40, 0));
+
+        assertEquals(List.of(30, 20, 10, 0), walkUntilFinished(progress));
+    }
+
+    @Test
+    void onceStartedAtItsEndIsAlreadyDone() {
+        RouteProgress progress = progress(street, RouteMode.ONCE, false, at(40, 0));
+        progress.departFrom(at(40, 0));
+
+        assertTrue(progress.finished());
+    }
+
+    @Test
+    void thereAndBackReturnsToTheStartAndStops() {
+        RouteProgress progress = progress(street, RouteMode.THERE_AND_BACK, false, at(0, 0));
+        progress.departFrom(at(0, 0));
+
+        assertEquals(List.of(10, 20, 30, 40, 30, 20, 10, 0), walkUntilFinished(progress));
+    }
+
+    @Test
+    void turnAroundOnAFinishedOnceWalksItBack() {
+        RouteProgress progress = progress(street, RouteMode.ONCE, false, at(0, 0));
+        progress.departFrom(at(0, 0));
+        walkUntilFinished(progress);
+
+        progress.reverse(at(40, 0));
+
+        assertFalse(progress.finished());
+        assertEquals(List.of(30, 20, 10, 0), walkUntilFinished(progress));
+    }
+
+    @Test
+    void autoSpawnOnAPausePointStillArrivesThere() {
+        List<RoutePoint> points = pausedAtStart(street);
+        RouteProgress progress = progress(points, at(0, 0));
+
+        // No departFrom: the NPC arrives at x=0 first, where Pause Route runs.
+        assertEquals(0, progress.targetPoint().x());
+    }
+
+    @Test
+    void autoStartedOnAPausePointSetsOffAndComesBack() {
+        List<RoutePoint> points = pausedAtStart(street);
+        RouteProgress progress = progress(points, at(0, 0));
+
+        progress.departFrom(at(0, 0));
+
+        assertEquals(List.of(10, 20, 30, 40, 30, 20, 10, 0), walk(progress, 8));
+        assertFalse(progress.finished());
+    }
+
+    @Test
+    void departFromAwayFromThePointChangesNothing() {
+        RouteProgress progress = progress(street, RouteMode.ONCE, false, at(4, 0));
+
+        progress.departFrom(at(4, 0));
+
+        assertEquals(0, progress.targetPoint().x());
+    }
+
+    @Test
+    void loopModeLoopsAnOpenShape() {
+        RouteProgress progress = progress(street, RouteMode.LOOP, false, at(0, 0));
+
+        assertEquals(List.of(0, 10, 20, 30, 40, 0, 10), walk(progress, 7));
+    }
+
+    @Test
+    void backAndForthModeKeepsAClosedShapeFromLooping() {
+        RouteProgress progress = progress(square, RouteMode.BACK_AND_FORTH, false, at(20, 20));
+
+        assertEquals(List.of("20,20", "10,20", "0,20", "0,10", "0,0", "0,10"), walkXz(progress, 6));
+    }
+
+    @Test
+    void aChangedModeNoLongerMatches() {
+        RouteProgress progress = progress(street, at(0, 0));
+
+        assertTrue(progress.matches("route", street, RouteLayout.of(street)));
+        assertFalse(progress.matches("route", street, RouteLayout.of(street, RouteMode.ONCE, false)));
+    }
+
+    private static List<RoutePoint> pausedAtStart(List<RoutePoint> source) {
+        List<RoutePoint> points = new ArrayList<>(source);
+        points.set(0,
+                points.get(0).withActions(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION, null))));
+        return points;
+    }
+
+    private static List<Integer> walkUntilFinished(RouteProgress progress) {
+        List<Integer> visited = new ArrayList<>();
+        for (int step = 0; step < 50 && !progress.finished(); step++) {
+            visited.add(progress.targetPoint().x());
+            progress.arrived();
+        }
+        assertTrue(progress.finished());
+        return visited;
+    }
+
     private static RouteProgress progress(List<RoutePoint> points, Location start) {
         return new RouteProgress("route", points, RouteLayout.of(points), start);
+    }
+
+    private static RouteProgress progress(List<RoutePoint> points, RouteMode mode, boolean reversed,
+            Location start) {
+        return new RouteProgress("route", points, RouteLayout.of(points, mode, reversed), start);
     }
 
     /**
