@@ -138,7 +138,7 @@ Shops only open through the **Open Shop** behaviour action, so you decide when p
 
 A shop without an Open Shop action is invisible to players, which lets you prepare trades before opening. To close a shop for one NPC, remove that NPC's Open Shop action.
 
-Open Shop needs a player as its trigger, so it does nothing on triggers without one, such as Spawn or Idle. If the chosen shop has no complete trades or was deleted, nothing opens; administrators receive a warning explaining why.
+Open Shop needs a player as its trigger, so it does nothing on triggers without one, such as Spawn or Loop. If the chosen shop has no complete trades or was deleted, nothing opens; administrators receive a warning explaining why.
 
 ## Upgrading
 

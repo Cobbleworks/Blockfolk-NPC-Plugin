@@ -126,7 +126,7 @@ if (npcs.book(npc, myPlugin)) {        // false while a scene, a fight, or anoth
 }
 ```
 
-While an NPC is booked its route, idle routine, and time-of-day routines pause and no scene casts it, as if it played a scene; its other behaviours still run. `release(npc, true)` puts it back at once. Bookings end by themselves when the plugin that made them is disabled, and every booked NPC is put back before Blockfolk saves on shutdown.
+While an NPC is booked its route, On Loop routine, and time-of-day routines pause and no scene casts it, as if it played a scene; its other behaviours still run. `release(npc, true)` puts it back at once. Bookings end by themselves when the plugin that made them is disabled, and every booked NPC is put back before Blockfolk saves on shutdown.
 
 ### BeautyQuests
 

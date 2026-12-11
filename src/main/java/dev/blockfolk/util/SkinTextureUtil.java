@@ -41,11 +41,15 @@ public final class SkinTextureUtil {
         try {
             URI uri = new URI(value);
             String path = uri.getPath();
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
-                    || path == null || path.isBlank()) {
+            boolean minecraftHost = "textures.minecraft.net".equalsIgnoreCase(uri.getHost());
+            // Mojang and MineSkin hand out texture URLs as plain http; those alone are
+            // accepted over http, and stored as https.
+            boolean secure = "https".equalsIgnoreCase(uri.getScheme())
+                    || minecraftHost && "http".equalsIgnoreCase(uri.getScheme());
+            if (!secure || uri.getHost() == null || uri.getUserInfo() != null || path == null || path.isBlank()) {
                 throw invalidTextureUrl();
             }
-            if ("textures.minecraft.net".equalsIgnoreCase(uri.getHost())) {
+            if (minecraftHost) {
                 if (!path.matches("/texture/[0-9a-fA-F]{32,128}")) {
                     throw invalidTextureUrl();
                 }
@@ -82,6 +86,21 @@ public final class SkinTextureUtil {
         if (urls.size() > MAX_SKINS)
             throw new IllegalArgumentException("Enter at most " + MAX_SKINS + " skins.");
         return List.copyOf(urls);
+    }
+
+    /**
+     * {@code value} with a plain-http Minecraft texture URL, as older versions
+     * stored them, turned into its https form; anything else unchanged.
+     */
+    public static String canonicalTextureUrl(String value) {
+        if (value == null || !value.regionMatches(true, 0, "http://textures.minecraft.net/", 0, 30))
+            return value;
+        try {
+            String normalized = normalizeTextureUrl(value);
+            return normalized == null ? value : normalized;
+        } catch (IllegalArgumentException exception) {
+            return value;
+        }
     }
 
     public static boolean isMinecraftTextureUrl(String value) {

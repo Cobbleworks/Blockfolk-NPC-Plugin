@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BehaviourTest {
     @Test
-    void idleIsStoredAndDisplayedAsABuiltInEvent() {
-        assertEquals("On Idle", BehaviourEvent.IDLE.displayName());
+    void idleIsStoredAsIdleAndDisplayedAsLoop() {
+        assertEquals("On Loop", BehaviourEvent.IDLE.displayName());
         assertEquals(BehaviourEvent.IDLE, BehaviourEvent.values()[1]);
     }
 

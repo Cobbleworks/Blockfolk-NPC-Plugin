@@ -6,11 +6,13 @@ Behaviour routines connect an event to an ordered row of up to seven actions. Ac
 
 The standard editor provides these triggers:
 
-- lifecycle: **On Spawn**, **On Idle**, and **On Death**;
+- lifecycle: **On Spawn**, **On Loop**, and **On Death**;
 - players: **On Left-Click**, **On Right-Click**, **On Player Approach**, and **On Player Leaves**;
 - combat and health: **On Damage Taken**, **On Nearby Aggression**, **On Low Health**, **On Heal**, **On Combat Entered**, and **On Combat Exited**;
 - world: **On Entity Nearby**, **On Nearby NPC**, **On Drop Item**, and **On Receive Item**;
 - time: **At Night**, **At Morning**, **At Noon**, **At Afternoon**, and **At Evening**.
+
+**On Loop** runs its actions in a loop for as long as the NPC is alive: once the last action is done, the row starts again from the first one a second later. Older versions called it **On Idle**; stored routines keep working.
 
 **On Left-Click** and **On Right-Click** actions run to the end before the NPC reacts to the same player's next click; other players can still click it meanwhile. Clicking an NPC that is still busy with your last click shows "*Name* is busy right now." above the hotbar instead of starting the actions again, so dialogs and questions are not repeated. If a click's actions are still not done after two minutes, the NPC takes that player's clicks again.
 

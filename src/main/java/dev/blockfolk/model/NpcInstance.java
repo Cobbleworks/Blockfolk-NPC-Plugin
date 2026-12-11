@@ -147,7 +147,7 @@ public final class NpcInstance {
     }
 
     public void setResolvedSkin(String skinUrl, String textureValue, String textureSignature) {
-        this.skinUrl = blankToNull(skinUrl);
+        this.skinUrl = dev.blockfolk.util.SkinTextureUtil.canonicalTextureUrl(blankToNull(skinUrl));
         this.skinTextureValue = blankToNull(textureValue);
         this.skinTextureSignature = this.skinTextureValue == null ? null : blankToNull(textureSignature);
     }

@@ -14,7 +14,7 @@ import java.util.UUID;
 public record NpcSkin(String url, String textureValue, String textureSignature) {
 
     public NpcSkin {
-        url = blankToNull(url);
+        url = dev.blockfolk.util.SkinTextureUtil.canonicalTextureUrl(blankToNull(url));
         textureValue = blankToNull(textureValue);
         textureSignature = textureValue == null ? null : blankToNull(textureSignature);
         if (url == null && textureValue == null)

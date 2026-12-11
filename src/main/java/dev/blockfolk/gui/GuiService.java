@@ -1373,7 +1373,7 @@ public final class GuiService implements Listener {
             case REACTION -> {
                 if (lane.event() == BehaviourEvent.IDLE) {
                     lore.add(LegacyText.GRAY + "Repeats once the role played its part in");
-                    lore.add(LegacyText.GRAY + "every beat, instead of its idle routine");
+                    lore.add(LegacyText.GRAY + "every beat, instead of its On Loop routine");
                 } else {
                     lore.add(LegacyText.GRAY + "Replaces the preset's own reaction");
                     lore.add(LegacyText.GRAY + "while the scene runs; empty keeps it");
@@ -1731,7 +1731,7 @@ public final class GuiService implements Listener {
             inventory.setItem(48,
                     item(Material.SUNFLOWER, "Refresh Variants",
                             List.of(LegacyText.GRAY + "Respawns living variants in place",
-                                    LegacyText.GRAY + "Restarts their Spawn and Idle sequences", "",
+                                    LegacyText.GRAY + "Restarts their Spawn and Loop sequences", "",
                                     GuiItems.hint("Click", "refresh variants"))));
         }
         inventory.setItem(49, GuiItems.back("the NPC menu"));

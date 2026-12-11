@@ -51,7 +51,7 @@ Choose **Add Role** in the top row, then pick the NPC preset that plays it. Clic
 | Row | Runs |
 | --- | --- |
 | **Wrap-Up** | When the scene ends, before the NPC goes back to its normal routine. Leave it empty to have the NPC go back to where the scene found it. |
-| **While Active: …** | Instead of the preset's own reaction while the scene runs: On Idle, On Right-Click, On Player Approach, On Player Leaves, On Left-Click, On Receive Item, On Nearby NPC, and On Damage Taken. An empty row keeps the preset's own reaction. **While Active: On Idle** repeats once the role has played its part in every beat. |
+| **While Active: …** | Instead of the preset's own reaction while the scene runs: On Loop, On Right-Click, On Player Approach, On Player Leaves, On Left-Click, On Receive Item, On Nearby NPC, and On Damage Taken. An empty row keeps the preset's own reaction. **While Active: On Loop** repeats once the role has played its part in every beat. |
 
 NPCs play themselves: a role has no name of its own and is shown with its NPC's name. **Played By** in the bottom bar of the role editor swaps the NPC.
 
@@ -166,7 +166,7 @@ With **After the last beat**, the scene ends as soon as its last beat is done, s
 While an NPC plays a role:
 
 - its route pauses and continues afterwards from where it would have gone next (after walking back, for roles without wrap-up actions);
-- its own **On Idle** and time-of-day routines (At Night … At Evening) wait;
+- its own **On Loop** and time-of-day routines (At Night … At Evening) wait;
 - its other reactions run as usual, unless the role has a **While Active** row for that event.
 
 An NPC plays in one scene at a time.

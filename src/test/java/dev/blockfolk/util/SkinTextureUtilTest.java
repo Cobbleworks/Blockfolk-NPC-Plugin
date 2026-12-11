@@ -83,6 +83,19 @@ class SkinTextureUtilTest {
     }
 
     @Test
+    void acceptsPlainHttpMinecraftTextureUrlsAsHttps() {
+        String hash = "f1395c8c8b8d44d801c78f7012a2b14ee8c83a687aeffcd717ef0a34a6513e4c";
+        String http = "http://textures.minecraft.net/texture/" + hash;
+        String https = "https://textures.minecraft.net/texture/" + hash;
+
+        assertEquals(https, SkinTextureUtil.normalizeTextureUrl(http));
+        assertEquals(List.of(https, "https://example.com/b.png"),
+                SkinTextureUtil.normalizeTextureUrls(http + "\n\nhttps://example.com/b.png"));
+        assertEquals(https, SkinTextureUtil.canonicalTextureUrl(http));
+        assertEquals("https://example.com/b.png", SkinTextureUtil.canonicalTextureUrl("https://example.com/b.png"));
+    }
+
+    @Test
     void emptyOrDefaultSkinListMeansTheDefaultSkin() {
         assertEquals(List.of(), SkinTextureUtil.normalizeTextureUrls(""));
         assertEquals(List.of(), SkinTextureUtil.normalizeTextureUrls(" \n "));
