@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -35,23 +36,30 @@ import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import dev.blockfolk.model.BehaviourAction;
 import dev.blockfolk.model.BehaviourActionType;
 import dev.blockfolk.model.BehaviourEvent;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcPose;
 import dev.blockfolk.model.Scene;
 import dev.blockfolk.model.SceneBeat;
 import dev.blockfolk.model.SceneBeatAdvance;
 import dev.blockfolk.model.SceneEnding;
 import dev.blockfolk.model.SceneRole;
+import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 import dev.blockfolk.repository.SceneRepository;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
 class SceneServiceTest {
+
+    /** How every NPC is before a scene takes it. */
+    private static final NpcBehaviourService.SceneState BEFORE = new NpcBehaviourService.SceneState(WalkingSpeed.SLOW,
+            null, NpcPose.SITTING);
 
     private final Map<String, Scene> scenes = new HashMap<>();
     private final Map<String, NpcDefinition> presets = new HashMap<>();
@@ -77,6 +85,7 @@ class SceneServiceTest {
         when(instances.findById(any())).thenAnswer(
                 call -> loaded.stream().filter(instance -> instance.getId().equals(call.getArgument(0))).findFirst());
         behaviour = mock(NpcBehaviourService.class);
+        when(behaviour.captureSceneState(any())).thenReturn(BEFORE);
         doAnswer(call -> {
             laneOwners.add(call.getArgument(1));
             laneAlive.add(call.getArgument(4));
@@ -440,15 +449,15 @@ class SceneServiceTest {
         runningLanes.getFirst().run();
         assertFalse(service.isRunning("train"));
         service.sendBackLeavers();
-        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        verify(behaviour, never()).returnAfterScene(any(), any(), any(), anyDouble(), anyBoolean());
         service.sendBackLeavers();
 
         ArgumentCaptor<Location> origin = ArgumentCaptor.forClass(Location.class);
-        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), eq(48.0), eq(false));
+        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), any(), eq(48.0), eq(false));
         assertEquals(0, origin.getValue().getX());
         // Only once.
         service.sendBackLeavers();
-        verify(behaviour).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        verify(behaviour).returnAfterScene(any(), any(), any(), anyDouble(), anyBoolean());
     }
 
     @Test
@@ -464,7 +473,7 @@ class SceneServiceTest {
         service.sendBackLeavers();
         service.sendBackLeavers();
 
-        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        verify(behaviour, never()).returnAfterScene(any(), any(), any(), anyDouble(), anyBoolean());
     }
 
     @Test
@@ -492,7 +501,7 @@ class SceneServiceTest {
         assertTrue(service.isRunning("station"));
         service.sendBackLeavers();
         service.sendBackLeavers();
-        verify(behaviour, never()).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        verify(behaviour, never()).returnAfterScene(any(), any(), any(), anyDouble(), anyBoolean());
 
         watcher.setLocation(new Location(null, 60, 64, 0));
         runningLanes.get(1).run();
@@ -502,7 +511,7 @@ class SceneServiceTest {
 
         // Back to where the first scene found it, not where the second one did.
         ArgumentCaptor<Location> origin = ArgumentCaptor.forClass(Location.class);
-        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), anyDouble(), eq(false));
+        verify(behaviour).returnAfterScene(eq(watcher), origin.capture(), any(), anyDouble(), eq(false));
         assertEquals(0, origin.getValue().getX());
     }
 
@@ -523,7 +532,7 @@ class SceneServiceTest {
         service.sendBackLeavers();
         service.sendBackLeavers();
 
-        verify(behaviour, never()).returnAfterScene(eq(watcher), any(), anyDouble(), anyBoolean());
+        verify(behaviour, never()).returnAfterScene(eq(watcher), any(), any(), anyDouble(), anyBoolean());
     }
 
     @Test
@@ -535,10 +544,58 @@ class SceneServiceTest {
 
         service.stop();
 
-        verify(behaviour).returnAfterScene(eq(watcher), any(), anyDouble(), eq(true));
+        verify(behaviour).returnAfterScene(eq(watcher), any(), any(), anyDouble(), eq(true));
         service.sendBackLeavers();
         service.sendBackLeavers();
-        verify(behaviour).returnAfterScene(any(), any(), anyDouble(), anyBoolean());
+        verify(behaviour).returnAfterScene(any(), any(), any(), anyDouble(), anyBoolean());
+    }
+
+    @Test
+    void npcWithoutWrapUpGetsItsStateBackWhenItHeadsHome() {
+        NpcInstance watcher = spawn("watcher");
+        scene("train", "watcher");
+        service.startManually("train", null, null);
+
+        runningLanes.getFirst().run();
+        service.sendBackLeavers();
+        // A scene that takes it on straight away still finds it unchanged.
+        verify(behaviour, never()).restoreSceneState(any(), any());
+        service.sendBackLeavers();
+
+        InOrder order = inOrder(behaviour);
+        order.verify(behaviour).restoreSceneState(watcher, BEFORE);
+        order.verify(behaviour).returnAfterScene(eq(watcher), any(), eq(NpcPose.SITTING), anyDouble(), eq(false));
+    }
+
+    @Test
+    void stateIsPutBackBeforeTheWrapUpSoTheWrapUpCanChangeIt() {
+        NpcInstance watcher = spawn("watcher");
+        Scene train = scene("train", "watcher");
+        train.getRoles().getFirst().setWrapUp(List.of(wave()));
+        service.startManually("train", null, null);
+
+        runningLanes.getFirst().run();
+        InOrder order = inOrder(behaviour);
+        order.verify(behaviour).restoreSceneState(watcher, BEFORE);
+        order.verify(behaviour).runSceneSequence(any(), eq(watcher), any(), anyString(), any(), any());
+        runningLanes.get(1).run();
+        service.sendBackLeavers();
+        service.sendBackLeavers();
+
+        verify(behaviour).restoreSceneState(any(), any());
+    }
+
+    @Test
+    void cancelledSceneStillPutsTheStateBackWhenTheWrapUpNeverRan() {
+        NpcInstance watcher = spawn("watcher");
+        Scene train = scene("train", "watcher");
+        train.getRoles().getFirst().setWrapUp(List.of(wave()));
+        service.startManually("train", null, null);
+
+        assertTrue(service.cancelRun(service.sceneToken(watcher)));
+
+        assertEquals(1, runningLanes.size());
+        verify(behaviour).restoreSceneState(watcher, BEFORE);
     }
 
     private void invokeTick() {

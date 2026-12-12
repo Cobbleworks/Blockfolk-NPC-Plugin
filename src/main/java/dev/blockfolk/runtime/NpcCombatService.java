@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -300,6 +301,28 @@ public final class NpcCombatService implements Listener {
 
     public void changeFightOptions(NpcInstance instance, FightOptions options) {
         fightOptionsOverrides.put(instance.getId(), options);
+        threats.remove(instance.getId());
+        clearState(instance, CombatExitReason.STOPPED);
+    }
+
+    /** The options a Change Fight Options action set, or null for the preset's. */
+    public FightOptions fightOptionsOverride(NpcInstance instance) {
+        return fightOptionsOverrides.get(instance.getId());
+    }
+
+    /**
+     * Puts back what {@link #fightOptionsOverride} returned earlier; null returns
+     * to the preset's options. Like any change of options it ends a running fight,
+     * but only when the options really differ.
+     */
+    public void restoreFightOptions(NpcInstance instance, FightOptions options) {
+        if (Objects.equals(options, fightOptionsOverrides.get(instance.getId())))
+            return;
+        if (options != null) {
+            changeFightOptions(instance, options);
+            return;
+        }
+        fightOptionsOverrides.remove(instance.getId());
         threats.remove(instance.getId());
         clearState(instance, CombatExitReason.STOPPED);
     }

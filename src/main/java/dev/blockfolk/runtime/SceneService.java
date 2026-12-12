@@ -89,10 +89,11 @@ public final class SceneService {
     private final Map<String, Long> skipNoticeUntilTick = new HashMap<>();
     private final Map<String, Skip> lastSkips = new HashMap<>();
     /**
-     * Where each NPC stood when a scene took it. A scene that takes it on straight
-     * away keeps the first spot, so a chain of scenes ends where the first began.
+     * Where each NPC stood when a scene took it, and how it was. A scene that takes
+     * it on straight away keeps the first entry, so a chain of scenes ends where
+     * the first began.
      */
-    private final Map<UUID, Location> origins = new HashMap<>();
+    private final Map<UUID, Origin> origins = new HashMap<>();
     /** NPCs let go since the last tick, and the tick before, that go back. */
     private Set<UUID> leavingNow = new HashSet<>();
     private Set<UUID> leavingBefore = new HashSet<>();
@@ -153,8 +154,7 @@ public final class SceneService {
         pending.clear();
         List.copyOf(pinned).forEach(this::unpin);
         // Put NPCs back before their positions are saved.
-        origins.forEach((id, origin) -> instances.findById(id)
-                .ifPresent(instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, true)));
+        origins.forEach((id, origin) -> instances.findById(id).ifPresent(instance -> sendBack(instance, origin, true)));
         origins.clear();
         leavingNow.clear();
         leavingBefore.clear();
@@ -627,7 +627,8 @@ public final class SceneService {
             // An NPC still walking back from another scene keeps that spot.
             origins.computeIfAbsent(member.instance.getId(), id -> {
                 Location returning = behaviour.sceneReturnTarget(member.instance);
-                return returning != null ? returning : instances.currentLocation(member.instance);
+                return new Origin(returning != null ? returning : instances.currentLocation(member.instance),
+                        behaviour.captureSceneState(member.instance));
             });
             behaviour.interruptMovement(member.instance);
         }
@@ -800,6 +801,8 @@ public final class SceneService {
                 release(scene, member);
                 continue;
             }
+            // Before the wrap-up, so whatever its actions set stays.
+            restoreState(member.instance, origins.remove(member.instance.getId()));
             Run run = new Run();
             member.run = run;
             behaviour.runSceneSequence(wrapUp, member.instance, scene.actor(), detail, () -> isLive(scene, member, run),
@@ -850,7 +853,8 @@ public final class SceneService {
     private void leave(Member member, boolean present) {
         UUID id = member.instance.getId();
         if (!present || !member.role.getWrapUp().isEmpty()) {
-            origins.remove(id);
+            // Already gone once the wrap-up started.
+            restoreState(member.instance, origins.remove(id));
             unpin(id);
             return;
         }
@@ -869,14 +873,27 @@ public final class SceneService {
         for (UUID id : leavingBefore) {
             if (castOf.containsKey(id))
                 continue;
-            Location origin = origins.remove(id);
+            Origin origin = origins.remove(id);
             if (origin != null)
-                instances.findById(id).ifPresent(
-                        instance -> behaviour.returnAfterScene(instance, origin, returnTeleportDistance, false));
+                instances.findById(id).ifPresent(instance -> sendBack(instance, origin, false));
             unpin(id);
         }
         leavingBefore = leavingNow;
         leavingNow = new HashSet<>();
+    }
+
+    /** Undoes what the scene changed on the NPC and has it go back. */
+    private void sendBack(NpcInstance instance, Origin origin, boolean instantly) {
+        restoreState(instance, origin);
+        behaviour.returnAfterScene(instance, origin.location(), origin.state().pose(), returnTeleportDistance,
+                instantly);
+    }
+
+    /** Puts back the walk speed and fight options the NPC had before the scene. */
+    private void restoreState(NpcInstance instance, Origin origin) {
+        // A removed NPC has nothing left to put back.
+        if (origin != null && instances.findById(instance.getId()).isPresent())
+            behaviour.restoreSceneState(instance, origin.state());
     }
 
     private void finish(ActiveScene scene) {
@@ -1199,6 +1216,9 @@ public final class SceneService {
 
     /** A scene replacement for one preset event, valid while {@code alive}. */
     public record Reaction(List<BehaviourAction> actions, BooleanSupplier alive) {
+    }
+
+    private record Origin(Location location, NpcBehaviourService.SceneState state) {
     }
 
     private enum Phase {

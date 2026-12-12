@@ -37,6 +37,7 @@ import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import dev.blockfolk.dialog.DialogService;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcPose;
 import dev.blockfolk.model.NpcInventory;
 import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.repository.NpcDefinitionRepository;
@@ -665,6 +666,10 @@ public final class NpcInstanceRegistry implements Listener {
 
     public void pose(NpcInstance instance, Pose pose) {
         renderer.pose(instance, pose);
+    }
+
+    public NpcPose currentPose(NpcInstance instance) {
+        return renderer.currentPose(instance);
     }
 
     public void sit(NpcInstance instance) {

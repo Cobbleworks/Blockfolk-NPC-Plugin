@@ -17,7 +17,7 @@ Open **Scenes** from the main `/bf` menu or run `/bf scenes` to see every scene.
 
 Selecting an existing scene opens its **Script**. Click the book in the top-left slot to open **Scene Settings**, which has four columns:
 
-- **Scene**: name, description, and **Trigger AI Behaviour** (see [Scenes and AI](#scenes-and-ai)). The description opens a multi-line text box; NPCs with [AI behaviour](./ai-behaviour.md) get it as context while they play the scene, so describe the situation rather than giving orders. Middle-click the scene icon at the top to use the item in your hand as its icon.
+- **Scene**: name, description, and **Trigger AI Behaviour** (see [Scenes and AI](#scenes-and-ai)). The name is what players see on their task board, so write it out with spaces and capitals, for example `Last Train Is Late`; the key used by commands stays the same. The description opens a multi-line text box; NPCs with [AI behaviour](./ai-behaviour.md) get it as context while they play the scene, so describe the situation rather than giving orders. Middle-click the scene icon at the top to use the item in your hand as its icon.
 - **When**: the triggers, and whether they are switched on.
 - **Cast & Ending**: the **Script** with the roles and beats, and when the scene ends.
 - **Playback**: start or stop the scene right now, the chance that a trigger really starts it, and the cooldown before triggers may start it again.
@@ -155,7 +155,18 @@ When a scene ends, beat actions still running stop, every role runs its **Wrap-U
 
 A role without wrap-up actions goes back on its own: its NPC walks back to where it stood when the scene took it, then carries on with its route or routine from there. NPCs farther away than 48 blocks or in another world are teleported instead, and so are NPCs that get stuck or need more than 45 seconds. Change the distance with `scenes.return-teleport-distance` in `config.yml`. Once a role has wrap-up actions, they decide where its NPC ends up.
 
-NPCs wait a moment before they head back, so a scene that its last action starts with the same NPCs takes them on where they are. They go back after the last scene of the chain, to where the first one found them.
+The scene's other changes to its NPCs are undone as well:
+
+| Set during the scene | Back to what it was before the scene |
+| --- | --- |
+| **Set Walk Speed** | Always |
+| **Change Fight Options** (aggression, hunt targets, abilities) | Always; a fight still running under the changed options ends |
+| **Follow** | Always; the NPC stops following |
+| Pose (Sitting, Sleeping, …) and the way it faced | For roles without wrap-up actions, once the NPC is back |
+
+With wrap-up actions, this happens just before they run. Whatever the wrap-up sets is kept, so put **Set Walk Speed**, **Change Fight Options**, or **Follow** there if it should last after the scene. A **Set Route** or **Pause Route** in the scene also stays in effect afterwards.
+
+NPCs wait a moment before they head back, so a scene that its last action starts with the same NPCs takes them on where they are. They go back after the last scene of the chain, to where and how the first one found them.
 
 ::: tip While Active reactions need an ending
 With **After the last beat**, the scene ends as soon as its last beat is done, so While Active reactions only work until then. With any other ending, the NPCs stay in the scene after the last beat until it ends. Use that for scenes like a market that should stay open.

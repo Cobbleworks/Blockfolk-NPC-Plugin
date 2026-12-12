@@ -79,6 +79,7 @@ import dev.blockfolk.model.MovementProfile;
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.model.NpcInventory;
+import dev.blockfolk.model.NpcPose;
 import dev.blockfolk.gui.InventoryRows;
 import dev.blockfolk.model.WalkingSpeed;
 import dev.blockfolk.repository.NpcDefinitionRepository;
@@ -376,8 +377,39 @@ public final class NpcBehaviourService implements Listener {
     /** Within this many blocks of its spot, an NPC counts as back. */
     private static final double SCENE_RETURN_ARRIVED = 2.0;
 
-    /** An NPC walking back to where a scene found it. */
-    private record SceneReturn(Location target, long deadline) {
+    /** An NPC walking back to where a scene found it, and its pose there. */
+    private record SceneReturn(Location target, NpcPose pose, long deadline) {
+    }
+
+    /**
+     * What a scene's actions can change on an NPC beyond the scene. A null speed or
+     * fight options means the preset's own.
+     */
+    public record SceneState(WalkingSpeed speed, FightOptions fightOptions, NpcPose pose) {
+    }
+
+    /** Remembers how the NPC is before a scene takes it. */
+    public SceneState captureSceneState(NpcInstance instance) {
+        // One still walking back from another scene has not taken its pose yet.
+        SceneReturn walk = sceneReturns.get(instance.getId());
+        return new SceneState(speedOverrides.get(instance.getId()),
+                combatService == null ? null : combatService.fightOptionsOverride(instance),
+                walk != null ? walk.pose() : instances.currentPose(instance));
+    }
+
+    /**
+     * Undoes the walk speed, fight options, and Follow of a scene. The pose belongs
+     * to the place, so {@link #returnAfterScene} takes care of it. The route is
+     * left alone: Set Route in a scene assigns the route for afterwards.
+     */
+    public void restoreSceneState(NpcInstance instance, SceneState state) {
+        if (state.speed() == null)
+            speedOverrides.remove(instance.getId());
+        else
+            speedOverrides.put(instance.getId(), state.speed());
+        stopFollowing(instance);
+        if (combatService != null)
+            combatService.restoreFightOptions(instance, state.fightOptions());
     }
 
     private final Map<UUID, SceneReturn> sceneReturns = new HashMap<>();
@@ -386,33 +418,59 @@ public final class NpcBehaviourService implements Listener {
      * Sends an NPC a scene let go back to {@code origin}, where the scene found it.
      * It walks there, or is teleported when it is in another world, farther than
      * {@code teleportDistance} blocks, gets stuck, or takes too long.
-     * {@code instantly} teleports it right away, for shutdowns. Its route and
-     * routines carry on from there.
+     * {@code instantly} teleports it right away, for shutdowns. There it faces the
+     * way it did and takes {@code pose} again, and its route and routines carry on.
      */
-    public void returnAfterScene(NpcInstance instance, Location origin, double teleportDistance, boolean instantly) {
+    public void returnAfterScene(NpcInstance instance, Location origin, NpcPose pose, double teleportDistance,
+            boolean instantly) {
         sceneReturns.remove(instance.getId());
         if (origin == null || origin.getWorld() == null || instances.findEntity(instance).isEmpty()
                 || instances.isRiding(instance))
             return;
         Location at = instances.currentLocation(instance);
-        if (isNear(at, origin))
+        if (isNear(at, origin)) {
+            settle(instance, origin, pose);
             return;
+        }
         instances.stand(instance);
         boolean far = at == null || at.getWorld() != origin.getWorld()
                 || at.distanceSquared(origin) > teleportDistance * teleportDistance;
         if (instantly || far) {
             instances.move(instance, origin);
+            settle(instance, origin, pose);
             return;
         }
         Location target = origin.clone();
         moveTargets.put(instance.getId(), target);
-        sceneReturns.put(instance.getId(), new SceneReturn(target, currentTick + SCENE_RETURN_TIMEOUT_TICKS));
+        sceneReturns.put(instance.getId(), new SceneReturn(target, pose, currentTick + SCENE_RETURN_TIMEOUT_TICKS));
     }
 
     /** Where the NPC is walking back to after a scene, or null. */
     public Location sceneReturnTarget(NpcInstance instance) {
         SceneReturn walk = sceneReturns.get(instance.getId());
         return walk == null ? null : walk.target().clone();
+    }
+
+    /**
+     * Has an NPC that is back face the way it did and take its pose again. A pose
+     * other than standing may belong to a bed or chair, so it needs the exact spot.
+     */
+    private void settle(NpcInstance instance, Location origin, NpcPose pose) {
+        boolean standing = pose == null || pose == NpcPose.STANDING;
+        if (instances.currentPose(instance) != (standing ? NpcPose.STANDING : pose))
+            instances.stand(instance);
+        // One with a route walks on and turns by itself.
+        if (standing && definitions.find(instance.getDefinitionKey())
+                .map(definition -> hasRoute(instance, definition) && !isRoutePaused(instance)).orElse(false))
+            return;
+        Location spot = standing ? instances.currentLocation(instance) : origin.clone();
+        spot.setYaw(origin.getYaw());
+        spot.setPitch(origin.getPitch());
+        instances.move(instance, spot);
+        if (pose == NpcPose.SITTING)
+            instances.sit(instance);
+        else if (!standing)
+            instances.pose(instance, pose.nativePose());
     }
 
     private static boolean isNear(Location at, Location target) {
@@ -453,6 +511,7 @@ public final class NpcBehaviourService implements Listener {
             }
             if (!isNear(instances.currentLocation(instance), walk.target()))
                 instances.move(instance, walk.target());
+            settle(instance, walk.target(), walk.pose());
             return true;
         });
     }
@@ -463,6 +522,7 @@ public final class NpcBehaviourService implements Listener {
             instances.findById(entry.getKey()).ifPresent(instance -> {
                 if (!isNear(instances.currentLocation(instance), entry.getValue().target()))
                     instances.move(instance, entry.getValue().target());
+                settle(instance, entry.getValue().target(), entry.getValue().pose());
             });
         sceneReturns.clear();
     }

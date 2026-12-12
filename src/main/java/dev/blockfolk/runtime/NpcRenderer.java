@@ -9,6 +9,7 @@ import org.bukkit.entity.Pose;
 
 import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
+import dev.blockfolk.model.NpcPose;
 import net.kyori.adventure.text.Component;
 
 public interface NpcRenderer {
@@ -65,6 +66,11 @@ public interface NpcRenderer {
     }
 
     void pose(NpcInstance instance, Pose pose);
+
+    /** The pose the NPC is in now, including sitting. */
+    default NpcPose currentPose(NpcInstance instance) {
+        return NpcPose.STANDING;
+    }
 
     default void sit(NpcInstance instance) {
     }

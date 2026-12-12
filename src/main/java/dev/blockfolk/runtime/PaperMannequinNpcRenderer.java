@@ -340,6 +340,19 @@ public final class PaperMannequinNpcRenderer implements NpcRenderer, Listener {
     }
 
     @Override
+    public NpcPose currentPose(NpcInstance instance) {
+        Mannequin mannequin = findEntity(instance);
+        if (mannequin == null)
+            return NpcPose.STANDING;
+        if (seat(mannequin) != null)
+            return NpcPose.SITTING;
+        for (NpcPose pose : NpcPose.values())
+            if (pose != NpcPose.SITTING && pose.nativePose() == mannequin.getPose())
+                return pose;
+        return NpcPose.STANDING;
+    }
+
+    @Override
     public void sit(NpcInstance instance) {
         Mannequin mannequin = findEntity(instance);
         if (mannequin != null)
