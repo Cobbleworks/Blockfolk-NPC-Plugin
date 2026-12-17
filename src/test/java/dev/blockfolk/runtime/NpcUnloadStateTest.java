@@ -1,5 +1,7 @@
 package dev.blockfolk.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -35,8 +37,8 @@ import dev.blockfolk.model.NpcDefinition;
 import dev.blockfolk.model.NpcInstance;
 import dev.blockfolk.repository.NpcDefinitionRepository;
 
-/** The On Loop routine survives the NPC's chunk unloading. */
-class IdleLoopTest {
+/** On Loop routines and route pauses survive the NPC's chunk unloading. */
+class NpcUnloadStateTest {
 
     private final NpcInstanceRegistry instances = mock(NpcInstanceRegistry.class);
     private final NpcInstance viewer = mock(NpcInstance.class);
@@ -143,5 +145,31 @@ class IdleLoopTest {
         behaviour.interruptMovement(viewer);
 
         verifyLoops(1);
+    }
+
+    private void pauseRoute() {
+        behaviour.runSceneSequence(List.of(new BehaviourAction(BehaviourActionType.STOP_NAVIGATION, null)), viewer,
+                null, "", () -> true, () -> {
+                });
+    }
+
+    @Test
+    void aPausedRouteStaysPausedWhileUnloaded() {
+        pauseRoute();
+
+        cleanup();
+        cleanup(viewer);
+
+        assertTrue(behaviour.isRoutePaused(viewer));
+    }
+
+    @Test
+    void aDeadNpcForgetsItsPause() {
+        pauseRoute();
+        when(viewer.isAwaitingRespawn()).thenReturn(true);
+
+        cleanup();
+
+        assertFalse(behaviour.isRoutePaused(viewer));
     }
 }

@@ -1664,6 +1664,8 @@ public final class NpcBehaviourService implements Listener {
                         leaveVehicleToWalk(instance);
                         routeOverrides.put(instance.getId(), key);
                         routePaused.remove(instance.getId());
+                        // Sets off from a pausing waypoint it stands on, like Resume Route.
+                        routeStartRequests.add(instance.getId());
                         instances.stopNavigating(instance);
                         aiControlService.noteAction(instance, "You started walking your route " + key + ".");
                         break;
@@ -1675,6 +1677,8 @@ public final class NpcBehaviourService implements Listener {
                     }
                     leaveVehicleToWalk(instance);
                     routePaused.remove(instance.getId());
+                    // Sets off from a pausing waypoint it stands on, like Resume Route.
+                    routeStartRequests.add(instance.getId());
                     instances.stopNavigating(instance);
                     aiControlService.noteAction(instance, "You started walking your route.");
                 }
@@ -1881,13 +1885,14 @@ public final class NpcBehaviourService implements Listener {
     void cleanRuntimeState(Collection<NpcInstance> loaded) {
         Set<UUID> active = new HashSet<>();
         loaded.forEach(instance -> active.add(instance.getId()));
-        routePaused.retainAll(active);
+        // Unloading does not resume a paused route: only Resume Route, Set Route, or
+        // a respawn does.
+        routePaused.removeIf(id -> !active.contains(id) && !isAlive(id));
         // A Move To whose NPC unloaded on the way is kept, so the actions after it
         // still run once the NPC is back (it walks on, or times out right away).
         // Dropping it would leave a spawn routine, and the On Loop routine that
         // starts after it, waiting forever.
-        pendingMoves.keySet().removeIf(id -> !active.contains(id)
-                && instances.findById(id).filter(instance -> !instance.isAwaitingRespawn()).isEmpty());
+        pendingMoves.keySet().removeIf(id -> !active.contains(id) && !isAlive(id));
         moveTargets.keySet().removeIf(id -> !active.contains(id) && !pendingMoves.containsKey(id));
         aiMoveTargets.keySet().retainAll(moveTargets.keySet());
         following.keySet().retainAll(active);
@@ -1902,6 +1907,11 @@ public final class NpcBehaviourService implements Listener {
         entityNearbyCooldownUntilTick.keySet().retainAll(active);
         observedNpcs.keySet().retainAll(active);
         npcNearbyCooldownUntilTick.keySet().retainAll(active);
+    }
+
+    /** Whether the NPC exists and is not waiting to respawn, loaded or not. */
+    private boolean isAlive(UUID instanceId) {
+        return instances.findById(instanceId).filter(instance -> !instance.isAwaitingRespawn()).isPresent();
     }
 
     /**
