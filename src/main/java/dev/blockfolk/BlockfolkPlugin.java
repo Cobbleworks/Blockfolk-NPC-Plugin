@@ -228,6 +228,8 @@ public final class BlockfolkPlugin extends JavaPlugin {
         guiService.setBehaviourService(behaviourService);
         instanceRegistry.setSpawnListener((instance, definition) -> {
             behaviourService.forget(instance);
+            // A respawned NPC walks its route afresh, also one that had finished it.
+            routeMovementService.resetProgress(instance);
             behaviourService.trigger(BehaviourEvent.SPAWN, instance, null);
         });
         sceneService = new dev.blockfolk.runtime.SceneService(this, sceneRepository, definitionRepository,

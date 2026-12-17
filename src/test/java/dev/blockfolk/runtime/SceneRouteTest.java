@@ -158,6 +158,50 @@ class SceneRouteTest {
         }
     }
 
+    /** Walks the preset's There and back route, unloading the NPC after {@code ticks}. */
+    private void walkThenReload(int ticks, Runnable whileUnloaded) {
+        definition.setMovementProfile(MovementProfile.routing(route.getKey(), WalkingSpeed.NORMAL));
+        route.setMode(RouteMode.THERE_AND_BACK);
+        route.addPoint(point(0));
+        route.addPoint(point(4));
+        when(instances.navigate(eq(instance), any(Location.class), eq(WalkingSpeed.NORMAL))).thenReturn(ARRIVED);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            Runnable tick = routeTick(bukkit);
+            for (int count = 0; count < ticks; count++)
+                tick.run();
+            when(instances.findActive()).thenReturn(List.of());
+            whileUnloaded.run();
+            tick.run();
+            when(instances.findActive()).thenReturn(List.of(instance));
+            for (int count = 0; count < 4; count++)
+                tick.run();
+        }
+    }
+
+    @Test
+    void aFinishedWalkStaysFinishedAfterTheNpcWasUnloaded() {
+        walkThenReload(2, () -> {
+        });
+
+        verify(instances, times(2)).navigate(eq(instance), any(Location.class), any());
+    }
+
+    @Test
+    void aWalkUnderWayGoesOnAfterTheNpcWasUnloaded() {
+        walkThenReload(1, () -> {
+        });
+
+        verify(instances, times(1)).navigate(instance, new Location(world, 4.5, 65, 0.5), WalkingSpeed.NORMAL);
+        verify(instances, times(1)).navigate(instance, new Location(world, 0.5, 65, 0.5), WalkingSpeed.NORMAL);
+    }
+
+    @Test
+    void aRespawnedNpcWalksAFinishedRouteAgain() {
+        walkThenReload(2, () -> movement.resetProgress(instance));
+
+        verify(instances, times(4)).navigate(eq(instance), any(Location.class), any());
+    }
+
     @Test
     void anAutoRouteStartedOnItsOnlyPauseWalksThereAndBack() {
         route.addPoint(point(0, BehaviourActionType.STOP_NAVIGATION, BehaviourActionType.WAVE));

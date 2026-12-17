@@ -27,7 +27,7 @@ Shift-left-click a route in the **Routes** menu to change how NPCs walk it. The 
 
 - **Set Route** starts the walk. An NPC that stands on a point when the walk starts sets off from it, so that point's actions do not run until it arrives there later.
 - When the walk is done, the NPC stands still. **Set Route** with the same route or **Resume Route** walks it again. **Turn Around** walks a finished route back the other way, so one **Once** route can take an NPC to the market in the morning and home again in the evening.
-- After a restart or respawn, an NPC whose route is **Once** or **There and back** walks it again from where it stands.
+- After a restart or respawn, an NPC whose route is **Once** or **There and back** walks it again from where it stands. Its chunk unloading and loading again does not restart the walk.
 
 Changing the mode saves `mode` (and `reverse` for swapped ends) under the route in `routes.yml`. Routes without these keys are **Auto**, as before.
 

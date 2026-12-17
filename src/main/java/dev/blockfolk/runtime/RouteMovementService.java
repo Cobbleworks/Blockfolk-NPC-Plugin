@@ -130,7 +130,10 @@ public final class RouteMovementService {
             activeInstances.add(instance.getId());
             move(instance);
         }
-        progressByInstance.keySet().retainAll(activeInstances);
+        // Kept while the NPC's chunk is unloaded: it heads on to the same waypoint
+        // afterwards, and a finished Once or There and back walk stays finished.
+        progressByInstance.keySet().removeIf(id -> !activeInstances.contains(id) && instanceRegistry.findById(id)
+                .filter(instance -> !instance.isAwaitingRespawn()).isEmpty());
         wanderByInstance.keySet().retainAll(activeInstances);
     }
 
