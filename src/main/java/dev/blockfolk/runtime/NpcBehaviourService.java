@@ -1860,11 +1860,8 @@ public final class NpcBehaviourService implements Listener {
             tickEntityNearby();
             tickNpcNearby();
         }
-        boolean cleanRuntimeState = currentTick % 20L == 0L;
-        Set<UUID> active = cleanRuntimeState ? new HashSet<>() : null;
-        for (NpcInstance instance : instances.findActive()) {
-            if (cleanRuntimeState)
-                active.add(instance.getId());
+        List<NpcInstance> active = List.copyOf(instances.findActive());
+        for (NpcInstance instance : active) {
             // Riders can interact within reach, but walking goals wait until the ride ends.
             if (!tickAiInteraction(instance) && !instances.isRiding(instance)) {
                 tickMoveTo(instance);
@@ -1874,22 +1871,51 @@ public final class NpcBehaviourService implements Listener {
         }
         tickBookings();
         tickSceneReturns();
-        if (cleanRuntimeState) {
-            routePaused.retainAll(active);
-            moveTargets.keySet().retainAll(active);
-            aiMoveTargets.keySet().retainAll(moveTargets.keySet());
-            pendingMoves.keySet().retainAll(active);
-            following.keySet().retainAll(active);
-            waypointActionSequences.keySet().retainAll(active);
-            aiInteractions.keySet().retainAll(active);
-            aiInteractionQueues.keySet().retainAll(active);
-            itemPickupLockedUntilTick.entrySet()
-                    .removeIf(entry -> !active.contains(entry.getKey()) || entry.getValue() <= currentTick);
-            idleCycles.keySet().retainAll(active);
-            observedEntities.keySet().retainAll(active);
-            entityNearbyCooldownUntilTick.keySet().retainAll(active);
-            observedNpcs.keySet().retainAll(active);
-            npcNearbyCooldownUntilTick.keySet().retainAll(active);
+        if (currentTick % 20L == 0L) {
+            cleanRuntimeState(active);
+            resumeIdle(active);
+        }
+    }
+
+    /** Drops what NPCs that are no longer loaded were doing. */
+    void cleanRuntimeState(Collection<NpcInstance> loaded) {
+        Set<UUID> active = new HashSet<>();
+        loaded.forEach(instance -> active.add(instance.getId()));
+        routePaused.retainAll(active);
+        // A Move To whose NPC unloaded on the way is kept, so the actions after it
+        // still run once the NPC is back (it walks on, or times out right away).
+        // Dropping it would leave a spawn routine, and the On Loop routine that
+        // starts after it, waiting forever.
+        pendingMoves.keySet().removeIf(id -> !active.contains(id)
+                && instances.findById(id).filter(instance -> !instance.isAwaitingRespawn()).isEmpty());
+        moveTargets.keySet().removeIf(id -> !active.contains(id) && !pendingMoves.containsKey(id));
+        aiMoveTargets.keySet().retainAll(moveTargets.keySet());
+        following.keySet().retainAll(active);
+        waypointActionSequences.keySet().retainAll(active);
+        aiInteractions.keySet().retainAll(active);
+        aiInteractionQueues.keySet().retainAll(active);
+        itemPickupLockedUntilTick.entrySet()
+                .removeIf(entry -> !active.contains(entry.getKey()) || entry.getValue() <= currentTick);
+        // Ends their On Loop routines too; resumeIdle starts them again.
+        idleCycles.keySet().retainAll(active);
+        observedEntities.keySet().retainAll(active);
+        entityNearbyCooldownUntilTick.keySet().retainAll(active);
+        observedNpcs.keySet().retainAll(active);
+        npcNearbyCooldownUntilTick.keySet().retainAll(active);
+    }
+
+    /**
+     * Restarts the On Loop routine of NPCs whose chunk was unloaded for a while.
+     * Their mannequin comes back without a spawn, which is what starts it otherwise.
+     */
+    void resumeIdle(Collection<NpcInstance> loaded) {
+        for (NpcInstance instance : loaded) {
+            UUID id = instance.getId();
+            // Entity id 0: not spawned yet since the server started. A spawn routine
+            // still under way starts the loop itself when it ends.
+            if (instance.getEntityId() != 0 && !idleCycles.containsKey(id) && !spawnSequences.containsKey(id)
+                    && definitions.find(instance.getDefinitionKey()).isPresent())
+                startIdle(instance);
         }
     }
 
