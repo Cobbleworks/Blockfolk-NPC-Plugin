@@ -30,6 +30,7 @@ class NpcSpecialAttackServiceTest {
     private final List<Location> particlePositions = new java.util.ArrayList<>();
     private final List<String> sounds = new java.util.ArrayList<>();
     private Vector beamObstacle;
+    private int ceiling = 100;
     private boolean safeLanding = true;
     private boolean chunkLoaded = true;
     private Material floorMaterial = Material.STONE;
@@ -61,7 +62,7 @@ class NpcSpecialAttackServiceTest {
                 case "getWorldBorder" -> border;
                 case "getBlockAt" -> {
                     int y = args[0] instanceof Location location ? location.getBlockY() : (Integer) args[1];
-                    yield block(y < 0);
+                    yield block(y < 0 || y >= ceiling);
                 }
                 case "equals" -> proxy == args[0];
                 case "hashCode" -> System.identityHashCode(proxy);
@@ -291,7 +292,8 @@ class NpcSpecialAttackServiceTest {
         Actor animal = new Actor(5);
         Actor farther = new Actor(9);
         nearby = List.of(npc.entity, farther.entity, animal.entity);
-        // The opponent is out of range and nothing nearby may be attacked, yet the scene still shows the cast.
+        // The opponent is out of range and nothing nearby may be attacked, yet the
+        // scene still shows the cast.
         Actor opponent = new Actor(40);
         assertEquals(20, service.useAbility(instanceId, npc.entity, opponent.entity, "lightning_mark", options,
                 victim -> false, 0));
@@ -513,6 +515,88 @@ class NpcSpecialAttackServiceTest {
         assertTrue(target.velocity.getY() > 0.5, "launched upwards");
     }
 
+    private NpcSpecialAttackService leapService(FighterAttack leap) {
+        return new NpcSpecialAttackService(() -> List.of(leap), (id, to) -> npc.entity.teleport(to), victim -> {
+        });
+    }
+
+    @Test
+    void leapLocksTheMarkTravelsInAnArcAndOnlyHitsAroundTouchdown() {
+        var leap = FighterAttack.builder("leap", "Leap").shape(FighterAttack.Shape.DASH)
+                .dashMode(FighterAttack.DashMode.LEAP).landingRadius(2).delayTicks(4).damage(5).pulses(4).build();
+        var local = leapService(leap);
+        var options = SpecialAttackOptions.disabled();
+        Actor onPath = new Actor(3);
+        Actor atMark = new Actor(7);
+        Actor ally = new Actor(6);
+        target.x = 6;
+        nearby = List.of(onPath.entity, atMark.entity, target.entity, ally.entity);
+        assertEquals(16, local.useAbility(instanceId, npc.entity, target.entity, "leap", options, v -> true, 0));
+        target.z = 4;
+        for (int tick = 1; tick <= 16; tick++) {
+            assertTrue(local.isCasting(instanceId));
+            assertEquals(20, atMark.health);
+            assertTrue(local.tick(instanceId, npc.entity, null, options, v -> v != ally.entity, tick));
+            if (tick <= 4)
+                assertEquals(0, npc.x);
+            if (tick == 10) {
+                assertEquals(3, npc.x);
+                assertTrue(npc.y > 1);
+            }
+        }
+        assertFalse(local.isCasting(instanceId));
+        assertEquals(6, npc.x);
+        assertEquals(0, npc.y);
+        assertEquals(0, npc.z);
+        assertEquals(15, atMark.health);
+        assertEquals(20, target.health);
+        assertEquals(20, ally.health);
+        assertEquals(20, onPath.health);
+        assertEquals(1, leap.pulses());
+    }
+
+    @Test
+    void leapRejectsBlockedArcsAndRollsBackAnInterruptedFlightWithoutHitting() {
+        var leap = FighterAttack.builder("leap", "Leap").shape(FighterAttack.Shape.DASH)
+                .dashMode(FighterAttack.DashMode.LEAP).delayTicks(0).build();
+        var local = leapService(leap);
+        var options = SpecialAttackOptions.disabled();
+        ceiling = 2;
+        local.useAbility(instanceId, npc.entity, target.entity, "leap", options, v -> true, 0);
+        assertFalse(local.isCasting(instanceId));
+        assertEquals(0, npc.x);
+        ceiling = 100;
+        floorMaterial = Material.MAGMA_BLOCK;
+        local.useAbility(instanceId, npc.entity, target.entity, "leap", options, v -> true, 1);
+        assertFalse(local.isCasting(instanceId));
+        floorMaterial = Material.STONE;
+        assertEquals(12, local.useAbility(instanceId, npc.entity, target.entity, "leap", options, v -> true, 2));
+        local.tick(instanceId, npc.entity, null, options, v -> true, 8);
+        assertTrue(npc.y > 0);
+        local.cancelCast(instanceId);
+        assertEquals(0, npc.x);
+        assertEquals(0, npc.y);
+        assertFalse(local.tick(instanceId, npc.entity, null, options, v -> true, 14));
+        assertEquals(20, target.health);
+    }
+
+    @Test
+    void chargedLeapStartsOnHitAndCannotReleaseAgainInFlight() {
+        var leap = FighterAttack.builder("leap", "Leap").shape(FighterAttack.Shape.DASH)
+                .dashMode(FighterAttack.DashMode.LEAP).castMode(FighterAttack.CastMode.NEXT_ATTACK).build();
+        var local = leapService(leap);
+        var options = SpecialAttackOptions.disabled();
+        assertEquals(0, local.useAbility(instanceId, npc.entity, null, "leap", options, v -> true, 0));
+        UUID charge = local.chargeId(instanceId);
+        assertNotNull(charge);
+        assertTrue(local.onSuccessfulWeaponHit(instanceId, charge, npc.entity, target.entity, options, v -> true, 5));
+        assertNull(local.chargeId(instanceId));
+        assertEquals(20, target.health);
+        assertTrue(local.tick(instanceId, npc.entity, null, options, v -> true, 17));
+        assertEquals(16, target.health);
+        assertEquals(target.x, npc.x);
+    }
+
     private Block block(boolean floor) {
         return (Block) Proxy.newProxyInstance(Block.class.getClassLoader(), new Class<?>[]{Block.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -536,6 +620,7 @@ class NpcSpecialAttackServiceTest {
     private final class Actor {
         private final UUID id = UUID.randomUUID();
         private double x;
+        private double y;
         private double z;
         private int fireTicks;
         private int noDamageTicks;
@@ -551,7 +636,14 @@ class NpcSpecialAttackServiceTest {
             entity = (LivingEntity) Proxy.newProxyInstance(LivingEntity.class.getClassLoader(),
                     new Class<?>[]{LivingEntity.class}, (proxy, method, args) -> switch (method.getName()) {
                         case "getUniqueId" -> id;
-                        case "getLocation", "getEyeLocation" -> new Location(world, this.x, 0, this.z);
+                        case "getLocation", "getEyeLocation" -> new Location(world, this.x, this.y, this.z);
+                        case "teleport" -> {
+                            Location to = (Location) args[0];
+                            this.x = to.getX();
+                            this.y = to.getY();
+                            this.z = to.getZ();
+                            yield true;
+                        }
                         case "getWorld" -> world;
                         case "getHealth" -> health;
                         case "getFireTicks" -> fireTicks;

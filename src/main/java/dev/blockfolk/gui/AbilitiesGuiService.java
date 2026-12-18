@@ -443,15 +443,28 @@ public final class AbilitiesGuiService implements Listener {
             shapeDimension(screen, holder, shape, Material.ENDER_PEARL, "Blink Distance", attack.blinkDistance(), 1,
                     FighterAttack.MAX_SIZE, 0.25, "Furthest distance the caster can blink",
                     v -> a -> a.toBuilder().blinkDistance(v).build());
+        } else if (attack.leap()) {
+            shapeDimension(screen, holder, shape, Material.RABBIT_FOOT, "Landing Radius", attack.landingRadius(), 0.25,
+                    FighterAttack.MAX_SIZE, 0.25, "How far the impact reaches around the landing point",
+                    v -> a -> a.toBuilder().landingRadius(v).build());
         } else if (sizeLabel != null) {
             double minSize = shape == Shape.RING ? 1 : 0.25;
             shapeDimension(screen, holder, shape, Material.SLIME_BALL, sizeLabel, attack.size(), minSize,
                     FighterAttack.MAX_SIZE, 0.25, sizeHelp(shape), v -> a -> a.toBuilder().size(v).build());
         }
         if (shape == Shape.DASH)
-            screen.button(31, GuiItems.toggle(Material.ENDER_PEARL, Material.TRIDENT, "Blink", attack.blink(),
-                    "Teleport to a nearby safe spot", "Dash toward the opponent and strike along the path", List.of()),
-                    (event, p) -> change(p, holder, a -> a.toBuilder().blink(!a.blink()).build()));
+            screen.button(31,
+                    GuiItems.cycle("Movement",
+                            List.of(new GuiItems.Option(Material.TRIDENT, "Rush", "strike along the path"),
+                                    new GuiItems.Option(Material.ENDER_PEARL, "Blink", "teleport to a safe spot"),
+                                    new GuiItems.Option(Material.RABBIT_FOOT, "Leap", "jump and strike on landing")),
+                            attack.dashMode().ordinal(), List.of()),
+                    (event, p) -> {
+                        int direction = GuiItems.cycleDirection(event.getClick());
+                        if (direction != 0)
+                            change(p, holder,
+                                    a -> a.toBuilder().dashMode(GuiItems.step(a.dashMode(), direction)).build());
+                    });
         if (shape == Shape.RING)
             number(screen, holder, 31, Material.HEART_OF_THE_SEA, "Safe Inner Radius", attack.innerRadius(), "blocks",
                     0.5, attack.size() - 0.5, 0.25, "Entities closer to the centre than this are not hit",
@@ -948,9 +961,12 @@ public final class AbilitiesGuiService implements Listener {
             case RING -> "Ring: " + format(attack.innerRadius()) + "–" + format(attack.size()) + " blocks";
             case CONE -> "Cone: " + format(attack.coneLength()) + " blocks · " + format(attack.angle()) + "°";
             case BEAM -> "Beam: " + format(attack.range()) + " blocks long · radius " + format(attack.size());
-            case DASH -> attack.blink()
-                    ? "Blink: up to " + format(attack.blinkDistance()) + " blocks"
-                    : "Dash: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
+            case DASH -> switch (attack.dashMode()) {
+                case BLINK -> "Blink: up to " + format(attack.blinkDistance()) + " blocks";
+                case RUSH -> "Rush: up to " + format(attack.range()) + " blocks · path radius " + format(attack.size());
+                case LEAP -> "Leap: up to " + format(attack.range()) + " blocks · landing radius "
+                        + format(attack.landingRadius());
+            };
             case SELF -> shapeDescription(shape);
         };
         lore.add(detail);
@@ -1070,6 +1086,8 @@ public final class AbilitiesGuiService implements Listener {
     private static Material icon(FighterAttack attack) {
         if (attack.blink())
             return Material.ENDER_PEARL;
+        if (attack.leap())
+            return Material.RABBIT_FOOT;
         return switch (attack.shape()) {
             case DASH, SELF -> shapeIcon(attack.shape());
             default -> AbilityVisuals.icon(attack.visual());
@@ -1091,16 +1109,18 @@ public final class AbilitiesGuiService implements Listener {
             case RING -> "A hollow ring; standing close to the centre is safe";
             case CONE -> "A widening cone aimed at the opponent";
             case BEAM -> "A narrow beam from the caster that stops at blocks";
-            case DASH -> "Rush at the opponent, or teleport with Blink";
+            case DASH -> "Choose Rush, Blink or Leap under Movement";
             case SELF -> "Empowers the caster; only caster buffs apply";
         };
     }
     private static String rangeHelp(FighterAttack attack) {
         return switch (attack.shape()) {
             case BEAM -> "Opponent must be this close; also the beam's length";
-            case DASH -> attack.blink()
-                    ? "How close the opponent must be to start casting"
-                    : "Opponent must be this close; also the furthest dash";
+            case DASH -> switch (attack.dashMode()) {
+                case LEAP -> "Maximum distance to the marked landing point";
+                case BLINK -> "How close the opponent must be to start casting";
+                case RUSH -> "Opponent must be this close; also the furthest rush";
+            };
             default -> "How close the opponent must be to start casting";
         };
     }
@@ -1120,9 +1140,12 @@ public final class AbilitiesGuiService implements Listener {
                     "Can linger and pulse, e.g. sustained breath");
             case BEAM -> List.of("Aim locks when casting starts; stops at blocks",
                     "Activation range is also the beam length", "Can linger and pulse, e.g. a searing ray");
-            case DASH -> attack.blink()
-                    ? List.of("Chooses a nearby safe landing spot", "Turn Blink off to dash instead")
-                    : List.of("Stops in front of the target or a wall", "Turn Blink on to teleport instead");
+            case DASH -> switch (attack.dashMode()) {
+                case RUSH -> List.of("Hits along the path", "Stops in front of the target or a wall");
+                case BLINK -> List.of("Chooses a nearby safe landing spot", "Only caster buffs apply");
+                case LEAP -> List.of("Marks the target when casting starts",
+                        "Jumps for 0.6 seconds and hits on landing", "Needs a clear arc and safe ground");
+            };
             case SELF -> List.of("Applies caster buffs from Effects",
                     "Use a low-health trigger in Casting for a recovery spell");
         };

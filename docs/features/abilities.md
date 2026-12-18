@@ -31,14 +31,24 @@ Hold the desired item in your main hand, then hover an ability in the library, t
 | Ring | A hollow sphere between the **Safe Inner Radius** and the **Outer Radius**. Entities close to the centre are not hit. It can be centred on the caster or the target. | A frost nova that punishes kiting, or a cage around the target. |
 | Cone | Starts at the NPC's eyes and points towards the opponent. **Cone Length** and **Cone Angle** control the volume. | Fire breath or a spreading curse. |
 | Beam | Starts at the NPC's eyes. **Beam Radius** controls width, and blocks shorten the beam. | Sonic blast or a searing ray. |
-| Dash | The NPC rushes towards the opponent, stopping 1.5 blocks in front of it or before a wall. Entities within **Path Radius** of its path are hit. Turn on **Blink** in **Shape** to teleport to a nearby safe spot within **Blink Distance** instead; **Shape** shows **Blink Distance** while it is on and **Path Radius** while it is off, and each value is saved separately. | A gap-closing charge or an evasive blink. |
+| Dash | Choose **Movement** to switch between **Rush**, **Blink**, and **Leap**. Each mode keeps its own distance or radius. | A charge, evasive teleport, or ground slam. |
 | Self | Affects only the caster. Only caster buffs apply. | A war cry or emergency heal. |
 
-**Activation Range** in **Casting** controls how close the opponent must be before the NPC chooses that attack. It also sets the beam's length and the maximum dash distance with Blink off. Set a **Minimum Range** to make a dash close a gap. **Cone Length** (1–24 blocks) has its own control in **Shape**. If switching shape would reset a configured centre, pulse count, or dimension, the editor shows the changes for confirmation.
+**Activation Range** in **Casting** controls how close the opponent must be before the NPC chooses that attack. It also sets the beam's length and the maximum distance for Rush and Leap. Set a **Minimum Range** to make a dash close a gap. **Cone Length** (1–24 blocks) has its own control in **Shape**. If switching shape would reset a configured centre, pulse count, or dimension, the editor shows the changes for confirmation.
 
-Caster-centred spheres and rings follow the NPC throughout the delay. Target-centred areas keep the marked position. Delayed cones, beams, and dashes lock their aim when casting begins, so moving sideways can avoid them; a dash telegraphs its path on the ground. Charged abilities aim when the successful weapon hit releases them. All offensive shapes check line of sight and alliance/target rules.
+Caster-centred spheres and rings follow the NPC throughout the delay. Target-centred areas keep the marked position. Delayed cones, beams, and rushes lock their aim when casting begins, so moving sideways can avoid them; a rush telegraphs its path on the ground. Charged abilities aim when the successful weapon hit releases them. All offensive shapes check line of sight and alliance/target rules.
 
-Dash and Blink check loaded chunks, world bounds, the world border, clear space for the NPC, solid ground, and common landing hazards. Blink searches nearby positions with limited vertical changes. The NPC stays in place if it finds no safe destination. Both modes preserve the NPC's preset spawnpoint and rebuild its navigator from the new position.
+### Dash movement
+
+In **Shape → Dash**, left-click **Movement** to cycle forward or right-click to go back.
+
+- **Rush** strikes entities within **Path Radius** along the way and stops 1.5 blocks before the opponent or short of a wall.
+- **Blink** teleports the caster to a nearby safe spot within **Blink Distance**. Only caster buffs apply.
+- **Leap** jumps to the marked position in a 0.6-second arc. Only entities within **Landing Radius** on touchdown are hit. The opponent can dodge by moving away.
+
+Leap needs safe ground and a clear arc. A blocked jump deals no damage. **Activation Range** limits the jump distance. A delayed Leap marks the spot before the delay, and **On Next Attack** marks it when the weapon hits. Scripted instant and delayed Leaps wait for the jump to finish before the next action. Try a **Minimum Range** of 4, **Activation Range** of 12, **Landing Radius** of 3, and **Launch** for a ground slam.
+
+All three modes check loaded chunks, world bounds, the world border, clear space for the NPC, solid ground, and common landing hazards. Blink searches nearby positions with limited vertical changes. The NPC stays in place if it finds no safe destination. All three modes preserve the NPC's preset spawnpoint and rebuild its navigator from the new position.
 
 ![Market Frost configured as a ring with a safe inner radius](../screenshots/screenshot-ability-shape.jpeg)
 
@@ -62,7 +72,7 @@ Changing or deleting a definition during a cast interrupts that cast. Leaving co
 
 Damage uses health points: **2 HP = 1 heart**. Configure damage from 0 to 100 HP. A zero-damage attack can still apply effects. Armour, resistance, immunity, and cancelled damage events affect normal damaging hits. A charged ability permits its bonus damage through the triggering hit's brief hurt-immunity window, then restores that window; damage protection and resistance still apply.
 
-The **Effects** page puts damage and shared settings above the enabled effects. Click an enabled effect to remove it, or click the green **Add Effects** pane to open the catalogue. The main page has room for 14 enabled effects below the settings. Use the catalogue to edit larger combinations. Self and Dash with Blink enabled show caster buffs only. Your saved damage and victim effects reappear when the ability can hit victims again.
+The **Effects** page puts damage and shared settings above the enabled effects. Click an enabled effect to remove it, or click the green **Add Effects** pane to open the catalogue. The main page has room for 14 enabled effects below the settings. Use the catalogue to edit larger combinations. Self and Blink show caster buffs only. Your saved damage and victim effects reappear when the ability can hit victims again.
 
 | Group | Effects | Behaviour |
 | --- | --- | --- |
@@ -109,8 +119,8 @@ Numeric controls use **left-click to decrease**, **right-click to increase**, **
 
 **Use Ability** is available in event routines, scene roles, waypoint actions, and question branches. It opens an ability selector and stores the chosen ability's stable key. The NPC can cast it without assigning it for random combat use. It casts even while the ability is on cooldown, and restarts that cooldown for automatic casts. An NPC can have one delayed cast or charge at a time.
 
-Targeted abilities use the current combat opponent or a valid triggering actor. With neither available, an NPC in **Hunting** mode can aim at the nearest visible entity matching its enabled **Hunt** categories. Target-centred areas, cones, beams, and dashes with Blink off require a target within activation range. Caster-centred spheres and rings, Dash with Blink enabled, Self abilities, and charging can run without an opponent, including on invulnerable NPCs. Missing definitions or unavailable casts are skipped. A delayed action waits for its cast before the sequence continues, while an instant or charge action continues immediately. For example, **Use Ability (On Next Attack) → Start Combat** arms the NPC before engaging the triggering actor.
+Targeted abilities use the current combat opponent or a valid triggering actor. With neither available, an NPC in **Hunting** mode can aim at the nearest visible entity matching its enabled **Hunt** categories. Target-centred areas, cones, beams, Rush, and Leap require a target within activation range. Caster-centred spheres and rings, Blink, Self abilities, and charging can run without an opponent, including on invulnerable NPCs. Missing definitions or unavailable casts are skipped. A delayed action waits for its cast. Instant and delayed Leaps also wait for touchdown. Charges and other instant actions continue immediately. For example, **Use Ability (On Next Attack) → Start Combat** arms the NPC before engaging the triggering actor.
 
 **Change Fight Options → Abilities** uses the same assignment screen for behaviour routines, waypoint actions, and question branches. It temporarily replaces the NPC's assigned attacks and usage interval.
 
-Shared definitions are saved in `plugins/Blockfolk/abilities.yml`. Existing `fighters.yml` data is loaded and copied into the new file automatically; the old file is preserved. Once `abilities.yml` exists, it is used in preference to the old file. Existing Teleport abilities load as Dash with Blink enabled and keep their original ability keys and blink distances. Assignments are saved with the NPC combat profile or behaviour action. Existing assignments to the original eight special attacks remain valid. Presets are always present in the library; custom abilities are listed after them.
+Shared definitions are saved in `plugins/Blockfolk/abilities.yml`. Existing `fighters.yml` data is loaded and copied into the new file automatically; the old file is preserved. Once `abilities.yml` exists, it is used in preference to the old file. Existing Teleport and Leap shapes load as Dash with the corresponding movement mode and keep their keys and dimensions. Dash stores the mode using `blink` and `leap`. Both are false for Rush. The three dimensions are saved as `size`, `blink-distance`, and `landing-radius`. Assignments are saved with the NPC combat profile or behaviour action. Existing assignments to the original eight special attacks remain valid. Presets are always present in the library; custom abilities are listed after them.

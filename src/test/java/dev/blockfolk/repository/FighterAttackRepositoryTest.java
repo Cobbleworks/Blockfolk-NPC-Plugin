@@ -29,6 +29,30 @@ class FighterAttackRepositoryTest {
     }
 
     @Test
+    void leapRoundTripsWithItsLandingRadius() {
+        var leap = FighterAttack.builder("pounce", "Pounce").shape(FighterAttack.Shape.DASH)
+                .dashMode(FighterAttack.DashMode.LEAP).landingRadius(3.5).range(12).minRange(4).effects(Effect.LAUNCH)
+                .build();
+        YamlConfiguration saved = FighterAttackRepository.encode(List.of(leap));
+        assertEquals("DASH", saved.getString("attacks.pounce.shape"));
+        assertTrue(saved.getBoolean("attacks.pounce.leap"));
+        assertFalse(saved.getBoolean("attacks.pounce.blink"));
+        assertEquals(List.of(leap), FighterAttackRepository.decode(saved));
+    }
+
+    @Test
+    void standaloneLeapsMigrateToDashAndKeepTheirLandingRadius() throws Exception {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString("attacks:\n  slam:\n    shape: LEAP\n    size: 3.75\n");
+        var slam = FighterAttackRepository.decode(yaml).getFirst();
+        assertEquals(FighterAttack.Shape.DASH, slam.shape());
+        assertTrue(slam.leap());
+        assertEquals(3.75, slam.landingRadius());
+        assertEquals(2, slam.size());
+        assertFalse(slam.toBuilder().shape(FighterAttack.Shape.SPHERE).build().leap());
+    }
+
+    @Test
     void chargedCastAndNewVisualThemesRoundTripAndOldTimingStillLoads() throws Exception {
         var charge = FighterTemplates.defaults().get(8).withCastMode(FighterAttack.CastMode.NEXT_ATTACK)
                 .withVisual(FighterAttack.Visual.SPORES);

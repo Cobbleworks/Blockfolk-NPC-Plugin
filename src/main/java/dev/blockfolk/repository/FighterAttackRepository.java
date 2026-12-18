@@ -21,6 +21,7 @@ public final class FighterAttackRepository {
      * jump radius.
      */
     private static final String LEGACY_CHAIN_SHAPE = "CHAIN";
+    private static final String LEGACY_LEAP_SHAPE = "LEAP";
     private static final String LEGACY_TELEPORT_SHAPE = "TELEPORT";
     private final JavaPlugin plugin;
     private final File file;
@@ -47,7 +48,8 @@ public final class FighterAttackRepository {
             plugin.getLogger()
                     .warning("The Chain ability shape was removed; converted " + String.join(", ", legacyChains)
                             + " to a target-centred area. Review them in the abilities menu.");
-        if (!source.equals(file) || !legacyChains.isEmpty() || !legacyShapeKeys(yaml, LEGACY_TELEPORT_SHAPE).isEmpty())
+        if (!source.equals(file) || !legacyChains.isEmpty() || !legacyShapeKeys(yaml, LEGACY_TELEPORT_SHAPE).isEmpty()
+                || !legacyShapeKeys(yaml, LEGACY_LEAP_SHAPE).isEmpty())
             saveAll();
     }
 
@@ -108,6 +110,8 @@ public final class FighterAttackRepository {
             section.set("shape", attack.shape().name());
             section.set("blink", attack.blink());
             section.set("blink-distance", attack.blinkDistance());
+            section.set("leap", attack.leap());
+            section.set("landing-radius", attack.landingRadius());
             section.set("range", attack.range());
             section.set("cone-length", attack.coneLength());
             section.set("icon", attack.icon());
@@ -156,16 +160,24 @@ public final class FighterAttackRepository {
                     .collect(Collectors.toSet());
             boolean legacyChain = hasShape(section, LEGACY_CHAIN_SHAPE);
             boolean legacyTeleport = hasShape(section, LEGACY_TELEPORT_SHAPE);
-            Shape shape = legacyTeleport
+            boolean legacyLeap = hasShape(section, LEGACY_LEAP_SHAPE);
+            Shape shape = legacyTeleport || legacyLeap
                     ? Shape.DASH
                     : enumValue(Shape.class, section.getString("shape"), Shape.SPHERE);
             attacks.add(FighterAttack.builder(key, section.getString("name", key)).origin(
                     legacyChain ? Origin.TARGET : enumValue(Origin.class, section.getString("origin"), Origin.NPC))
-                    .shape(shape).blink(legacyTeleport || section.getBoolean("blink"))
+                    .shape(shape)
+                    .dashMode(legacyTeleport
+                            ? DashMode.BLINK
+                            : legacyLeap || section.getBoolean("leap")
+                                    ? DashMode.LEAP
+                                    : section.getBoolean("blink") ? DashMode.BLINK : DashMode.RUSH)
+                    .landingRadius(section.getDouble(legacyLeap ? "size" : "landing-radius", 2))
                     .blinkDistance(legacyTeleport
                             ? section.getDouble("size", 2)
                             : section.getDouble("blink-distance", FighterAttack.DEFAULT_BLINK_DISTANCE))
-                    .range(section.getDouble("range", 8)).size(legacyTeleport ? 2 : section.getDouble("size", 2))
+                    .range(section.getDouble("range", 8))
+                    .size(legacyTeleport || legacyLeap ? 2 : section.getDouble("size", 2))
                     .angle(section.getDouble("angle", 60)).delayTicks(section.getInt("delay-ticks", 20))
                     .cooldownTicks(section.getInt("cooldown-ticks", 200)).damage(section.getDouble("damage", 4))
                     .effects(effects).effectSeconds(section.getInt("effect-seconds", 3))

@@ -50,10 +50,14 @@ public final class NpcSpecialAttackService {
     private static final int MAX_ZONES = 4;
     /** Dashes stop this far in front of their target. */
     private static final double DASH_STOP_DISTANCE = 1.5;
-    /** How far a scripted cast looks for a stand-in target when it has no valid one. */
+    /**
+     * How far a scripted cast looks for a stand-in target when it has no valid one.
+     */
     private static final double FALLBACK_TARGET_RADIUS = 32;
 
     private final Map<UUID, SpecialAttackScheduler> schedulers = new HashMap<>();
+    private final Map<UUID, LeapFlight> flights = new HashMap<>();
+    private final Predicate<UUID> mayLeap;
     private final Map<UUID, Cast> casts = new HashMap<>();
     private final Map<UUID, List<Zone>> zones = new HashMap<>();
     private final Supplier<List<FighterAttack>> definitions;
@@ -67,6 +71,11 @@ public final class NpcSpecialAttackService {
     }
     public NpcSpecialAttackService(Supplier<List<FighterAttack>> definitions, BiPredicate<UUID, Location> teleport,
             Consumer<LivingEntity> beforeKnockback) {
+        this(definitions, teleport, beforeKnockback, id -> true);
+    }
+    public NpcSpecialAttackService(Supplier<List<FighterAttack>> definitions, BiPredicate<UUID, Location> teleport,
+            Consumer<LivingEntity> beforeKnockback, Predicate<UUID> mayLeap) {
+        this.mayLeap = mayLeap;
         this.definitions = definitions;
         this.teleport = teleport;
         this.beforeKnockback = beforeKnockback;
@@ -87,12 +96,29 @@ public final class NpcSpecialAttackService {
         if (cast != null && (!library.contains(cast.attack()) || cast.center().getWorld() != npc.getWorld()
                 || (!cast.scripted() && (!options.assignedAttackKeys().contains(cast.attack().key()) || target == null
                         || cast.target() == null || !cast.target().getUniqueId().equals(target.getUniqueId())))
-                || (cast.attack().castMode() != CastMode.NEXT_ATTACK && castTarget != null && (!castTarget.isValid()
-                        || castTarget.isDead() || castTarget.getWorld() != npc.getWorld())))) {
-            casts.remove(instanceId);
+                || ((cast.attack().castMode() != CastMode.NEXT_ATTACK || flights.containsKey(instanceId))
+                        && castTarget != null && (!castTarget.isValid() || castTarget.isDead()
+                                || castTarget.getWorld() != npc.getWorld())))) {
+            interrupt(instanceId);
             cast = null;
         }
         if (cast != null) {
+            LeapFlight flight = flights.get(instanceId);
+            if (flight != null) {
+                if (!mayLeap.test(instanceId) || !flight.advance(tick)) {
+                    interrupt(instanceId);
+                } else if (flight.landed(tick)) {
+                    flights.remove(instanceId);
+                    casts.remove(instanceId);
+                    if (teleport.test(instanceId, flight.landing()))
+                        impact(instanceId, npc, castTarget, cast, canHit, tick);
+                    else
+                        flight.cancel();
+                } else {
+                    casterParticles(npc, cast.attack(), tick, false);
+                }
+                return true;
+            }
             if (cast.attack().castMode() == CastMode.NEXT_ATTACK) {
                 if (tick >= cast.impactAt())
                     casts.remove(instanceId);
@@ -107,7 +133,7 @@ public final class NpcSpecialAttackService {
                 }
             } else {
                 casts.remove(instanceId);
-                // Scripted casts always land; damage is still limited to victims that may be hit.
+                // Scripted casts can aim at a stand-in. Only eligible victims take damage.
                 if (castTarget == null || cast.scripted()
                         || (canHit.test(castTarget) && npc.hasLineOfSight(castTarget)))
                     execute(instanceId, npc, castTarget, cast, canHit, tick);
@@ -131,8 +157,8 @@ public final class NpcSpecialAttackService {
      * Explicit casts do not require random assignment, active combat, minimum
      * range, trigger conditions, or a finished cooldown. Returns delay, or -1 if
      * unavailable. An ability that needs a target but has no valid one in range
-     * falls back to the nearest living entity, so scenes can still show its
-     * effect; that stand-in is only damaged if it may be hit anyway.
+     * falls back to the nearest living entity, so scenes can still show its effect;
+     * that stand-in is only damaged if it may be hit anyway.
      */
     public int useAbility(UUID instanceId, LivingEntity npc, LivingEntity target, String key,
             SpecialAttackOptions options, Predicate<LivingEntity> canHit, long tick) {
@@ -147,19 +173,23 @@ public final class NpcSpecialAttackService {
             target = null;
         if (needsTarget && target == null)
             target = nearestStandInTarget(npc);
-        if (needsTarget && target == null)
+        if (needsTarget && (target == null || attack.leap()
+                && npc.getLocation().distanceSquared(target.getLocation()) > attack.range() * attack.range()))
             return -1;
         // Scripted casts ignore the cooldown but still start it for automatic casts.
         schedulers.computeIfAbsent(instanceId, ignored -> new SpecialAttackScheduler(tick, options)).markUsed(attack,
                 tick);
         begin(instanceId, npc, target, attack, canHit, tick, true);
-        return attack.delayTicks();
+        if (attack.leap() && attack.castMode() == CastMode.INSTANT && !flights.containsKey(instanceId))
+            return -1;
+        return attack.delayTicks()
+                + (attack.leap() && attack.castMode() != CastMode.NEXT_ATTACK ? LeapFlight.TICKS : 0);
     }
 
     /**
      * Nearest NPC, animal or mob around the caster, ignoring who it may attack.
-     * Players are only chosen when nothing else is around, and visible entities
-     * win over hidden ones.
+     * Players are only chosen when nothing else is around, and visible entities win
+     * over hidden ones.
      */
     private static LivingEntity nearestStandInTarget(LivingEntity npc) {
         Location from = npc.getLocation();
@@ -196,9 +226,11 @@ public final class NpcSpecialAttackService {
         if (direction.lengthSquared() < 0.01)
             direction = npc.getLocation().getDirection();
         direction.normalize();
-        Location center = attack.origin() == Origin.TARGET && target != null
+        Location center = (attack.origin() == Origin.TARGET || attack.leap()) && target != null
                 ? target.getLocation().clone()
                 : origin(npc, attack);
+        if (attack.leap())
+            center.setY(center.getBlockY());
         return new Cast(attack, target, center, direction,
                 tick + (attack.castMode() == CastMode.NEXT_ATTACK ? CHARGE_TIMEOUT_TICKS : attack.delayTicks()),
                 scripted, UUID.randomUUID());
@@ -206,7 +238,9 @@ public final class NpcSpecialAttackService {
 
     public UUID chargeId(UUID id) {
         Cast cast = casts.get(id);
-        return cast != null && cast.attack().castMode() == CastMode.NEXT_ATTACK ? cast.id() : null;
+        return cast != null && !flights.containsKey(id) && cast.attack().castMode() == CastMode.NEXT_ATTACK
+                ? cast.id()
+                : null;
     }
 
     public boolean isExecutingAbility() {
@@ -220,8 +254,9 @@ public final class NpcSpecialAttackService {
     public boolean onSuccessfulWeaponHit(UUID id, UUID chargeId, LivingEntity npc, LivingEntity victim,
             SpecialAttackOptions options, Predicate<LivingEntity> canHit, long tick) {
         Cast cast = casts.get(id);
-        if (cast == null || !cast.id().equals(chargeId) || cast.attack().castMode() != CastMode.NEXT_ATTACK
-                || tick >= cast.impactAt() || !definitions.get().contains(cast.attack())
+        if (cast == null || flights.containsKey(id) || !cast.id().equals(chargeId)
+                || cast.attack().castMode() != CastMode.NEXT_ATTACK || tick >= cast.impactAt()
+                || !definitions.get().contains(cast.attack())
                 || !cast.scripted() && !options.assignedAttackKeys().contains(cast.attack().key()) || !npc.isValid()
                 || npc.isDead() || victim.getWorld() != npc.getWorld() || !canHit.test(victim))
             return false;
@@ -246,24 +281,35 @@ public final class NpcSpecialAttackService {
 
     public boolean isCasting(UUID id) {
         Cast cast = casts.get(id);
-        return cast != null && cast.attack().castMode() == CastMode.DELAYED;
+        return flights.containsKey(id) || cast != null && cast.attack().castMode() == CastMode.DELAYED;
     }
     public void cancelAutomaticCast(UUID id) {
         Cast cast = casts.get(id);
         if (cast != null && !cast.scripted())
-            casts.remove(id);
+            interrupt(id);
+    }
+    private void interrupt(UUID id) {
+        casts.remove(id);
+        LeapFlight flight = flights.remove(id);
+        if (flight != null)
+            flight.cancel();
     }
     /** Cancels the pending cast and any lingering areas of this NPC. */
     public void cancelCast(UUID id) {
-        casts.remove(id);
+        interrupt(id);
         zones.remove(id);
     }
     public void retainInstances(Set<UUID> active) {
+        for (UUID id : List.copyOf(flights.keySet()))
+            if (!active.contains(id))
+                interrupt(id);
         casts.keySet().retainAll(active);
         schedulers.keySet().retainAll(active);
         zones.keySet().retainAll(active);
     }
     public void clear() {
+        for (UUID id : List.copyOf(flights.keySet()))
+            interrupt(id);
         casts.clear();
         schedulers.clear();
         zones.clear();
@@ -276,7 +322,9 @@ public final class NpcSpecialAttackService {
         };
     }
     private static Location source(LivingEntity npc, Cast cast) {
-        return cast.attack().origin() == Origin.NPC ? origin(npc, cast.attack()) : cast.center();
+        return cast.attack().origin() == Origin.NPC && !cast.attack().leap()
+                ? origin(npc, cast.attack())
+                : cast.center();
     }
     private static double healthFraction(LivingEntity entity) {
         var attribute = entity.getAttribute(Attribute.MAX_HEALTH);
@@ -285,6 +333,22 @@ public final class NpcSpecialAttackService {
     }
 
     private void execute(UUID instanceId, LivingEntity npc, LivingEntity target, Cast cast,
+            Predicate<LivingEntity> canHit, long tick) {
+        if (cast.attack().leap()) {
+            if (target == null || !mayLeap.test(instanceId))
+                return;
+            LeapFlight flight = LeapFlight.plan(npc, cast.center(), cast.attack().range(), tick);
+            if (flight != null) {
+                casts.put(instanceId, cast);
+                flights.put(instanceId, flight);
+                visualize(cast.attack(), flight.landing(), cast.direction(), false);
+            }
+            return;
+        }
+        impact(instanceId, npc, target, cast, canHit, tick);
+    }
+
+    private void impact(UUID instanceId, LivingEntity npc, LivingEntity target, Cast cast,
             Predicate<LivingEntity> canHit, long tick) {
         executionDepth++;
         try {
@@ -345,6 +409,10 @@ public final class NpcSpecialAttackService {
                 yield List.of();
             }
             case DASH -> {
+                if (attack.leap()) {
+                    visualize(attack, center, cast.direction(), true);
+                    yield areaVictims(npc, target, attack, center, cast.direction(), canHit);
+                }
                 if (!attack.blink())
                     yield dash(instanceId, npc, target, cast, canHit);
                 blink(instanceId, npc, attack);
@@ -385,9 +453,9 @@ public final class NpcSpecialAttackService {
     private static List<LivingEntity> areaVictims(LivingEntity npc, LivingEntity target, FighterAttack attack,
             Location center, Vector direction, Predicate<LivingEntity> canHit) {
         double range = visibleRange(attack, center, direction);
-        boolean round = attack.shape() == Shape.SPHERE || attack.shape() == Shape.RING;
-        Set<LivingEntity> candidates = new LinkedHashSet<>(
-                center.getNearbyLivingEntities(round ? attack.size() : attack.reach() + attack.size()));
+        boolean round = attack.shape() == Shape.SPHERE || attack.shape() == Shape.RING || attack.leap();
+        Set<LivingEntity> candidates = new LinkedHashSet<>(center.getNearbyLivingEntities(
+                attack.leap() ? attack.landingRadius() : round ? attack.size() : attack.reach() + attack.size()));
         if (target != null)
             candidates.add(target);
         List<LivingEntity> victims = new ArrayList<>();
@@ -599,17 +667,24 @@ public final class NpcSpecialAttackService {
             }
         }
     }
-    public static boolean safeBlinkDestination(Location to) {
+    static boolean clearBody(Location to) {
         var world = to.getWorld();
         if (world == null || to.getY() < world.getMinHeight() + 1 || to.getY() + 2 >= world.getMaxHeight()
                 || !world.isChunkLoaded(to.getBlockX() >> 4, to.getBlockZ() >> 4)
                 || !world.getWorldBorder().isInside(to))
             return false;
-        var feet = to.getBlock();
-        var head = to.clone().add(0, 1, 0).getBlock();
+        for (int y = to.getBlockY(); y <= Math.floor(to.getY() + 1.8 - 1e-6); y++) {
+            var block = world.getBlockAt(to.getBlockX(), y, to.getBlockZ());
+            if (!block.isPassable() || block.isLiquid() || hazard(block.getType()))
+                return false;
+        }
+        return true;
+    }
+    public static boolean safeBlinkDestination(Location to) {
+        if (!clearBody(to))
+            return false;
         var floor = to.clone().subtract(0, 1, 0).getBlock();
-        return feet.isPassable() && head.isPassable() && !feet.isLiquid() && !head.isLiquid() && floor.isSolid()
-                && !hazard(feet.getType()) && !hazard(head.getType()) && !hazard(floor.getType());
+        return floor.isSolid() && !hazard(floor.getType());
     }
     private static boolean hazard(Material material) {
         return switch (material) {
@@ -634,7 +709,11 @@ public final class NpcSpecialAttackService {
     public static void preview(LivingEntity player, FighterAttack attack) {
         Vector direction = player.getEyeLocation().getDirection();
         Location center = origin(player, attack);
-        if (attack.origin() == Origin.TARGET)
+        if (attack.leap()) {
+            Vector flat = direction.clone().setY(0);
+            if (flat.lengthSquared() > 0.01)
+                center.add(flat.normalize().multiply(Math.min(6, attack.range())));
+        } else if (attack.origin() == Origin.TARGET)
             center.add(direction.clone().multiply(Math.min(6, attack.range())));
         visualize(attack, center, direction, true);
     }
@@ -664,7 +743,11 @@ public final class NpcSpecialAttackService {
             }
             case CONE -> cone(attack, particle, center, direction, impact);
             case DASH -> {
-                if (attack.blink()) {
+                if (attack.leap()) {
+                    circle(particle, center, attack.landingRadius(), 0.15);
+                    if (impact && attack.visual() == Visual.LIGHTNING)
+                        center.getWorld().strikeLightningEffect(center);
+                } else if (attack.blink()) {
                     circle(particle, center, attack.blinkDistance(), 0.15);
                 } else {
                     // Telegraph the charge path at ground level.

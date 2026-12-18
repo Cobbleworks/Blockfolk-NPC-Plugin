@@ -144,7 +144,9 @@ public final class NpcCombatService implements Listener {
                                 && instanceRegistry.move(instance, location))
                         .orElse(false),
                 victim -> instanceRegistry.findByEntityId(victim.getEntityId())
-                        .ifPresent(instanceRegistry::stopNavigating));
+                        .ifPresent(instanceRegistry::stopNavigating),
+                id -> instanceRegistry.findById(id).map(instance -> !isExternalNavigationPaused(instance)
+                        && !holdsPose(instance) && !instanceRegistry.isRiding(instance)).orElse(false));
     }
 
     public void start() {

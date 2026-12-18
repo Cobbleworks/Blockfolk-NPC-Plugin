@@ -14,8 +14,8 @@ import org.bukkit.inventory.ItemStack;
 public record FighterAttack(String key, String name, Origin origin, Shape shape, double range, double size,
         double angle, int delayTicks, int cooldownTicks, double damage, Set<Effect> effects, int effectSeconds,
         int effectLevel, double knockback, Visual visual, double coneLength, ItemStack icon, CastMode castMode,
-        double minRange, double innerRadius, int pulses, int pulseIntervalTicks, Condition condition, boolean blink,
-        double blinkDistance) {
+        double minRange, double innerRadius, int pulses, int pulseIntervalTicks, Condition condition, DashMode dashMode,
+        double blinkDistance, double landingRadius) {
     public static final double MAX_RANGE = 24;
     public static final double MAX_SIZE = 8;
     public static final double DEFAULT_BLINK_DISTANCE = 5;
@@ -54,6 +54,9 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         public boolean supportsPulses() {
             return this == SPHERE || this == RING || this == CONE || this == BEAM;
         }
+    }
+    public enum DashMode {
+        RUSH, BLINK, LEAP
     }
     public enum CastMode {
         INSTANT, DELAYED, NEXT_ATTACK;
@@ -133,7 +136,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         if (icon != null)
             icon.setAmount(1);
         size = bounded(size, shape == Shape.RING ? 1 : 0.25, MAX_SIZE, 2);
-        blink = shape == Shape.DASH && blink;
+        dashMode = shape == Shape.DASH && dashMode != null ? dashMode : DashMode.RUSH;
+        landingRadius = bounded(landingRadius, 0.25, MAX_SIZE, 2);
         blinkDistance = bounded(blinkDistance, 1, MAX_SIZE, DEFAULT_BLINK_DISTANCE);
         innerRadius = bounded(innerRadius, 0, MAX_SIZE, 0);
         if (shape == Shape.RING)
@@ -177,8 +181,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             int delayTicks, int cooldownTicks, double damage, Set<Effect> effects, int effectSeconds, int effectLevel,
             double knockback, Visual visual, double coneLength, ItemStack icon, CastMode castMode) {
         this(key, name, origin, shape, range, size, angle, delayTicks, cooldownTicks, damage, effects, effectSeconds,
-                effectLevel, knockback, visual, coneLength, icon, castMode, 0, 0, 1, 20, Condition.ALWAYS, false,
-                DEFAULT_BLINK_DISTANCE);
+                effectLevel, knockback, visual, coneLength, icon, castMode, 0, 0, 1, 20, Condition.ALWAYS,
+                DashMode.RUSH, DEFAULT_BLINK_DISTANCE, 2);
     }
 
     public static Builder builder(String key, String name) {
@@ -198,9 +202,16 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         return shape == Shape.CONE ? coneLength : range;
     }
 
+    public boolean blink() {
+        return dashMode == DashMode.BLINK;
+    }
+    public boolean leap() {
+        return dashMode == DashMode.LEAP;
+    }
+
     /** Whether the selected shape and mode can hit other entities. */
     public boolean hitsVictims() {
-        return shape != Shape.SELF && !blink;
+        return shape != Shape.SELF && !blink();
     }
 
     /** Victims are only affected when there is damage or a victim effect. */
@@ -279,7 +290,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         private int pulses = 1;
         private int pulseIntervalTicks = 20;
         private Condition condition = Condition.ALWAYS;
-        private boolean blink;
+        private DashMode dashMode = DashMode.RUSH;
+        private double landingRadius = 2;
         private double blinkDistance = DEFAULT_BLINK_DISTANCE;
 
         private Builder(String key, String name) {
@@ -310,7 +322,8 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             pulses = attack.pulses;
             pulseIntervalTicks = attack.pulseIntervalTicks;
             condition = attack.condition;
-            blink = attack.blink;
+            dashMode = attack.dashMode;
+            landingRadius = attack.landingRadius;
             blinkDistance = attack.blinkDistance;
         }
 
@@ -411,7 +424,14 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
             return this;
         }
         public Builder blink(boolean value) {
-            blink = value;
+            return dashMode(value ? DashMode.BLINK : DashMode.RUSH);
+        }
+        public Builder dashMode(DashMode value) {
+            dashMode = value;
+            return this;
+        }
+        public Builder landingRadius(double value) {
+            landingRadius = value;
             return this;
         }
         public Builder blinkDistance(double value) {
@@ -421,7 +441,7 @@ public record FighterAttack(String key, String name, Origin origin, Shape shape,
         public FighterAttack build() {
             return new FighterAttack(key, name, origin, shape, range, size, angle, delayTicks, cooldownTicks, damage,
                     effects, effectSeconds, effectLevel, knockback, visual, coneLength, icon, castMode, minRange,
-                    innerRadius, pulses, pulseIntervalTicks, condition, blink, blinkDistance);
+                    innerRadius, pulses, pulseIntervalTicks, condition, dashMode, blinkDistance, landingRadius);
         }
     }
 }

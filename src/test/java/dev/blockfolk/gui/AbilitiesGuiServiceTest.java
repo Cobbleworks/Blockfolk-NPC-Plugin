@@ -101,6 +101,7 @@ class AbilitiesGuiServiceTest {
             assertEquals(11, editor.slot("Sphere"));
             assertEquals(16, editor.slot("Self"));
             assertNull(editor.inventory.getItem(10));
+            assertFalse(editor.has("Leap"));
             assertNull(editor.inventory.getItem(17));
             assertFalse(editor.has("Teleport"));
             assertNull(editor.inventory.getItem(28));
@@ -109,11 +110,12 @@ class AbilitiesGuiServiceTest {
                 case RING -> Set.of("Centre", "Outer Radius", "Safe Inner Radius");
                 case CONE -> Set.of("Cone Angle", "Cone Length");
                 case BEAM -> Set.of("Beam Radius", "Casting");
-                case DASH -> Set.of("Path Radius", "Casting", "Blink");
+                case DASH -> Set.of("Path Radius", "Casting", "Movement");
                 case SELF -> Set.of();
             };
             for (String name : List.of("Centre", "Area Radius", "Outer Radius", "Safe Inner Radius", "Cone Angle",
-                    "Cone Length", "Beam Radius", "Path Radius", "Blink Distance", "Casting", "Blink")) {
+                    "Cone Length", "Beam Radius", "Path Radius", "Landing Radius", "Blink Distance", "Casting",
+                    "Movement")) {
                 assertEquals(geometry.contains(name), editor.has(name), name);
             }
             if (editor.has("Casting")) {
@@ -124,7 +126,7 @@ class AbilitiesGuiServiceTest {
             }
             assertTrue(editor.has("Activation Range"));
             assertTrue(editor.has("Minimum Range"));
-            assertFalse(editor.has("Blink"));
+            assertFalse(editor.has("Movement"));
             assertEquals(shape.supportsPulses(), editor.has("Pulses"));
             assertFalse(editor.has("Pulse Interval"));
             if (shape.supportsPulses()) {
@@ -171,13 +173,13 @@ class AbilitiesGuiServiceTest {
     }
 
     @Test
-    void shapeTogglesBlinkAndKeepsBothModesSettings() {
+    void dashCyclesMovementAndKeepsEachDimension() {
         FighterAttack dash = attack().shape(Shape.DASH).size(0.75).effects(Effect.FIRE, Effect.SPEED).build();
         try (Editor editor = new Editor(dash)) {
             editor.openFromLibrary();
             editor.openSection("Shape");
-            editor.click("Blink: Off");
-            assertTrue(editor.has("Blink: On"));
+            editor.click("Movement: Rush");
+            assertTrue(editor.has("Movement: Blink"));
             assertTrue(editor.saved().blink());
             assertEquals(Shape.DASH, editor.saved().shape());
             editor.click("Back");
@@ -190,9 +192,22 @@ class AbilitiesGuiServiceTest {
             assertFalse(editor.has("Path Radius"));
             editor.click("Blink Distance", ClickType.RIGHT);
             assertEquals(dash.blinkDistance() + 0.25, editor.saved().blinkDistance());
-            editor.click("Blink: On");
+            editor.click("Movement: Blink");
+            assertTrue(editor.has("Movement: Leap"));
+            assertTrue(editor.saved().leap());
+            assertFalse(editor.saved().blink());
+            assertFalse(editor.has("Path Radius"));
+            assertFalse(editor.has("Blink Distance"));
+            editor.click("Landing Radius", ClickType.RIGHT);
+            editor.click("Dash", ClickType.RIGHT);
+            assertEquals(2.5, editor.saved().landingRadius());
+            editor.click("Movement: Leap");
             assertTrue(editor.has("Path Radius"));
-            assertEquals(dash.toBuilder().blinkDistance(dash.blinkDistance() + 0.25).build(), editor.saved());
+            assertEquals(dash.toBuilder().blinkDistance(dash.blinkDistance() + 0.25).landingRadius(2.5).build(),
+                    editor.saved());
+            editor.click("Movement: Rush", ClickType.RIGHT);
+            assertTrue(editor.saved().leap());
+            assertEquals(2.5, editor.saved().landingRadius());
             editor.click("Back");
             editor.openSection("Effects");
             assertTrue(editor.has("Damage"));

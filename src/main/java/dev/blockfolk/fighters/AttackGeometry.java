@@ -15,7 +15,11 @@ public final class AttackGeometry {
             }
             case CONE -> cone(attack, relative, direction, Math.min(range, attack.coneLength()));
             case BEAM -> beam(attack, relative, direction, range);
-            case DASH -> !attack.blink() && beam(attack, relative, direction, range);
+            case DASH -> switch (attack.dashMode()) {
+                case RUSH -> beam(attack, relative, direction, range);
+                case BLINK -> false;
+                case LEAP -> relative.lengthSquared() <= attack.landingRadius() * attack.landingRadius();
+            };
             case SELF -> false;
         };
     }
